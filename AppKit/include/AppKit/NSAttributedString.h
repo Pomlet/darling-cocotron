@@ -38,6 +38,7 @@ APPKIT_EXPORT NSAttributedStringKey NSBackgroundColorAttributeName;
 APPKIT_EXPORT NSAttributedStringKey NSUnderlineStyleAttributeName;
 APPKIT_EXPORT NSAttributedStringKey NSUnderlineColorAttributeName;
 APPKIT_EXPORT NSAttributedStringKey NSAttachmentAttributeName;
+APPKIT_EXPORT NSAttributedStringKey NSGlyphInfoAttributeName;
 APPKIT_EXPORT NSAttributedStringKey NSKernAttributeName;
 APPKIT_EXPORT NSAttributedStringKey NSLigatureAttributeName;
 APPKIT_EXPORT NSAttributedStringKey NSStrikethroughStyleAttributeName;
@@ -305,6 +306,7 @@ typedef NS_ENUM(NSInteger, NSTextScalingType) {
 #pragma mark -
 #pragma mark Private
 
+CGFloat NSKernAttributeInDictionary(NSDictionary *dictionary);
 NSFont *NSFontAttributeInDictionary(NSDictionary *dictionary);
 NSColor *NSForegroundColorAttributeInDictionary(NSDictionary *dictionary);
 NSParagraphStyle *

@@ -18,8 +18,10 @@ COPYRIGHT HOLDERS BE LIABLE FOR ANY CLAIM, DAMAGES OR OTHER LIABILITY, WHETHER
 IN AN ACTION OF CONTRACT, TORT OR OTHERWISE, ARISING FROM, OUT OF OR IN
 CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE SOFTWARE. */
 
+#import <AppKit/NSAttributedString.h>
 #import <AppKit/NSGraphicsContextFunctions.h>
 #import <AppKit/NSLayoutManager.h>
+#import <AppKit/NSParagraphStyle.h>
 #import <AppKit/NSStringDrawer.h>
 #import <AppKit/NSStringDrawing.h>
 #import <AppKit/NSTextContainer.h>
@@ -362,6 +364,65 @@ const CGFloat NSStringDrawerLargeDimension = 1000000.;
     if (hasHiddenText != NULL)
         *hasHiddenText = NSMaxRange(last) < [astring length];
     return NSMakeSize(width, height);
+}
+
+- (void) drawAttributedString: (NSAttributedString *) astring
+                   atBaseline: (NSPoint) baseline
+                      inWidth: (CGFloat) width
+{
+    NSRange newline = [[astring string] rangeOfCharacterFromSet:
+            [NSCharacterSet newlineCharacterSet]];
+    if (newline.location != NSNotFound)
+        astring = [astring attributedSubstringFromRange:
+                NSMakeRange(0, newline.location)];
+    if ([astring length] == 0)
+        return;
+
+    [_textContainer setContainerSize:NSMakeSize(
+            width > 0 ? width : NSStringDrawerLargeDimension,
+            NSStringDrawerLargeDimension)];
+    [_textStorage beginEditing];
+    [_textStorage setAttributedString:astring];
+    for (NSUInteger index = 0; index < [astring length];) {
+        NSRange range;
+        NSParagraphStyle *style = [astring attribute:NSParagraphStyleAttributeName
+                                             atIndex:index effectiveRange:&range];
+        style = style ?: [NSParagraphStyle defaultParagraphStyle];
+        if ([style lineBreakMode] == NSLineBreakByWordWrapping ||
+            [style lineBreakMode] == NSLineBreakByCharWrapping) {
+            NSMutableParagraphStyle *singleLine = [[style mutableCopy] autorelease];
+            [singleLine setLineBreakMode:NSLineBreakByClipping];
+            [_textStorage addAttribute:NSParagraphStyleAttributeName
+                                 value:singleLine range:range];
+        }
+        index = NSMaxRange(range);
+    }
+    [_textStorage endEditing];
+
+    NSRange glyphs = [_layoutManager glyphRangeForTextContainer:_textContainer];
+    if (glyphs.length == 0)
+        return;
+
+    // The extended drawing API anchors the first baseline rather than the
+    // top or bottom of the layout manager's text container.
+    CGFloat firstBaseline = [_layoutManager lineFragmentRectForGlyphAtIndex:
+            glyphs.location effectiveRange:NULL].origin.y +
+            [_layoutManager locationForGlyphAtIndex:glyphs.location].y;
+    if (![[NSGraphicsContext currentContext] isFlipped])
+        firstBaseline = [_layoutManager usedRectForTextContainer:_textContainer].size.height - firstBaseline;
+    NSPoint origin = NSMakePoint(baseline.x, baseline.y - firstBaseline);
+
+    CGContextRef context = NSCurrentGraphicsPort();
+    CGContextSaveGState(context);
+    if (width > 0) {
+        CGRect clip = CGContextGetClipBoundingBox(context);
+        clip.origin.x = baseline.x;
+        clip.size.width = width;
+        CGContextClipToRect(context, clip);
+    }
+    [_layoutManager drawBackgroundForGlyphRange:glyphs atPoint:origin];
+    [_layoutManager drawGlyphsForGlyphRange:glyphs atPoint:origin];
+    CGContextRestoreGState(context);
 }
 
 @end

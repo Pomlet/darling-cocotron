@@ -31,6 +31,7 @@ CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE SOFTWARE. */
 // Sets the base writing direction of the paragraph styles in the range.
 - (void) setBaseWritingDirection: (NSWritingDirection) direction
                            range: (NSRange) range;
+- (void) setAlignment: (NSTextAlignment) alignment range: (NSRange) range;
 
 - (BOOL) readFromURL: (NSURL *) url 
              options: (NSDictionary<NSAttributedStringDocumentReadingOptionKey, id> *) opts 

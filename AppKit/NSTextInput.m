@@ -9,6 +9,7 @@
 #import <AppKit/NSDisplay.h>
 #import <AppKit/NSTextInputBackend.h>
 #import <AppKit/NSView.h>
+#import <AppKit/DarlingKeyboardInterpretation.h>
 #import <objc/runtime.h>
 
 // The NSTextInputClient methods a context sends.
@@ -25,6 +26,84 @@ NSString *const NSTextInputReplacementRangeAttributeName = @"NSTextInputReplacem
 // Private: marks inserted text (the value is a boolean) that the client should
 // let the user undo as one insertion. The string was read from the exported constant on macOS 26.7.3 and 10.14.4 (black-box observation).
 NSString *const NSTextInsertionUndoableAttributeName = @"NSTextInsertionUndoable";
+
+static NSString *legacyInsertionText(NSString *string) {
+    NSMutableString *filtered = [[string mutableCopy] autorelease];
+    NSUInteger length = [string length];
+
+    for (NSUInteger index = 0; index < length; index++) {
+        unichar character = [string characterAtIndex:index];
+        if ((character >= NSUpArrowFunctionKey && character <= NSModeSwitchFunctionKey) ||
+            character < ' ') {
+            [filtered replaceCharactersInRange:NSMakeRange(index, 1) withString:@" "];
+        }
+    }
+    return [NSString stringWithString:filtered];
+}
+
+static BOOL isInsertableText(NSString *text) {
+    NSUInteger length = [text length];
+
+    if (length == 0)
+        return NO;
+    for (NSUInteger i = 0; i < length; i++) {
+        unichar c = [text characterAtIndex: i];
+
+        // Control characters and the function key range are not text.
+        if (c < 0x20 || c == 0x7f || (c >= 0xf700 && c <= 0xf8ff))
+            return NO;
+    }
+    return YES;
+}
+
+BOOL DarlingInterpretKeyEvent(id client, NSEvent *event, BOOL textInputContextRules) {
+    if (client == nil || event == nil)
+        return NO;
+
+    if (textInputContextRules && [event type] != NSKeyDown)
+        return NO;
+
+    NSString *bindingString = [event charactersIgnoringModifiers];
+    if (textInputContextRules && [bindingString isEqualToString:@"\x7f"])
+        bindingString = @"\b";
+
+    NSKeyboardBinding *binding = [[NSKeyboardBindingManager defaultKeyBindingManager]
+        keyBindingWithString:bindingString modifierFlags:[event modifierFlags]];
+    NSArray *selectors = [binding selectorNames];
+    if (textInputContextRules && selectors == nil && ([event modifierFlags] & NSCommandKeyMask))
+        selectors = [NSArray arrayWithObject:@"noop:"];
+
+    if (selectors != nil) {
+        if (![client respondsToSelector:@selector(doCommandBySelector:)])
+            return NO;
+
+        BOOL delivered = NO;
+        for (NSString *selectorName in selectors) {
+            [client doCommandBySelector:NSSelectorFromString(selectorName)];
+            delivered = YES;
+        }
+        return delivered;
+    }
+
+    NSString *string = [event characters];
+    if ([string length] == 0)
+        return NO;
+
+    // A client of a text input context gets text only, never control or
+    // function key codes (merge of both sides' filters).
+    if (textInputContextRules) {
+        if (([event modifierFlags] & NSControlKeyMask) || !isInsertableText(string) ||
+            ![client respondsToSelector:@selector(insertText:replacementRange:)])
+            return NO;
+        [client insertText:string replacementRange:NSMakeRange(NSNotFound, 0)];
+        return YES;
+    }
+    if ([client respondsToSelector:@selector(insertText:)]) {
+        [client insertText:legacyInsertionText(string)];
+        return YES;
+    }
+    return NO;
+}
 
 @implementation NSTextInputContext
 
@@ -80,48 +159,8 @@ static BOOL hidesCursorAccessories;
         [_client unmarkText];
 }
 
-static BOOL isInsertableText(NSString *text) {
-    NSUInteger length = [text length];
-
-    if (length == 0)
-        return NO;
-    for (NSUInteger i = 0; i < length; i++) {
-        unichar c = [text characterAtIndex: i];
-
-        // Control characters and the function key range are not text.
-        if (c < 0x20 || c == 0x7f || (c >= 0xf700 && c <= 0xf8ff))
-            return NO;
-    }
-    return YES;
-}
-
 - (BOOL) handleEvent: (NSEvent *) event {
-    // Command key equivalents are not text input.
-    if ([event type] != NSKeyDown ||
-        ([event modifierFlags] & NSCommandKeyMask))
-        return NO;
-
-    NSKeyboardBinding *binding = [[NSKeyboardBindingManager
-            defaultKeyBindingManager]
-            keyBindingWithString: [event charactersIgnoringModifiers]
-                   modifierFlags: [event modifierFlags]];
-    NSArray *selectorNames = [binding selectorNames];
-
-    if (selectorNames != nil) {
-        if (![_client respondsToSelector: @selector(doCommandBySelector:)])
-            return NO;
-        for (NSString *name in selectorNames)
-            [_client doCommandBySelector: NSSelectorFromString(name)];
-        return YES;
-    }
-
-    NSString *text = [event characters];
-    if (([event modifierFlags] & NSControlKeyMask) || !isInsertableText(text))
-        return NO;
-    if (![_client respondsToSelector: @selector(insertText:replacementRange:)])
-        return NO;
-    [_client insertText: text replacementRange: NSMakeRange(NSNotFound, 0)];
-    return YES;
+    return DarlingInterpretKeyEvent(_client, event, YES);
 }
 
 // Private variants of -handleEvent:. -handleEvent: runs the input method and

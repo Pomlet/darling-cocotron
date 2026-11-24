@@ -325,7 +325,9 @@ NS_EXTRA_SYNTHESIZE_COPY(NSTextFieldCell, allowedInputSourceLocales, _allowedInp
         [paraStyle setAlignment: NS_EXTRA(NSCell, self)->_textAlignment];
         [attributes setObject: paraStyle forKey: NSParagraphStyleAttributeName];
 
-        return [[[NSAttributedString alloc] initWithString: [self stringValue]
+        // Bypass a subclass's stringValue override, while preserving the
+        // NSActionCell editing validation performed by the superclass getter.
+        return [[[NSAttributedString alloc] initWithString: [super stringValue]
                                                 attributes: attributes]
                 autorelease];
     }

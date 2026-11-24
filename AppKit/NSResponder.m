@@ -21,8 +21,7 @@ CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE SOFTWARE. */
 #import <AppKit/NSApplication.h>
 #import <AppKit/NSEvent.h>
 #import <AppKit/NSGraphics.h>
-#import <AppKit/NSKeyboardBinding.h>
-#import <AppKit/NSKeyboardBindingManager.h>
+#import <AppKit/DarlingKeyboardInterpretation.h>
 #import <AppKit/NSRaise.h>
 #import <AppKit/NSResponder.h>
 #import <Foundation/NSKeyedArchiver.h>
@@ -112,54 +111,8 @@ CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE SOFTWARE. */
 }
 
 - (void) interpretKeyEvents: (NSArray *) events {
-    int i, icount = [events count];
-
-    for (i = 0; i < icount; i++) {
-        NSEvent *event = [events objectAtIndex: i];
-        NSString *string = [event charactersIgnoringModifiers];
-        NSKeyboardBinding *keyBinding =
-                [[NSKeyboardBindingManager defaultKeyBindingManager]
-                        keyBindingWithString: string
-                               modifierFlags: [event modifierFlags]];
-        NSArray *selectorNames = [keyBinding selectorNames];
-
-        if (selectorNames != nil) {
-            int j = 0, jcount = [selectorNames count];
-
-            for (j = 0; j < jcount; ++j) {
-                //  NSLog(@"doing %@ for %@", [selectorNames objectAtIndex:j],
-                //  keyBinding);
-                [self doCommandBySelector: NSSelectorFromString([selectorNames
-                                                   objectAtIndex: j])];
-            }
-        } else if ([self respondsToSelector: @selector(insertText:)]) {
-            string = [event characters];
-
-            if ([string length] >
-                0) { // FIX THIS IN APPKIT shouldnt get 0 length
-
-                unsigned j, length = [string length];
-                unichar buffer[length];
-
-                [string getCharacters: buffer];
-                for (j = 0; j < length; j++) {
-                    unichar check = buffer[j];
-
-                    // Filter non char codes - Apple functions keys and ctrl
-                    // chars
-                    if (check >= NSUpArrowFunctionKey &&
-                        check <= NSModeSwitchFunctionKey)
-                        check = ' ';
-                    else if (check < ' ')
-                        check = ' ';
-
-                    buffer[j] = check;
-                }
-                string = [NSString stringWithCharacters: buffer length: length];
-                [self insertText: string];
-            }
-        }
-    }
+    for (NSEvent *event in events)
+        DarlingInterpretKeyEvent(self, event, NO);
 }
 
 - (BOOL) performKeyEquivalent: (NSEvent *) event {

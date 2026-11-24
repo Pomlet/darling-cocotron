@@ -54,6 +54,9 @@ APPKIT_EXPORT const CGFloat NSStringDrawerLargeDimension;
                            inSize: (NSSize) maxSize;
 - (void) drawAttributedString: (NSAttributedString *) astring
                        inRect: (NSRect) rect;
+- (void) drawAttributedString: (NSAttributedString *) astring
+                   atBaseline: (NSPoint) baseline
+                      inWidth: (CGFloat) width;
 // Use a size of NSZeroSize for unlimited dimensions.
 - (void) drawAttributedString: (NSAttributedString *) astring
                       atPoint: (NSPoint) point
