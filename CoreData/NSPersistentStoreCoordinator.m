@@ -100,6 +100,16 @@ static NSMutableDictionary *_storeTypes = nil;
     return _model;
 }
 
+- (void) performBlock: (void (^)(void)) block {
+    if (block != nil)
+        block();
+}
+
+- (void) performBlockAndWait: (void (^)(void)) block {
+    if (block != nil)
+        block();
+}
+
 - (NSPersistentStore *) addPersistentStoreWithType: (NSString *) storeType
                                      configuration: (NSString *) configuration
                                                URL: (NSURL *) storeURL

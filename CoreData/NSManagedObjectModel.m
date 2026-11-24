@@ -137,11 +137,10 @@ static NSMutableSet *LiveModels;
 }
 
 - initWithContentsOfURL: (NSURL *) url {
-    [self dealloc];
-
     NSData *data = [[NSData alloc] initWithContentsOfURL: url];
 
     if (data == nil) {
+        [self release];
         return nil;
     }
 
@@ -152,6 +151,7 @@ static NSMutableSet *LiveModels;
 
     [unarchiver release];
     [data release];
+    [self release];
 
     return result;
 }

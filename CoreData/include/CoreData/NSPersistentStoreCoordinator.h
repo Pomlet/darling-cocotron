@@ -84,6 +84,9 @@ COREDATA_EXPORT NSString *const NSPersistentStoreTimeoutOption;
 - (BOOL) tryLock;
 - (void) unlock;
 
+- (void) performBlock: (void (^)(void)) block;
+- (void) performBlockAndWait: (void (^)(void)) block;
+
 - (NSDictionary *) metadataForPersistentStore: (NSPersistentStore *) store;
 - (void) setMetadata: (NSDictionary *) metadata
         forPersistentStore: (NSPersistentStore *) store;
