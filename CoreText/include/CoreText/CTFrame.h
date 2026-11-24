@@ -6,7 +6,7 @@ CF_IMPLICIT_BRIDGING_ENABLED
 
 typedef struct __CTFrame* CTFrameRef;
 
-CFTypeID CTFrameGetTypeID(void);
+CORETEXT_EXPORT CFTypeID CTFrameGetTypeID(void);
 
 typedef CF_ENUM(uint32_t, CTFrameProgression)
 {

@@ -740,6 +740,11 @@ CFTypeRef CTFontCopyAttribute(CTFontRef font, CFStringRef attribute)
         return NULL;
     CFTypeRef value = CTFontDescriptorCopyAttribute(descriptor, attribute);
     CFRelease(descriptor);
+    // every font reports the Roman Macintosh script (bit 0); the other
+    // scripts are not derived from the font. Oriel 72dd16ad.
+    if (value == NULL && attribute != NULL &&
+        CFEqual(attribute, kCTFontMacintoshEncodingsAttribute))
+        value = [[NSNumber alloc] initWithUnsignedLongLong: 1];
     return value;
 }
 
@@ -893,10 +898,14 @@ CFDictionaryRef CTFontCopyTraits(CTFontRef font)
     return (CFDictionaryRef) traits;
 }
 
+// Word imports this; macOS gives a font a list, never NULL. Fallback
+// fonts are chosen per character when drawing (O2FontCreateWithCodePointCoverage), so the
+// list is empty rather than the system's per-language cascade. Oriel 732db796.
 CFArrayRef CTFontCopyDefaultCascadeListForLanguages(CTFontRef font, CFArrayRef languagePrefList)
 {
-    printf("STUB %s\n", __PRETTY_FUNCTION__);
-    return nil;
+    if (font == NULL)
+        return NULL;
+    return (CFArrayRef) [[NSArray alloc] init];
 }
 
 CFStringRef CTFontCopyPostScriptName(CTFontRef font)
@@ -977,10 +986,13 @@ CFStringEncoding CTFontGetStringEncoding(CTFontRef font)
     return CFStringGetSystemEncoding();
 }
 
+// Word imports this; macOS gives a font a list, never NULL. Only
+// English is reported. Oriel 732db796.
 CFArrayRef CTFontCopySupportedLanguages(CTFontRef font)
 {
-    printf("STUB %s\n", __PRETTY_FUNCTION__);
-    return nil;
+    if (font == NULL)
+        return NULL;
+    return (CFArrayRef) [[NSArray alloc] initWithObjects: @"en", nil];
 }
 
 CGFloat CTFontGetAscent(CTFontRef self) {

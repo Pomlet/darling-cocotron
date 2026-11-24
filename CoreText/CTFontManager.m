@@ -36,6 +36,22 @@ CFArrayRef CTFontManagerCopyAvailableFontFamilyNames(void)
     return (CFArrayRef) [sorted copy];
 }
 
+// declared in the header but never defined; Word imports it, so the
+// missing symbol broke binding. One entry per installed PostScript name. Oriel 732db796.
+CFArrayRef CTFontManagerCopyAvailablePostScriptNames(void)
+{
+    NSArray *faces = O2FontCopyInstalledFaces(nil, nil, nil, nil);
+    NSMutableSet *names = [NSMutableSet set];
+    for (NSDictionary *face in faces) {
+        NSString *name = [face objectForKey: @"postScriptName"];
+        if (name != nil)
+            [names addObject: name];
+    }
+    [faces release];
+    NSArray *sorted = [[names allObjects] sortedArrayUsingSelector: @selector(compare:)];
+    return (CFArrayRef) [sorted copy];
+}
+
 // The registration lasts for the process whatever the scope asked for.
 bool CTFontManagerRegisterFontsForURL(CFURLRef fontURL, CTFontManagerScope scope, CFErrorRef * error)
 {

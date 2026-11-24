@@ -923,6 +923,9 @@ CGRect CTLineGetBoundsWithOptions(CTLineRef line, CTLineBoundsOptions options)
     CGFloat leading = 0;
     CGFloat width = CTLineGetTypographicBounds(line, &ascent, &descent,
                                                 &leading);
+    // Oriel 74a8516b honored the leading exclusion.
+    if (options & kCTLineBoundsExcludeTypographicLeading)
+        leading = 0;
     return CGRectMake(0, -descent, width, ascent + descent + leading);
 }
 

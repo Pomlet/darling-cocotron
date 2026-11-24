@@ -1,4 +1,7 @@
 #import <CoreText/CTRun.h>
+#import <CoreText/CTStringAttributes.h>
+#import <CoreGraphics/CGColor.h>
+#import <CoreGraphics/CGContext.h>
 #import <Foundation/NSException.h>
 #import "KTCoreTextInternal.h"
 #include <string.h>
@@ -197,8 +200,28 @@ void CTRunDraw(CTRunRef run, CGContextRef context, CFRange range)
     const CGPoint *stored = CTRunGetPositionsPtr(run) + range.location;
     for (CFIndex index = 0; index < range.length; ++index)
         positions[index] = stored[index];
+
+    // the run fills with its kCTForegroundColorAttributeName, black when
+    // it has none, unless kCTForegroundColorFromContextAttributeName asks for the context's
+    // fill color. The color is restored afterwards. Oriel 74a8516b.
+    CFDictionaryRef attributes = CTRunGetAttributes(run);
+    CFTypeRef fromContext = CFDictionaryGetValue(attributes,
+                                                 kCTForegroundColorFromContextAttributeName);
+    BOOL useRunColor = fromContext == NULL || CFGetTypeID(fromContext) != CFBooleanGetTypeID() ||
+            !CFBooleanGetValue((CFBooleanRef)fromContext);
+    if (useRunColor) {
+        CFTypeRef color = CFDictionaryGetValue(attributes, kCTForegroundColorAttributeName);
+        CGContextSaveGState(context);
+        if (color != NULL && CFGetTypeID(color) == CGColorGetTypeID())
+            CGContextSetFillColorWithColor(context, (CGColorRef)color);
+        else
+            CGContextSetRGBFillColor(context, 0, 0, 0, 1);
+    }
+
     CTFontDrawGlyphs(font, CTRunGetGlyphsPtr(run) + range.location,
                      positions, (size_t)range.length, context);
+    if (useRunColor)
+        CGContextRestoreGState(context);
     free(positions);
 }
 

@@ -28,7 +28,9 @@ const CFStringRef kCTStrokeWidthAttributeName = CFSTR("NSStrokeWidth");
 const CFStringRef kCTForegroundColorAttributeName = CFSTR("CTForegroundColor");
 const CFStringRef kCTParagraphStyleAttributeName = CFSTR("NSParagraphStyle");
 const CFStringRef kCTGlyphInfoAttributeName = CFSTR("NSGlyphInfo");
-const CFStringRef kCTKernAttributeName = CFSTR("CTKernAttributeName");
+// macOS shares the key with NSKernAttributeName, so kerning set
+// through AppKit attributed strings reaches CTLine. Oriel 3f87e2ab.
+const CFStringRef kCTKernAttributeName = CFSTR("NSKern");
 // the string values of the next two are those of macOS 10.14.4 and 26.7.3 (printed from the constants)
 const CFStringRef kCTLanguageAttributeName = CFSTR("NSLanguage");
 const CFStringRef kCTTypesetterOptionForcedEmbeddingLevel = CFSTR("CTTypesetterOptionForcedEmbeddingLevel");
