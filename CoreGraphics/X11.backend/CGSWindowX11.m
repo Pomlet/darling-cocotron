@@ -711,7 +711,10 @@ static CGFloat toplevelDeviceExtent(CGFloat points, CGFloat scale)
 	xattr.colormap = XCreateColormap(_display, RootWindow(_display, visualInfo->screen), visualInfo->visual, AllocNone);
 	// A window of another depth than its parent needs a border pixel of its own, or creating it fails with
 	// BadMatch.
-	unsigned long mask = CWOverrideRedirect | CWColormap | (translucent ? CWBorderPixel : 0);
+	unsigned long mask = CWOverrideRedirect | CWColormap | CWBitGravity | (translucent ? CWBorderPixel : 0);
+	// A resize keeps the pixels that stay inside the window until the next frame redraws them, instead of
+	// discarding the whole window (the default ForgetGravity).
+	xattr.bit_gravity = NorthWestGravity;
 
 	CGRect device = [self _deviceRectForToplevelFrame: attributes->frame];
 	Window window = XCreateWindow(_display, DefaultRootWindow(_display), (int) device.origin.x, (int) device.origin.y,

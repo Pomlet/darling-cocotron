@@ -80,7 +80,7 @@
     _surface =
             [[O2Surface alloc] initWithBytes: NULL
                                        width: _width
-                                      height: -_height
+                                      height: _height
                             bitsPerComponent: 8
                                  bytesPerRow: 0
                                   colorSpace: colorSpace

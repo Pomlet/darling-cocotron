@@ -77,6 +77,9 @@ CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE SOFTWARE. */
 - (void) _setSheetContext: (NSSheetContext *) sheetContext;
 - (NSSheetContext *) _sheetContext;
 - (void) _detachSheetContextAnimateAndOrderOut;
+- (void) _beginSheetContext: (NSSheetContext *) context;
+- (void) _presentNextSheet;
+- (BOOL) _endSheetWindow: (NSWindow *) sheet returnCode: (NSModalResponse) response;
 - (void) _attachDrawer: (NSDrawer *) drawer;
 - (void) _detachDrawer: (NSDrawer *) drawer;
 // Takes a child window off this window's child windows.

@@ -8,6 +8,8 @@
 // have been redrawn.
 extern NSString *const CGSubWindowBackdropDidChangeNotification;
 
+@class CGWindow;
+
 @interface CGSubWindow : NSObject
 
 - (void *) nativeWindow;
@@ -47,6 +49,9 @@ extern NSString *const CGSubWindowBackdropDidChangeNotification;
 - (void) hide;
 
 - (void) setFrame: (CGRect) frame;
+
+// A nil parent parks the surface unmapped. Unsupported backends return NO.
+- (BOOL) moveToWindow: (CGWindow *) parent frame: (CGRect) frame;
 
 @end
 

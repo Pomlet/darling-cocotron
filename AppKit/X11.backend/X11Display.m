@@ -1032,9 +1032,16 @@ static int ignoreBadWindowWhileOrdering(Display *display, XErrorEvent *errorEven
         // window or one of its children, do not move the keyboard focus.
         if (ev->xfocus.mode == NotifyGrab || ev->xfocus.mode == NotifyUngrab)
             break;
+        // The focus coming back from a child window, such as the native
+        // subwindow of an embedded web view, keeps the window active; only the
+        // input method follows the keyboard back (Oriel 0c48371e).
+        if (ev->xfocus.detail == NotifyInferior) {
+            if (window != nil && window->_xic != NULL)
+                XSetICFocus(window->_xic);
+            break;
+        }
         if (ev->xfocus.detail == NotifyPointer ||
-            ev->xfocus.detail == NotifyPointerRoot ||
-            ev->xfocus.detail == NotifyInferior)
+            ev->xfocus.detail == NotifyPointerRoot)
             break;
 
         // The server can still report FocusIn (detail NotifyPointer) for a
@@ -1052,9 +1059,15 @@ static int ignoreBadWindowWhileOrdering(Display *display, XErrorEvent *errorEven
     case FocusOut:
         if (ev->xfocus.mode == NotifyGrab || ev->xfocus.mode == NotifyUngrab)
             break;
+        // A child window taking the keyboard leaves the window active, but
+        // the window's input method must stop composing for it.
+        if (ev->xfocus.detail == NotifyInferior) {
+            if (window != nil && window->_xic != NULL)
+                XUnsetICFocus(window->_xic);
+            break;
+        }
         if (ev->xfocus.detail == NotifyPointer ||
-            ev->xfocus.detail == NotifyPointerRoot ||
-            ev->xfocus.detail == NotifyInferior)
+            ev->xfocus.detail == NotifyPointerRoot)
             break;
 
         [delegate platformWindowDeactivated: window
@@ -1142,9 +1155,12 @@ static int ignoreBadWindowWhileOrdering(Display *display, XErrorEvent *errorEven
             O2Rect oldFrame = [window frame];
             [window frameChanged];
             O2Rect newFrame = [window frame];
-            [delegate platformWindow: window
-                        frameChanged: newFrame
-                             didSize: !NSEqualSizes(oldFrame.size, newFrame.size)];
+            // Restacking and window manager housekeeping also send it with the frame unchanged,
+            // which must not post a move either.
+            if (!NSEqualRects(oldFrame, newFrame))
+                [delegate platformWindow: window
+                            frameChanged: newFrame
+                                 didSize: !NSEqualSizes(oldFrame.size, newFrame.size)];
             [self updatePointerConfinement];
             break;
         }

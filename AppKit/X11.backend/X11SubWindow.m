@@ -38,6 +38,11 @@
     // The application paints every pixel of a subwindow, so the server must not
     // clear it to a background first.
     XSetWindowBackgroundPixmap(_display, _window, None);
+    // A resize keeps the drawn pixels at the top left until the layer redraws, instead of
+    // discarding them (the default ForgetGravity).
+    XSetWindowAttributes attributes = {0};
+    attributes.bit_gravity = NorthWestGravity;
+    XChangeWindowAttributes(_display, _window, CWBitGravity, &attributes);
 
     [[NSNotificationCenter defaultCenter] addObserver: self
                                              selector: @selector(parentBackingDidFlush:)
@@ -65,6 +70,7 @@
     [[NSNotificationCenter defaultCenter] removeObserver: self];
     if (_usingParentDrawable)
         [_parent releaseLayerDrawable: self];
+    [self restoreParentFocus];
     XDestroyWindow(_display, _window);
     [_parent release];
     [super dealloc];
@@ -115,7 +121,8 @@
 
 // The subwindow is shown while it is visible and draws into its own drawable.
 - (void) updateMapping {
-    BOOL mapped = _visible && !_usingParentDrawable;
+    // A parked subwindow (no parent) stays unmapped under the root window.
+    BOOL mapped = _visible && !_usingParentDrawable && _parent != nil;
     if (mapped == _mapped)
         return;
     _mapped = mapped;
@@ -132,10 +139,67 @@
 
 - (void) hide {
     _visible = NO;
+    [self restoreParentFocus];
     [self updateMapping];
 }
 
+// An embedded client (such as a web view's native process) can hold the keyboard focus in this
+// window. Unmapping or destroying it would revert the focus with RevertToParent, which leaves the
+// parent's revert policy None, so the parent window is given the focus back explicitly first.
+- (void) restoreParentFocus {
+    Window focus;
+    int revert;
+    XGetInputFocus(_display, &focus, &revert);
+    if (focus != _window)
+        return;
+
+    Window parent = [_parent windowHandle];
+    XWindowAttributes attributes;
+    if (parent && XGetWindowAttributes(_display, parent, &attributes) &&
+        attributes.map_state == IsViewable)
+        XSetInputFocus(_display, parent, RevertToParent, CurrentTime);
+}
+
+// Moves the subwindow, with any native content embedded in it, into another window; a nil parent
+// parks it unmapped under the root window, so that content survives its view leaving a window.
+- (BOOL) moveToWindow: (CGWindow *) parent frame: (CGRect) frame {
+    X11Window *window = (X11Window *) parent;
+    Window target = window ? [window windowHandle] : DefaultRootWindow(_display);
+    if (target == None)
+        return NO;
+
+    [self hide];
+    if (_usingParentDrawable) {
+        [_parent releaseLayerDrawable: self];
+        _usingParentDrawable = NO;
+    }
+
+    NSNotificationCenter *center = [NSNotificationCenter defaultCenter];
+    [center removeObserver: self name: X11WindowBackingDidFlushNotification object: _parent];
+    [window retain];
+    [_parent release];
+    _parent = window;
+
+    if (window == nil) {
+        XReparentWindow(_display, _window, target, 0, 0);
+        return YES;
+    }
+
+    [center addObserver: self
+               selector: @selector(parentBackingDidFlush:)
+                   name: X11WindowBackingDidFlushNotification
+                 object: window];
+    O2Rect device = [window deviceRect: [self convertFrame: frame]];
+    XReparentWindow(_display, _window, target, device.origin.x, device.origin.y);
+    [self setFrame: frame];
+    [self show];
+    return YES;
+}
+
 - (void) setFrame: (CGRect) frame {
+    if (_parent == nil)
+        return;
+
     frame = [self convertFrame: frame];
     _drawableFrame = frame;
 

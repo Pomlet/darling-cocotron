@@ -28,6 +28,7 @@ CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE SOFTWARE. */
     void *_userData;
     NSInteger _buttonNumber;
     NSInteger _eventNumber;
+    float _pressure;
 }
 
 - (instancetype) initWithType: (NSEventType) type

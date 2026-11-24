@@ -35,6 +35,7 @@ CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE SOFTWARE. */
     CGFloat _scrollingDeltaX;
     CGFloat _scrollingDeltaY;
     NSEventPhase _scrollPhase;
+    float _pressure;
 }
 
 - (void) _setTrackingArea: (NSTrackingArea *) area;

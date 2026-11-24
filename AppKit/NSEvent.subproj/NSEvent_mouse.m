@@ -154,12 +154,12 @@ static NSInteger defaultButtonNumber(NSEventType type) {
     return self;
 }
 
-- (CGFloat) deltaX {
-    return _deltaX;
-}
-
 - (float) pressure {
     return _pressure;
+}
+
+- (CGFloat) deltaX {
+    return _deltaX;
 }
 
 - (CGFloat) deltaY {

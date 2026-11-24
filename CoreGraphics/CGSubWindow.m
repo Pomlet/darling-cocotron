@@ -40,4 +40,8 @@ NSString *const CGSubWindowBackdropDidChangeNotification = @"CGSubWindowBackdrop
     O2InvalidAbstractInvocation();
 }
 
+- (BOOL) moveToWindow: (CGWindow *) parent frame: (CGRect) frame {
+    return NO;
+}
+
 @end

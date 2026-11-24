@@ -55,6 +55,8 @@
 #import "X11AppMenu.h"
 #import <X11/Xatom.h>
 #import <X11/Xutil.h>
+#include <float.h>
+#include <limits.h>
 #include <math.h>
 #include <wchar.h>
 
@@ -575,12 +577,13 @@ static NSData *makeWindowIcon(X11Display *display) {
     BOOL canBecomeKey = [delegate canBecomeKeyWindow];
 
     _isModal = [delegate isSheet] || [NSApp modalWindow] == delegate;
-    // FIXME: There should be no need for this.
-    _isModal |= [delegate isKindOfClass: NSClassFromString(@"NSSavePanel")];
+    // A file panel is a dialog even while it runs modeless, but only a modal one blocks its parent
+    // (Oriel 4ec558dcc).
+    BOOL isFilePanel = [delegate isKindOfClass: NSClassFromString(@"NSSavePanel")];
 
     const char *windowType;
     BOOL isTransient = YES;
-    if (_isModal) {
+    if (_isModal || isFilePanel) {
         windowType = "_NET_WM_WINDOW_TYPE_DIALOG";
     } else if (_dock) {
         windowType = "_NET_WM_WINDOW_TYPE_DOCK";
@@ -612,12 +615,13 @@ static NSData *makeWindowIcon(X11Display *display) {
 
     _skipTaskbar = !_dock && presentation != DarlingWindowPresentationApplication;
 
-    // The window a window belongs to: the one it is attached to as a child window, else the
-    // application's main window. A window must not become its own ancestor.
+    // The window a window belongs to: the one it is a sheet of or attached to as a child window,
+    // else the application's main window. A window must not become its own ancestor.
     X11Window *parent = nil;
     if (isTransient) {
-        NSWindow *candidates[3] = {[delegate parentWindow], [NSApp mainWindow], [NSApp keyWindow]};
-        for (int i = 0; i < 3 && parent == nil; i++) {
+        NSWindow *candidates[4] = {[delegate sheetParent], [delegate parentWindow], [NSApp mainWindow],
+                                   [NSApp keyWindow]};
+        for (int i = 0; i < 4 && parent == nil; i++) {
             X11Window *platform = (X11Window *) [candidates[i] platformWindow];
             if (![platform isKindOfClass: [X11Window class]] || platform == self || platform->_window == 0)
                 continue;
@@ -680,6 +684,32 @@ static NSData *makeWindowIcon(X11Display *display) {
     event.xclient.data.l[3] = 1; // source indication: application
     XSendEvent(_display, DefaultRootWindow(_display), False,
                SubstructureRedirectMask | SubstructureNotifyMask, &event);
+    XFlush(_display);
+}
+
+// A modal session or sheet of the window began or ended (NSApplication, NSSheetContext). The window
+// can already exist then, so the hints written when it was created or mapped are out of date. Its
+// modality comes from its delegate (-updateWindowManagerHints), which also counts sheets and file
+// panels; the caller changes that state before it passes `modal`. A mapped window asks the window manager to change
+// _NET_WM_STATE_MODAL (EWMH); an unmapped one writes the state when it is mapped (-ensureMapped).
+- (void) setModal: (BOOL) modal {
+    if (_window == 0 || _dock)
+        return;
+
+    BOOL wasModal = _isModal;
+    [self updateWindowManagerHints];
+    if (_mapped && _isModal != wasModal) {
+        XEvent event = {0};
+        event.xclient.type = ClientMessage;
+        event.xclient.window = _window;
+        event.xclient.message_type = XInternAtom(_display, "_NET_WM_STATE", False);
+        event.xclient.format = 32;
+        event.xclient.data.l[0] = _isModal ? 1 : 0; // add or remove
+        event.xclient.data.l[1] = (long) XInternAtom(_display, "_NET_WM_STATE_MODAL", False);
+        event.xclient.data.l[3] = 1; // source indication: application
+        XSendEvent(_display, DefaultRootWindow(_display), False,
+                   SubstructureRedirectMask | SubstructureNotifyMask, &event);
+    }
     XFlush(_display);
 }
 
@@ -1200,6 +1230,9 @@ static const int X11ChromelessCornerRadius = 5;
 }
 
 - (void) syncDelegateProperties {
+    if (_window != 0)
+        [self updateSizeHints: _styleMask];
+
     long mask = KeyPressMask | KeyReleaseMask | ExposureMask |
                 StructureNotifyMask | EnterWindowMask | LeaveWindowMask |
                 ButtonPressMask | ButtonReleaseMask | ButtonMotionMask |
@@ -1451,6 +1484,8 @@ static const int X11ChromelessCornerRadius = 5;
                       aboveWindow: (CGWindow *) aboveWindow
 {
     [self setFrame: frame];
+    // Now a sheet: modal, and transient for the window it is attached to (Oriel c703e8504).
+    [self setModal: YES];
     [self placeAboveWindow: [aboveWindow windowNumber]];
 }
 
@@ -1839,7 +1874,7 @@ static BOOL X11WindowManagerSupports(Display *display, const char *name) {
 
         // A context for an alpha surface has to use the surface's
         // configuration.
-        error = _hasAlpha ? CGLCreateContextForWindow(_cglWindow, &_cglContext)
+        error = _hasAlpha ? CGLCreateContextForWindow(_cglWindow, NULL, &_cglContext)
                           : CGLCreateContext(NULL, NULL, &_cglContext);
         if (error != kCGLNoError) {
             NSLog(@"CGLCreateContext failed at %s %d with error %d", __FILE__,

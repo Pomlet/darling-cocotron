@@ -18,6 +18,12 @@ IN AN ACTION OF CONTRACT, TORT OR OTHERWISE, ARISING FROM, OUT OF OR IN
 CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE SOFTWARE. */
 #import <AppKit/NSSheetContext.h>
 #import <AppKit/NSWindow.h>
+#import <AppKit/NSWindow-Private.h>
+#import <CoreGraphics/CGWindowPrivate.h>
+
+@interface CGWindow (SheetModalState)
+- (void) setModal: (BOOL) modal;
+@end
 
 @implementation NSSheetContext
 
@@ -39,6 +45,7 @@ CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE SOFTWARE. */
 }
 
 - (void) dealloc {
+    [_completionHandler release];
     [_session release];
     [_sheet release];
     [super dealloc];
@@ -77,6 +84,40 @@ CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE SOFTWARE. */
     return _frame;
 }
 
+- (void) saveWindowState {
+    _frame = [_sheet frame];
+    _windowStyle = [_sheet styleMask];
+    _windowBorder = [(NSThemeFrame *) [_sheet _backgroundView] windowBorderType];
+    _windowLevel = [_sheet level];
+    _savedWindowState = YES;
+}
+
+- (void) restoreWindowState {
+    if (!_savedWindowState)
+        return;
+    _savedWindowState = NO;
+
+    if ([_sheet styleMask] != _windowStyle) {
+        [_sheet setStyleMask: _windowStyle];
+        [_sheet _showMenuViewIfNeeded];
+    }
+    NSThemeFrame *background = (NSThemeFrame *) [_sheet _backgroundView];
+    if ([background windowBorderType] != _windowBorder)
+        [background setWindowBorderType: _windowBorder];
+    if ([_sheet level] != _windowLevel)
+        [_sheet setLevel: _windowLevel];
+
+    // Keep a resize made while presented, but remove the parent's sheet origin.
+    NSRect frame = [_sheet frame];
+    frame.origin = _frame.origin;
+    if (!NSEqualRects(frame, [_sheet frame]))
+        [_sheet setFrame: frame display: NO];
+
+    CGWindow *platform = [_sheet platformWindow];
+    if ([platform respondsToSelector: @selector(setModal:)])
+        [platform setModal: [NSApp modalWindow] == _sheet];
+}
+
 - (void) setModalSession: (NSModalSession) session {
     [session retain];
     [_session release];
@@ -85,6 +126,29 @@ CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE SOFTWARE. */
 
 - (NSModalSession) modalSession {
     return _session;
+}
+
+- (void) setCompletionHandler: (void (^)(NSModalResponse)) handler {
+    handler = [handler copy];
+    [_completionHandler release];
+    _completionHandler = handler;
+}
+
+- (void) completeWithResponse: (NSModalResponse) response {
+    if (_completed)
+        return;
+    _completed = YES;
+
+    void (^handler)(NSModalResponse) = [_completionHandler autorelease];
+    _completionHandler = nil;
+    if (handler != nil)
+        handler(response);
+    else if (_modalDelegate != nil && _didEndSelector != NULL) {
+        void (*callback)(id, SEL, NSWindow *, NSModalResponse, void *) =
+                (void *) [_modalDelegate methodForSelector: _didEndSelector];
+        if (callback != NULL)
+            callback(_modalDelegate, _didEndSelector, _sheet, response, _contextInfo);
+    }
 }
 
 @end

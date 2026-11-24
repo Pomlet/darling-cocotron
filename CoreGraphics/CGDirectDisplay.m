@@ -1313,6 +1313,11 @@ bool CGDisplayUsesForceToGray(void) {
     return false;
 }
 
+bool CGDisplayUsesInvertedPolarity(void) {
+    // Displays never invert their colors.
+    return false;
+}
+
 bool CGPreflightScreenCaptureAccess(void) {
     // Without screen capture, access is never granted.
     return false;

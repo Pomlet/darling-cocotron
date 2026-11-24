@@ -1334,7 +1334,8 @@ static const CGFloat NSScrollViewLinesPerWheelNotch = 3;
         deltaY *= [self verticalLineScroll] * NSScrollViewLinesPerWheelNotch;
     }
 
-    visible.origin.x += deltaX;
+    // A positive horizontal delta scrolls left, towards the start of the line, as on a Mac.
+    visible.origin.x -= deltaX;
     visible.origin.y += deltaY * direction;
 
     if (visible.origin.y < bounds.origin.y)

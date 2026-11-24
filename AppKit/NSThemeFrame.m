@@ -76,7 +76,7 @@ CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE SOFTWARE. */
         break;
     }
 
-    if ([[self window] isSheet])
+    if (_borderType == NSWindowSheetBorderType)
         bounds.size.height += cheatSheet;
 
     [[[self window] backgroundColor] setFill];

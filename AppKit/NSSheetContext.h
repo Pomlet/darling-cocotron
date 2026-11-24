@@ -19,6 +19,8 @@ CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE SOFTWARE. */
 #import <Foundation/Foundation.h>
 
 #import <AppKit/NSApplication.h>
+#import <AppKit/NSWindow.h>
+#import <AppKit/NSThemeFrame.h>
 
 @interface NSSheetContext : NSObject {
     NSWindow *_sheet;
@@ -27,6 +29,12 @@ CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE SOFTWARE. */
     void *_contextInfo;
     NSRect _frame;
     NSModalSession _session;
+    void (^_completionHandler)(NSModalResponse);
+    BOOL _completed;
+    NSUInteger _windowStyle;
+    NSWindowBorderType _windowBorder;
+    NSInteger _windowLevel;
+    BOOL _savedWindowState;
 }
 
 + (NSSheetContext *) sheetContextWithSheet: (NSWindow *) sheet
@@ -41,8 +49,12 @@ CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE SOFTWARE. */
 - (void *) contextInfo;
 
 - (NSRect) frame;
+- (void) saveWindowState;
+- (void) restoreWindowState;
 
 - (void) setModalSession: (NSModalSession) session;
 - (NSModalSession) modalSession;
+- (void) setCompletionHandler: (void (^)(NSModalResponse)) handler;
+- (void) completeWithResponse: (NSModalResponse) response;
 
 @end

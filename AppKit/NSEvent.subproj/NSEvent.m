@@ -210,6 +210,10 @@ NSEvent *NSEventApplyLocalMonitors(NSEvent *event) {
     return buttons;
 }
 
++ (NSTimeInterval) doubleClickInterval {
+    return [[NSDisplay currentDisplay] doubleClickInterval];
+}
+
 - (instancetype) initWithType: (NSEventType) type
                      location: (NSPoint) location
                 modifierFlags: (NSEventModifierFlags) modifierFlags
