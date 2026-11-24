@@ -894,7 +894,7 @@ static NSString *resolveFontFile(Class cls, NSString *name, int *faceIndex) {
     FT_Error error = O2FontNewFace([filename fileSystemRepresentation], faceIndex, &face);
 
     if (error != 0) {
-        NSLog(@"FT_New_Face() = %d", error);
+        NSLog(@"FT_New_Face(%@, %d) = %d", filename, faceIndex, error);
         [self release];
         return nil;
     }
