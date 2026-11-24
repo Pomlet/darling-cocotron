@@ -23,7 +23,8 @@ CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE SOFTWARE. */
 #import <CoreGraphics/CGGeometry.h>
 #import <CoreGraphics/CoreGraphicsExport.h>
 
-// named as in macOS's SDK, so that the struct can be forward-declared
+// named as in macOS's SDK, so that the struct can be forward-declared and Swift imports it as a
+// struct with macOS's mangling
 struct CGAffineTransform {
     CGFloat a;
     CGFloat b;
