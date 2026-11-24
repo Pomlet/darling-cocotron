@@ -33,7 +33,7 @@ CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE SOFTWARE. */
 
 NS_ASSUME_NONNULL_BEGIN
 
-@class NSWindowTabGroup;
+@class NSWindowTabGroup, NSLayoutGuide;
 @class NSView, NSEvent, NSColor, NSColorSpace, NSCursor, NSImage, NSScreen,
         NSText, NSTextView, CGWindow, NSPasteboard, NSSheetContext,
         NSTitlebarAccessoryViewController,
@@ -414,6 +414,10 @@ typedef NS_ENUM(NSInteger, NSWindowUserTabbingPreference) {
         NSWindowTabGroup *_tabGroup;
         // Views that told the window where their scrolled content is (SPI).
         NSMutableSet *_separatorTrackingAdapters;
+        // Made on first use by -contentLayoutGuide.
+        NSLayoutGuide *_contentLayoutGuide;
+        // Sheets begun while one is attached, presented in order as each ends.
+        NSMutableArray *_pendingSheetContexts;
     NS_EXTRA_IVARS_END(NSWindow)
 }
 
@@ -631,6 +635,7 @@ typedef NS_ENUM(NSInteger, NSWindowUserTabbingPreference) {
 - (NSRect) frameRectForContentRect: (NSRect) rect;
 - (NSRect) contentRectForFrameRect: (NSRect) rect;
 @property(readonly) NSRect contentLayoutRect;
+@property(readonly, nullable) id contentLayoutGuide;
 - (NSRect) backingAlignedRect: (NSRect) rect options: (NSAlignmentOptions) options;
 - (NSRect) constrainFrameRect: (NSRect) rect toScreen: (nullable NSScreen *) screen;
 
@@ -831,8 +836,6 @@ typedef NS_ENUM(NSInteger, NSWindowUserTabbingPreference) {
 - (void) window: (NSWindow *) window willEncodeRestorableState: (NSCoder *) state;
 - (void) window: (NSWindow *) window didDecodeRestorableState: (NSCoder *) state;
 
-- (null_unspecified CGSubWindow *) _createSubWindowWithFrame: (CGRect) frame;
-
 @end
 
 @interface NSWindow (NSAccessibility) <NSAccessibility, NSAccessibilityElement>
@@ -898,6 +901,12 @@ typedef NS_ENUM(NSInteger, NSWindowUserTabbingPreference) {
 
 @interface NSWindow (Darling)
 - (null_unspecified CGWindow *) platformWindow;
+@end
+
+// Was declared in NSWindowDelegate, so no NSWindow responded to it. NSWindow's
+// main implementation defines it.
+@interface NSWindow (DarlingSubWindow)
+- (null_unspecified CGSubWindow *) _createSubWindowWithFrame: (CGRect) frame;
 @end
 
 // Private AppKit compatibility used by older window subclasses.

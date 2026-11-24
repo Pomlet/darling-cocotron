@@ -31,6 +31,7 @@ NS_ASSUME_NONNULL_BEGIN
     NS_EXTRA_IVARS_BEGIN(NSButton)
         NSColor *_contentTintColor;
         BOOL _hasDestructiveAction;
+        BOOL _imageHugsTitle;
     NS_SIDE_IVARS_END(NSButton)
 }
 
@@ -43,6 +44,7 @@ NS_ASSUME_NONNULL_BEGIN
 @property(nonatomic) NSEventModifierFlags keyEquivalentModifierMask;
 @property(nullable, nonatomic, retain) NSImage *image;
 @property(nonatomic) NSCellImagePosition imagePosition;
+@property BOOL imageHugsTitle;
 @property(nonatomic, copy) NSString *title;
 @property(nonatomic) NSControlStateValue state;
 @property(nonatomic) BOOL allowsMixedState;

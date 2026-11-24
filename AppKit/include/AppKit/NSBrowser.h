@@ -35,6 +35,8 @@ typedef NS_ENUM(NSUInteger, NSBrowserDropOperation) {
     NSBrowserDropAbove,
 };
 
+APPKIT_EXPORT NSString *const NSBrowserColumnConfigurationDidChangeNotification;
+
 // Legacy ObjC ABI (i386): instance size must stay 0xa0, Apple's; the ivars
 // before the extras sit at Apple's offsets. Add new state to the extra
 // struct, never as an ivar.
@@ -59,7 +61,7 @@ typedef NS_ENUM(NSUInteger, NSBrowserDropOperation) {
 
         Class _cellClass;
         int _numberOfVisibleColumns;
-        int _minColumnWidth;
+        CGFloat _minColumnWidth;
         int _firstVisibleColumn;
         int _maxVisibleColumns;
         int _selectedColumn;
@@ -73,6 +75,16 @@ typedef NS_ENUM(NSUInteger, NSBrowserDropOperation) {
         BOOL _takesTitleFromPreviousColumn;
         BOOL _acceptsArrowKeys;
         BOOL _sendsActionOnArrowKeys;
+
+        CGFloat _rowHeight;
+        id _rootItem;
+        NSMutableArray *_itemColumns;
+
+        NSString *_columnsAutosaveName;
+        NSMutableArray *_columnContentWidths;
+        NSBrowserColumnResizingType _columnResizingType;
+        CGFloat _defaultColumnWidth;
+        CGFloat _fixedColumnWidth;
     NS_EXTRA_IVARS_END(NSBrowser)
 }
 
@@ -110,6 +122,25 @@ typedef NS_ENUM(NSUInteger, NSBrowserDropOperation) {
 - (NSRect) titleFrameOfColumn: (NSInteger) column;
 - (NSRect) frameOfColumn: (NSInteger) column;
 - (NSRect) frameOfInsideOfColumn: (NSInteger) column;
+- (NSRect) frameOfRow: (NSInteger) row inColumn: (NSInteger) column;
+
+// Column widths. Without automatic resizing, each depth keeps its own width; a named browser saves
+// the content widths in the user defaults and restores them.
+@property(copy) NSString *columnsAutosaveName;
+@property NSBrowserColumnResizingType columnResizingType;
+@property CGFloat defaultColumnWidth;
+@property CGFloat minColumnWidth;
+- (CGFloat) widthOfColumn: (NSInteger) column;
+- (void) setWidth: (CGFloat) width ofColumn: (NSInteger) column;
+- (CGFloat) columnWidthForColumnContentWidth: (CGFloat) width;
+- (CGFloat) columnContentWidthForColumnWidth: (CGFloat) width;
++ (void) removeSavedColumnsWithAutosaveName: (NSString *) name;
+
+// The item delegate methods (macOS 10.6): rows come from the delegate's model items. rowHeight is
+// only for such a browser and raises for a matrix delegate.
+@property CGFloat rowHeight;
+- (nullable id) itemAtRow: (NSInteger) row inColumn: (NSInteger) column;
+- (nullable id) parentForItemsInColumn: (NSInteger) column;
 
 - (void) setDelegate: delegate;
 - (void) setCellClass: (Class) aClass;
@@ -124,6 +155,7 @@ typedef NS_ENUM(NSUInteger, NSBrowserDropOperation) {
 - (void) doClick: sender;
 - (void) doDoubleClick: sender;
 
+- (BOOL) isLoaded;
 - (void) loadColumnZero;
 - (void) reloadColumn: (NSInteger) column;
 - (void) addColumn;
@@ -142,6 +174,14 @@ typedef NS_ENUM(NSUInteger, NSBrowserDropOperation) {
 @end
 
 @protocol NSBrowserDelegate <NSObject>
+@optional
+- (NSInteger) browser: (NSBrowser *) browser numberOfChildrenOfItem: (nullable id) item;
+- (id) browser: (NSBrowser *) browser child: (NSInteger) index ofItem: (nullable id) item;
+- (BOOL) browser: (NSBrowser *) browser isLeafItem: (nullable id) item;
+- (nullable id) browser: (NSBrowser *) browser objectValueForItem: (nullable id) item;
+- (nullable id) rootItemForBrowser: (NSBrowser *) browser;
+
+@required
 - (BOOL) browser: (NSBrowser *) browser isColumnValid: (NSInteger) column;
 
 - (NSInteger) browser: (NSBrowser *) browser

@@ -19,6 +19,7 @@ CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE SOFTWARE. */
 
 #import <AppKit/NSBezierPath.h>
 #import <AppKit/NSColor.h>
+#import <AppKit/NSAppearance.h>
 #import <AppKit/NSDisplay.h>
 #import <AppKit/NSColor_CGColor.h>
 #import <AppKit/NSColor_catalog.h>
@@ -890,15 +891,36 @@ void NSColorInitializeDynamicSystemColors(void) {
 
 // A System catalog color that display backends may not know: the value a
 // backend registered in the catalog, else the given default.
-static NSColor *systemCatalogColor(NSColorName name, NSColor *fallback) {
+static NSColor *systemCatalogValue(NSColorName name, NSColor *fallback) {
     NSColorInitializeDynamicSystemColors();
     NSColor *color = [[NSDisplay currentDisplay] colorWithName: name];
 
     if (color == nil)
         color = NSColorGetCatalogColor(@"System", name);
+    return color ? color : fallback;
+}
+
+static NSColor *systemCatalogColor(NSColorName name, NSColor *fallback) {
     return [NSColor_catalog colorWithCatalogName: @"System"
                                        colorName: name
-                                           color: color ? color : fallback];
+                                           color: systemCatalogValue(name, fallback)];
+}
+
+// A System hue: its Aqua value as for systemCatalogColor, and in Dark Aqua the sRGB value
+// `dark` (0xRRGGBB).
+// QUIRK: the Dark Aqua values are those of macOS 26 (Oriel 73b2d35cb samples); the Aqua ones stay
+// those of macOS 10.14, which tests/appkit-system-catalog-colors.m pins. Not documented.
+static NSColor *systemHueColor(NSColorName name, NSColor *fallback, uint32_t dark) {
+    NSColor *light = systemCatalogValue(name, fallback);
+    NSColor *darkColor = [NSColor colorWithSRGBRed: ((dark >> 16) & 255) / 255.0
+                                             green: ((dark >> 8) & 255) / 255.0
+                                              blue: (dark & 255) / 255.0
+                                             alpha: 1.0];
+    NSColor *dynamic = [NSColor colorWithName: name
+                              dynamicProvider: ^NSColor *(NSAppearance *appearance) {
+                                  return isDarkAppearance(appearance) ? darkColor : light;
+                              }];
+    return [NSColor_catalog colorWithCatalogName: @"System" colorName: name color: dynamic];
 }
 
 // Label text at decreasing emphasis: black with less alpha than labelColor.
@@ -954,68 +976,55 @@ static NSColor *systemCatalogColor(NSColorName name, NSColor *fallback) {
 }
 
 + (NSColor *) systemRedColor {
-    return systemCatalogColor(@"systemRedColor",
-                              constantRGB(1.0, 0.23, 0.19, 1.0));
+    return systemHueColor(@"systemRedColor", constantRGB(1.0, 0.23, 0.19, 1.0), 0xff4245);
 }
 
 + (NSColor *) systemGreenColor {
-    return systemCatalogColor(@"systemGreenColor",
-                              constantRGB(0.20, 0.78, 0.35, 1.0));
+    return systemHueColor(@"systemGreenColor", constantRGB(0.20, 0.78, 0.35, 1.0), 0x30d158);
 }
 
 + (NSColor *) systemBlueColor {
-    return systemCatalogColor(@"systemBlueColor",
-                              constantRGB(0.0, 0.48, 1.0, 1.0));
+    return systemHueColor(@"systemBlueColor", constantRGB(0.0, 0.48, 1.0, 1.0), 0x0091ff);
 }
 
 + (NSColor *) systemOrangeColor {
-    return systemCatalogColor(@"systemOrangeColor",
-                              constantRGB(1.0, 0.58, 0.0, 1.0));
+    return systemHueColor(@"systemOrangeColor", constantRGB(1.0, 0.58, 0.0, 1.0), 0xff9230);
 }
 
 + (NSColor *) systemYellowColor {
-    return systemCatalogColor(@"systemYellowColor",
-                              constantRGB(1.0, 0.80, 0.0, 1.0));
+    return systemHueColor(@"systemYellowColor", constantRGB(1.0, 0.80, 0.0, 1.0), 0xffd600);
 }
 
 + (NSColor *) systemBrownColor {
-    return systemCatalogColor(@"systemBrownColor",
-                              constantRGB(0.64, 0.52, 0.37, 1.0));
+    return systemHueColor(@"systemBrownColor", constantRGB(0.64, 0.52, 0.37, 1.0), 0xb78a66);
 }
 
 + (NSColor *) systemPinkColor {
-    return systemCatalogColor(@"systemPinkColor",
-                              constantRGB(1.0, 0.18, 0.57, 1.0));
+    return systemHueColor(@"systemPinkColor", constantRGB(1.0, 0.18, 0.57, 1.0), 0xff375f);
 }
 
 + (NSColor *) systemPurpleColor {
-    return systemCatalogColor(@"systemPurpleColor",
-                              constantRGB(0.69, 0.32, 0.87, 1.0));
+    return systemHueColor(@"systemPurpleColor", constantRGB(0.69, 0.32, 0.87, 1.0), 0xdb34f2);
 }
 
 + (NSColor *) systemGrayColor {
-    return systemCatalogColor(@"systemGrayColor",
-                              constantRGB(0.56, 0.56, 0.58, 1.0));
+    return systemHueColor(@"systemGrayColor", constantRGB(0.56, 0.56, 0.58, 1.0), 0x98989d);
 }
 
 + (NSColor *) systemTealColor {
-    return systemCatalogColor(@"systemTealColor",
-                              constantRGB(0.35, 0.78, 0.98, 1.0));
+    return systemHueColor(@"systemTealColor", constantRGB(0.35, 0.78, 0.98, 1.0), 0x00d2e0);
 }
 
 + (NSColor *) systemIndigoColor {
-    return systemCatalogColor(@"systemIndigoColor",
-                              constantRGB(0.35, 0.34, 0.84, 1.0));
+    return systemHueColor(@"systemIndigoColor", constantRGB(0.35, 0.34, 0.84, 1.0), 0x6d7cff);
 }
 
 + (NSColor *) systemMintColor {
-    return systemCatalogColor(@"systemMintColor",
-                              constantRGB(0.0, 0.78, 0.75, 1.0));
+    return systemHueColor(@"systemMintColor", constantRGB(0.0, 0.78, 0.75, 1.0), 0x00dac3);
 }
 
 + (NSColor *) systemCyanColor {
-    return systemCatalogColor(@"systemCyanColor",
-                              constantRGB(0.33, 0.75, 0.95, 1.0));
+    return systemHueColor(@"systemCyanColor", constantRGB(0.33, 0.75, 0.95, 1.0), 0x3cd3fe);
 }
 
 + (NSColor *) unemphasizedSelectedTextColor {
@@ -1615,12 +1624,48 @@ static void releasePatternInfo(void *info) {
 // color, as on macOS, so it follows the appearance of what it is applied to.
 // Evidence: black-box observation (tier 2, MAC-EVIDENCE V615, probe v615_color_values.m).
 // Test: tests/appkit-color-api.m (testSystemEffects)
-static NSColor *colorWithEffect(NSColor *color, NSColorSystemEffect effect) {
+static CGFloat quantizedComponent(CGFloat value) {
+    return round(MAX(0.0, MIN(1.0, value)) * 255.0) / 255.0;
+}
+
+// QUIRK: in Dark Aqua the effects lighten instead: pressed adds 0.18 to the premultiplied RGB
+// channels and to the alpha, deep pressed 0.32, rollover 0.24, each in 8-bit steps, and disabled
+// keeps half the alpha. Not documented.
+// Evidence: Oriel 73b2d35cb's macOS sRGB samples; no upstream probe of Dark Aqua.
+// Test: tests/appkit-color-api.m (testSystemEffects)
+static NSColor *colorWithDarkEffect(CGFloat r, CGFloat g, CGFloat b, CGFloat a, NSColorSystemEffect effect) {
+    CGFloat amount;
+    switch (effect) {
+    case NSColorSystemEffectPressed:
+        amount = 0.18;
+        break;
+    case NSColorSystemEffectDeepPressed:
+        amount = 0.32;
+        break;
+    case NSColorSystemEffectRollover:
+        amount = 0.24;
+        break;
+    case NSColorSystemEffectDisabled:
+        return constantRGB(r, g, b, a * 0.5);
+    case NSColorSystemEffectNone:
+    default:
+        return constantRGB(r, g, b, a);
+    }
+
+    return constantRGB(quantizedComponent(quantizedComponent(r * a) + amount),
+                       quantizedComponent(quantizedComponent(g * a) + amount),
+                       quantizedComponent(quantizedComponent(b * a) + amount),
+                       quantizedComponent(quantizedComponent(a) + amount));
+}
+
+static NSColor *colorWithEffect(NSColor *color, NSColorSystemEffect effect, BOOL dark) {
     NSColor *rgb = [color colorUsingColorSpaceName: NSCalibratedRGBColorSpace];
     if (rgb == nil)
         return color;
     CGFloat r, g, b, a;
     [rgb getRed: &r green: &g blue: &b alpha: &a];
+    if (dark)
+        return colorWithDarkEffect(r, g, b, a, effect);
 
     CGFloat slope = 1.0, offset = 0.0, alpha = a;
     switch (effect) {
@@ -1650,7 +1695,7 @@ static NSColor *colorWithEffect(NSColor *color, NSColorSystemEffect effect) {
     NSColor *base = self;
     return [NSColor colorWithName: nil
                   dynamicProvider: ^NSColor *(NSAppearance *appearance) {
-                      return colorWithEffect([base _resolvedColor], effect);
+                      return colorWithEffect([base _resolvedColor], effect, isDarkAppearance(appearance));
                   }];
 }
 

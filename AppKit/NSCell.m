@@ -685,6 +685,11 @@ static void initImageCellState(NSCell *self, NSImage *image) {
 }
 
 - (NSString *) stringValue {
+    return [self _storedStringValue];
+}
+
+// The string of the cell's stored value, whatever a subclass's -stringValue returns.
+- (NSString *) _storedStringValue {
     NSString *formatted;
     if (NS_EXTRA(NSCell, self)->_formatter != nil)
         if ((formatted = [NS_EXTRA(NSCell, self)->_formatter stringForObjectValue: NS_EXTRA(NSCell, self)->_objectValue]) !=
@@ -796,7 +801,9 @@ static void initImageCellState(NSCell *self, NSImage *image) {
         [paraStyle setAlignment: NS_EXTRA(NSCell, self)->_textAlignment];
         [attributes setObject: paraStyle forKey: NSParagraphStyleAttributeName];
 
-        return [[[NSAttributedString alloc] initWithString: [self stringValue]
+        // Subclasses may override -stringValue to call -attributedStringValue (Office cells do,
+        // while decoding); the attributed value is built from the stored content.
+        return [[[NSAttributedString alloc] initWithString: [self _storedStringValue]
                                                 attributes: attributes]
                 autorelease];
     }
@@ -984,6 +991,9 @@ static BOOL bindingValueIsTrue(id value) {
 }
 
 - (void) setImage: (NSImage *) image {
+    if (image != nil && image == NS_EXTRA(NSCell, self)->_image)
+        return;
+
     if (image != nil)
         [self setType: NSImageCellType];
 
@@ -1107,12 +1117,19 @@ static BOOL bindingValueIsTrue(id value) {
 
 - (void) setObjectValue: (id<NSCopying>) value {
     value = [value copyWithZone: NULL];
+    id old = NS_EXTRA(NSCell, self)->_objectValue;
+    BOOL changed = old != value && ![old isEqual: value];
 
     [[self controlView] willChangeValueForKey: @"objectValue"];
-    [NS_EXTRA(NSCell, self)->_objectValue release];
+    [old release];
     NS_EXTRA(NSCell, self)->_objectValue = value;
     NS_EXTRA(NSCell, self)->_hasValidObjectValue = YES;
     [[self controlView] didChangeValueForKey: @"objectValue"];
+
+    // Drawing an active field validates its editor, which sets the same value again; that must
+    // not schedule another redraw.
+    if (!changed)
+        return;
 
     if ([[self controlView] respondsToSelector: @selector(updateCell:)]) {
         [[self controlView] performSelector: @selector(updateCell:)
@@ -1536,7 +1553,42 @@ void NSDrawThreePartImage(NSRect frame, NSImage *startCap, NSImage *centerFill,
                           NSCompositingOperation operation, CGFloat alpha,
                           BOOL flipped)
 {
-    NSUnimplementedFunction();
+    CGFloat length = vertical ? NSHeight(frame) : NSWidth(frame);
+    CGFloat startLength = startCap ? (vertical ? [startCap size].height
+                                            : [startCap size].width) : 0;
+    CGFloat endLength = endCap ? (vertical ? [endCap size].height
+                                        : [endCap size].width) : 0;
+    if (startLength + endLength > length && startLength + endLength > 0) {
+        CGFloat scale = length / (startLength + endLength);
+        startLength *= scale;
+        endLength *= scale;
+    }
+
+    NSRect start = frame, center = frame, end = frame;
+    if (vertical) {
+        start.size.height = startLength;
+        end.size.height = endLength;
+        center.size.height = length - startLength - endLength;
+        start.origin.y = flipped ? NSMinY(frame) : NSMaxY(frame) - startLength;
+        center.origin.y = flipped ? NSMaxY(start) : NSMinY(frame) + endLength;
+        end.origin.y = flipped ? NSMaxY(center) : NSMinY(frame);
+    } else {
+        start.size.width = startLength;
+        end.size.width = endLength;
+        center.size.width = length - startLength - endLength;
+        center.origin.x = NSMaxX(start);
+        end.origin.x = NSMaxX(center);
+    }
+
+    if (startCap && !NSIsEmptyRect(start))
+        [startCap drawInRect: start fromRect: NSZeroRect operation: operation
+                   fraction: alpha respectFlipped: flipped hints: nil];
+    if (centerFill && !NSIsEmptyRect(center))
+        [centerFill drawInRect: center fromRect: NSZeroRect operation: operation
+                     fraction: alpha respectFlipped: flipped hints: nil];
+    if (endCap && !NSIsEmptyRect(end))
+        [endCap drawInRect: end fromRect: NSZeroRect operation: operation
+                 fraction: alpha respectFlipped: flipped hints: nil];
 }
 
 void NSDrawNinePartImage(NSRect frame, NSImage* topLeftCorner,

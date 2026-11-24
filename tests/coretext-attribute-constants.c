@@ -27,6 +27,8 @@ int main(void)
 	check(kCTStrokeWidthAttributeName, "NSStrokeWidth", "kCTStrokeWidthAttributeName");
 	check(kCTVerticalFormsAttributeName, "CTVerticalForms", "kCTVerticalFormsAttributeName");
 	check(kCTLanguageAttributeName, "NSLanguage", "kCTLanguageAttributeName");
+	// the same string as NSKernAttributeName, so AppKit kerning reaches CTLine.
+	check(kCTKernAttributeName, "NSKern", "kCTKernAttributeName");
 	check(kCTTypesetterOptionForcedEmbeddingLevel, "CTTypesetterOptionForcedEmbeddingLevel", "kCTTypesetterOptionForcedEmbeddingLevel");
 	return failures ? 1 : 0;
 }

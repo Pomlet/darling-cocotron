@@ -129,6 +129,28 @@ int main(void) {
             CHECK(planes != NULL && memcmp(planes, want, 4) == 0, "%s: copy bytes %u,%u,%u,%u", layout,
                   planes ? planes[0] : 0, planes ? planes[1] : 0, planes ? planes[2] : 0, planes ? planes[3] : 0);
         }
+
+        // An explicit byte order describes 16 and 32 bit samples only.
+        for (int wide = 0; wide <= 1; wide++) {
+            NSInteger bits = wide ? 16 : 8;
+            NSBitmapImageRep *rep = [[[NSBitmapImageRep alloc] initWithBitmapDataPlanes: NULL
+                                                                             pixelsWide: 1
+                                                                             pixelsHigh: 1
+                                                                          bitsPerSample: bits
+                                                                        samplesPerPixel: 3
+                                                                               hasAlpha: NO
+                                                                               isPlanar: NO
+                                                                         colorSpaceName: NSDeviceRGBColorSpace
+                                                                           bitmapFormat: NSBitmapFormatSixteenBitBigEndian |
+                                                                                         NSBitmapFormatThirtyTwoBitBigEndian
+                                                                            bytesPerRow: 0
+                                                                           bitsPerPixel: 0] autorelease];
+            CGImageRef image = [rep CGImage];
+            CGBitmapInfo want = wide ? kCGBitmapByteOrder16Big : kCGBitmapByteOrderDefault;
+            CHECK(image != NULL && (CGImageGetBitmapInfo(image) & kCGBitmapByteOrderMask) == want,
+                  "%d-bit samples: byte order 0x%x", (int) bits,
+                  image ? (unsigned) (CGImageGetBitmapInfo(image) & kCGBitmapByteOrderMask) : 0);
+        }
     }
     if (failures) {
         fprintf(stderr, "%d failure(s)\n", failures);

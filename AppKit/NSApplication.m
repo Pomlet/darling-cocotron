@@ -194,6 +194,10 @@ static NSArray *NSApplicationDocumentsInArguments(NSArray *arguments) {
 - (BOOL) _isOutsideApplicationBundle;
 @end
 
+@interface CGWindow (ModalState)
+- (void) setModal: (BOOL) modal;
+@end
+
 @implementation NSApplication
 
 NS_EXTRA_DEALLOC(NSApplication)
@@ -912,7 +916,7 @@ static NSImage *iconOfApplicationBundle(NSBundle *bundle) {
     [[NSNotificationCenter defaultCenter]
             postNotificationName: NSApplicationDidBecomeActiveNotification
                           object: self];
-    [_windows makeObjectsPerformSelector: @selector(_invalidateTrackingAreas)];
+    [self _makeWindowsPerformSelector: @selector(_invalidateTrackingAreas)];
     [self _checkForAppActivation];
 }
 
@@ -974,6 +978,17 @@ static NSImage *iconOfApplicationBundle(NSBundle *bundle) {
         CFRelease(value);
     }
     return enabled;
+}
+
+// There is no push notification service: registration is accepted and never completes.
+- (void) registerForRemoteNotifications {
+}
+
+- (void) unregisterForRemoteNotifications {
+}
+
+- (BOOL) isRegisteredForRemoteNotifications {
+    return NO;
 }
 
 - (NSAppearance *) appearance {
@@ -1822,12 +1837,23 @@ static BOOL terminateAfterLastWindowClosedSetting(void) {
         [self terminate: self];
 }
 
+// Window callbacks can create, close or release windows while a broadcast is in progress: the
+// windows present when it starts receive the message, new ones wait for the next broadcast.
+- (void) _makeWindowsPerformSelector: (SEL) selector {
+    NSArray *windows = [_windows copy];
+    @try {
+        [windows makeObjectsPerformSelector: selector];
+    } @finally {
+        [windows release];
+    }
+}
+
 - (void) _checkForAppActivation {
 #if 1
     if ([self isActive])
-        [_windows makeObjectsPerformSelector: @selector(_showForActivation)];
+        [self _makeWindowsPerformSelector: @selector(_showForActivation)];
     else {
-        [_windows makeObjectsPerformSelector: @selector(_hideForDeactivation)];
+        [self _makeWindowsPerformSelector: @selector(_hideForDeactivation)];
     }
 #endif
 }
@@ -1951,16 +1977,22 @@ static BOOL terminateAfterLastWindowClosedSetting(void) {
         // done windows
         [self _checkForReleasedWindows];
 
-        [[NSApp windows]
-                makeObjectsPerformSelector: @selector(_makeSureIsOnAScreen)];
+        [self _makeWindowsPerformSelector: @selector(_makeSureIsOnAScreen)];
 
         [self _checkForAppActivation];
-        [self _updateWindowsIfNeededInMode: mode];
-        [self _displayAllWindowsIfNeeded];
 
-        // One wait in HIToolbox's event queue, which holds AppKit's events
-        [NS_EXTRA(NSApplication, self)->_display willWaitForEvents];
-        nextEvent = [_NSEventQueueNextEvent(mask, untilDate, mode, dequeue) retain];
+        // Ready input is delivered before an expensive layout and repaint pass, so a burst
+        // of key presses is handled before the windows are painted once.
+        NSDisplay *display = NS_EXTRA(NSApplication, self)->_display;
+        [display willWaitForEvents];
+        nextEvent = [_NSEventQueueNextEvent(mask, nil, mode, dequeue) retain];
+        if (nextEvent == nil) {
+            [self _updateWindowsIfNeededInMode: mode];
+            [self _displayAllWindowsIfNeeded];
+            // One wait in HIToolbox's event queue, which holds AppKit's events
+            [display willWaitForEvents];
+            nextEvent = [_NSEventQueueNextEvent(mask, untilDate, mode, dequeue) retain];
+        }
 
         NS_HANDLER [self reportException: localException];
         NS_ENDHANDLER
@@ -2085,6 +2117,16 @@ static BOOL terminateAfterLastWindowClosedSetting(void) {
         return documentController;
 
     return nil;
+}
+
+// Like macOS, NSApplication validates the commands it is sent; subclasses that forward commands
+// dynamically still answer validation. Every ordinary application command is enabled.
+- (BOOL) validateMenuItem: (NSMenuItem *) item {
+    return [self validateUserInterfaceItem: item];
+}
+
+- (BOOL) validateUserInterfaceItem: (id<NSValidatedUserInterfaceItem>) item {
+    return YES;
 }
 
 - (BOOL) sendAction: (SEL) action to: target from: sender {
@@ -2242,6 +2284,11 @@ static BOOL activationInProgress;
 
     [NS_EXTRA(NSApplication, self)->_modalStack addObject: session];
 
+    // The platform window can exist before the session begins.
+    CGWindow *platform = [window platformWindow];
+    if ([platform respondsToSelector: @selector(setModal:)])
+        [platform setModal: YES];
+
     [window _hideMenuViewIfNeeded];
     if (![window isVisible]) {
         [window center];
@@ -2331,8 +2378,14 @@ static BOOL isModalWindowOrItsSheet(NSWindow *window, NSWindow *modalWindow) {
         [self postEvent: requeue atStart: YES];
     }
 
-    [[session modalWindow] _showMenuViewIfNeeded];
+    NSWindow *window = [session modalWindow];
+    [window _showMenuViewIfNeeded];
     [NS_EXTRA(NSApplication, self)->_modalStack removeLastObject];
+
+    // The window can still be modal: a session of it can be further down the stack.
+    CGWindow *platform = [window platformWindow];
+    if ([platform respondsToSelector: @selector(setModal:)])
+        [platform setModal: [self modalWindow] == window];
 }
 
 - (void) stopModalWithCode: (NSModalResponse) code {
@@ -2424,7 +2477,7 @@ static BOOL isModalWindowOrItsSheet(NSWindow *window, NSWindow *modalWindow) {
         }
         [self endModalSession: session];
     } else {
-        [window _attachSheetContextOrderFrontAndAnimate: context];
+        [window _beginSheetContext: context];
     }
 }
 
@@ -2446,23 +2499,8 @@ static BOOL isModalWindowOrItsSheet(NSWindow *window, NSWindow *modalWindow) {
         NSInteger count = [_windows count];
 
         while (--count >= 0) {
-            NSWindow *check = _windows[count];
-            NSSheetContext *context = [check _sheetContext];
-            IMP function;
-
-            if ([context sheet] == sheet) {
-                [[context retain] autorelease];
-
-                [check _detachSheetContextAnimateAndOrderOut];
-
-                function = [[context modalDelegate]
-                        methodForSelector: [context didEndSelector]];
-                if (function != NULL)
-                    ((void(*)(id, SEL, id, NSModalResponse, void *))function)([context modalDelegate], [context didEndSelector],
-                             sheet, returnCode, [context contextInfo]);
-
+            if ([_windows[count] _endSheetWindow: sheet returnCode: returnCode])
                 return;
-            }
         }
     }
 }
@@ -2476,7 +2514,7 @@ static BOOL isModalWindowOrItsSheet(NSWindow *window, NSWindow *modalWindow) {
 }
 
 - (void) _attentionTimer: (NSTimer *) timer {
-    [_windows makeObjectsPerformSelector: @selector(_flashWindow)];
+    [self _makeWindowsPerformSelector: @selector(_flashWindow)];
 }
 
 - (int) requestUserAttention: (NSRequestUserAttentionType) attentionType {
@@ -2519,8 +2557,7 @@ static BOOL isModalWindowOrItsSheet(NSWindow *window, NSWindow *modalWindow) {
                           object: self];
     // Do no use orderOut here ist causes the application to quit if no window
     // is visible.
-    [_windows
-            makeObjectsPerformSelector: @selector(_forcedHideForDeactivation)];
+    [self _makeWindowsPerformSelector: @selector(_forcedHideForDeactivation)];
     [[NSNotificationCenter defaultCenter]
             postNotificationName: NSApplicationDidHideNotification
                           object: self];
@@ -2539,8 +2576,7 @@ static BOOL isModalWindowOrItsSheet(NSWindow *window, NSWindow *modalWindow) {
         [[NSNotificationCenter defaultCenter]
                 postNotificationName: NSApplicationWillUnhideNotification
                               object: self];
-        [_windows makeObjectsPerformSelector: @selector
-                  (_showForActivation)]; // only shows previously hidden windows
+        [self _makeWindowsPerformSelector: @selector(_showForActivation)]; // only shows previously hidden windows
         [[NSNotificationCenter defaultCenter]
                 postNotificationName: NSApplicationDidUnhideNotification
                               object: self];
@@ -2561,8 +2597,7 @@ static BOOL isModalWindowOrItsSheet(NSWindow *window, NSWindow *modalWindow) {
         [[NSNotificationCenter defaultCenter]
                 postNotificationName: NSApplicationWillUnhideNotification
                               object: self];
-        [_windows makeObjectsPerformSelector: @selector
-                  (_showForActivation)]; // only shows previously hidden windows
+        [self _makeWindowsPerformSelector: @selector(_showForActivation)]; // only shows previously hidden windows
         [[NSNotificationCenter defaultCenter]
                 postNotificationName: NSApplicationDidUnhideNotification
                               object: self];

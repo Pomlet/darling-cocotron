@@ -43,6 +43,7 @@ APPKIT_EXPORT NSBindingName NSEnabledBinding;
 APPKIT_EXPORT NSBindingName NSFontBoldBinding;
 APPKIT_EXPORT NSBindingName NSFontItalicBinding;
 APPKIT_EXPORT NSBindingName NSHiddenBinding;
+APPKIT_EXPORT NSBindingName NSPredicateBinding;
 APPKIT_EXPORT NSBindingName NSImageBinding;
 APPKIT_EXPORT NSBindingName NSSelectedIndexBinding;
 APPKIT_EXPORT NSBindingName NSSelectedObjectBinding;

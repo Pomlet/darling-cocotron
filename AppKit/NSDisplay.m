@@ -344,6 +344,11 @@ static void displaysReconfigured(CGDirectDisplayID display, CGDisplayChangeSumma
     return 1;
 }
 
+// macOS's default double-click threshold.
+- (CGFloat) doubleClickInterval {
+    return 0.5;
+}
+
 // Brings the windows of the given process to the front. Backends that can
 // do so override this; the default reports that nothing was activated.
 - (BOOL) activateProcessIdentifier: (pid_t) processIdentifier {

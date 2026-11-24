@@ -164,6 +164,7 @@ static void test_stack_remeasures(void)
     NSView *second = [[NSView alloc] initWithFrame:NSMakeRect(0, 0, 30, 20)];
     NSStackView *stack = [NSStackView stackViewWithViews:@[label, second]];
 
+    [stack setTranslatesAutoresizingMaskIntoConstraints:YES];
     [stack setOrientation:NSUserInterfaceLayoutOrientationHorizontal];
     [stack setDistribution:NSStackViewDistributionGravityAreas];
     [stack setSpacing:8];

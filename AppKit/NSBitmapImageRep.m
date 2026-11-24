@@ -631,6 +631,36 @@ NSBitmapImageRepPropertyKey NSImageCurrentFrame = @"NSImageCurrentFrame";
     return self;
 }
 
+// A copy owns its own plane list and, when the receiver owns its pixels, its own copy of them;
+// planes the caller supplied stay shared, as the caller keeps them alive.
+- copyWithZone: (NSZone *) zone {
+    NSBitmapImageRep *copy = [super copyWithZone: zone];
+    NS_EXTRA_COPY(NSBitmapImageRep, copy, self);
+
+    CGImageRetain(NS_EXTRA(NSBitmapImageRep, copy)->_cgImage);
+    [NS_EXTRA(NSBitmapImageRep, copy)->_colorSpace retain];
+    NS_EXTRA(NSBitmapImageRep, copy)->_properties =
+            [NS_EXTRA(NSBitmapImageRep, self)->_properties mutableCopyWithZone: zone];
+
+    unsigned char **planes = NS_EXTRA(NSBitmapImageRep, self)->_bitmapPlanes;
+    if (planes != NULL) {
+        int i, numberOfPlanes = [self numberOfPlanes];
+        size_t planeLength = (size_t) _bytesPerRow * _pixelsHigh;
+        unsigned char **copied = NSZoneCalloc(zone, numberOfPlanes, sizeof(unsigned char *));
+
+        for (i = 0; i < numberOfPlanes; i++) {
+            if (NS_EXTRA(NSBitmapImageRep, self)->_freeWhenDone && planes[i] != NULL) {
+                copied[i] = NSZoneMalloc(zone, planeLength);
+                memcpy(copied[i], planes[i], planeLength);
+            } else {
+                copied[i] = planes[i];
+            }
+        }
+        NS_EXTRA(NSBitmapImageRep, copy)->_bitmapPlanes = copied;
+    }
+    return copy;
+}
+
 - (void) dealloc {
     if (NS_EXTRA_ALLOCATED(NSBitmapImageRep, self)) {
         if (NS_EXTRA(NSBitmapImageRep, self)->_freeWhenDone) {
@@ -647,6 +677,7 @@ NSBitmapImageRepPropertyKey NSImageCurrentFrame = @"NSImageCurrentFrame";
         }
         CGImageRelease(NS_EXTRA(NSBitmapImageRep, self)->_cgImage);
         [NS_EXTRA(NSBitmapImageRep, self)->_colorSpace release];
+        [NS_EXTRA(NSBitmapImageRep, self)->_properties release];
     }
     NS_EXTRA_FREE(NSBitmapImageRep, self);
     [super dealloc];
@@ -895,6 +926,12 @@ NSBitmapImageRepPropertyKey NSImageCurrentFrame = @"NSImageCurrentFrame";
 }
 
 - (void) setProperty: (NSString *) property withValue: value {
+    if (value == nil) {
+        [NS_EXTRA(NSBitmapImageRep, self)->_properties removeObjectForKey: property];
+        return;
+    }
+    if (NS_EXTRA(NSBitmapImageRep, self)->_properties == nil)
+        NS_EXTRA(NSBitmapImageRep, self)->_properties = [NSMutableDictionary new];
     [NS_EXTRA(NSBitmapImageRep, self)->_properties setObject: value forKey: property];
 }
 
@@ -1090,8 +1127,15 @@ NSBitmapImageRepPropertyKey NSImageCurrentFrame = @"NSImageCurrentFrame";
         return NULL;
     }
 
-    CGDataProviderRef provider = CGDataProviderCreateWithData(
-            NULL, NS_EXTRA(NSBitmapImageRep, self)->_bitmapPlanes[0], _bytesPerRow * _pixelsHigh, NULL);
+    // Like macOS, the image is a snapshot: it keeps its pixels when the rep is edited or released.
+    CFDataRef pixels = CFDataCreate(NULL, NS_EXTRA(NSBitmapImageRep, self)->_bitmapPlanes[0],
+                                    (CFIndex) _bytesPerRow * _pixelsHigh);
+    if (pixels == NULL)
+        return NULL;
+    CGDataProviderRef provider = CGDataProviderCreateWithCFData(pixels);
+    CFRelease(pixels);
+    if (provider == NULL)
+        return NULL;
 
     size_t bpc = _bitsPerSample ? _bitsPerSample : (_bitsPerPixel / _samplesPerPixel);
 
@@ -1182,6 +1226,19 @@ NSBitmapImageRepPropertyKey NSImageCurrentFrame = @"NSImageCurrentFrame";
     }
     if (_bitmapFormat & NSFloatingPointSamplesBitmapFormat)
         result |= kCGBitmapFloatComponents;
+
+    // The byte-order formats describe 16 and 32 bit samples, so they are passed on only for those.
+    if (_bitsPerSample == 16) {
+        if (_bitmapFormat & NSBitmapFormatSixteenBitLittleEndian)
+            result |= kCGBitmapByteOrder16Little;
+        else if (_bitmapFormat & NSBitmapFormatSixteenBitBigEndian)
+            result |= kCGBitmapByteOrder16Big;
+    } else if (_bitsPerSample == 32) {
+        if (_bitmapFormat & NSBitmapFormatThirtyTwoBitLittleEndian)
+            result |= kCGBitmapByteOrder32Little;
+        else if (_bitmapFormat & NSBitmapFormatThirtyTwoBitBigEndian)
+            result |= kCGBitmapByteOrder32Big;
+    }
 
     return result;
 }

@@ -2,6 +2,15 @@
 
 @implementation NSViewBackingLayer
 
+- (void) setBorderColor: (CGColorRef) color {
+}
+
+- (void) setBorderWidth: (CGFloat) width {
+}
+
+- (void) setMask: (CALayer *) mask {
+}
+
 - (NSMethodSignature *)methodSignatureForSelector:(SEL)aSelector
 {
     return [NSMethodSignature signatureWithObjCTypes: "v@:"];

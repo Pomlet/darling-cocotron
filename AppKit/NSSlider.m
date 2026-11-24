@@ -38,6 +38,13 @@ CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE SOFTWARE. */
 
 @implementation NSSlider
 
+@synthesize accessibilityValueDescription = _accessibilityValueDescription;
+
+- (void)dealloc {
+    [_accessibilityValueDescription release];
+    [super dealloc];
+}
+
 + (Class) cellClass {
     return [NSSliderCell class];
 }

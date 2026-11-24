@@ -136,6 +136,7 @@ typedef NS_ENUM(NSUInteger, NSMatrixMode) {
           column: (NSInteger) column;
 
 - (void) addRow;
+- (void) addRowWithCells: (NSArray *) cells;
 - (void) insertRow: (NSInteger) row;
 - (void) removeRow: (NSInteger) row;
 - (void) insertRow: (NSInteger) row withCells: (nullable NSArray<NSCell *> *) cells;

@@ -23,6 +23,8 @@ CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE SOFTWARE. */
 #import <AppKit/NSGraphicsContext.h>
 #import <AppKit/NSImage.h>
 #import <AppKit/NSImageCell.h>
+#import <AppKit/NSImageView.h>
+#import <AppKit/NSAppearance.h>
 #import <ApplicationServices/ApplicationServices.h>
 #import <Foundation/NSKeyedArchiver.h>
 
@@ -80,6 +82,14 @@ CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE SOFTWARE. */
         NS_EXTRA(NSCell, self)->_hasValidObjectValue = YES;
     }
     return self;
+}
+
+- (BOOL) _animates {
+    return _animates;
+}
+
+- (void) _setAnimates: (BOOL) animates {
+    _animates = animates;
 }
 
 - (NSImage *) image {
@@ -241,14 +251,24 @@ static NSSize scaledImageSizeInFrameSize(NSSize imageSize, NSSize frameSize,
 
         NSImage *image = [self image];
 
-        // QUIRK: an image view draws a template image in black at 50 % opacity (light appearance).
-        // Evidence: black-box renders on macOS 10.14.4 (tier 2).
+        // QUIRK: an image view draws a template image in its contentTintColor, else in black at
+        // 50 % opacity (light appearance) or white at 55 % (Dark Aqua).
+        // Evidence: black-box renders on macOS 10.14.4 (tier 2); the Dark Aqua value is Oriel's
+        // sample (732db7967).
         // Test: tests/appkit-template-image-tint.m (test_quirk_template_image_colours)
-        if ([image isKindOfClass: [NSImage class]] && [image isTemplate])
-            [image _drawTemplateInRect: drawInRect
-                                 color: [NSColor colorWithCalibratedWhite: 0.0 alpha: 0.5]
-                              fraction: 1.0];
-        else
+        if ([image isKindOfClass: [NSImage class]] && [image isTemplate]) {
+            NSColor *tint = nil;
+            if ([control isKindOfClass: [NSImageView class]])
+                tint = [(NSImageView *) control contentTintColor];
+            if (tint == nil) {
+                NSAppearanceName appearance = [[control effectiveAppearance] bestMatchFromAppearancesWithNames:
+                        [NSArray arrayWithObjects: NSAppearanceNameAqua, NSAppearanceNameDarkAqua, nil]];
+                tint = [appearance isEqualToString: NSAppearanceNameDarkAqua]
+                               ? [NSColor colorWithCalibratedWhite: 1.0 alpha: 0.55]
+                               : [NSColor colorWithCalibratedWhite: 0.0 alpha: 0.5];
+            }
+            [image _drawTemplateInRect: drawInRect color: tint fraction: 1.0];
+        } else
             [image drawInRect: drawInRect
                      fromRect: NSZeroRect
                     operation: NSCompositeSourceOver

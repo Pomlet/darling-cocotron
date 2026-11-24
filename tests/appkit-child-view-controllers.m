@@ -82,6 +82,16 @@ int main(void)
         [a release];
         [b release];
         [c release];
+
+        NSView *container = [[[NSView alloc] initWithFrame:NSMakeRect(0, 0, 50, 50)] autorelease];
+        NSView *content = [[[NSView alloc] initWithFrame:NSMakeRect(0, 0, 10, 10)] autorelease];
+        NSViewController *owner = [[NSViewController alloc] initWithNibName:nil bundle:nil];
+        owner.view = content;
+        [container addSubview:content];
+        expect(content.nextResponder == owner && owner.nextResponder == container,
+               @"a view controller is between its view and the superview in the responder chain");
+        [owner release];
+        expect(content.nextResponder == container, @"a released view controller leaves the responder chain");
         NSLog(@"PASS: NSViewController child view controllers");
     }
     return 0;

@@ -39,9 +39,14 @@ int main(void) {
             s = [view intrinsicContentSize];
             CHECK(s.width == NSViewNoIntrinsicMetric && s.height == NSViewNoIntrinsicMetric);
         }
+        // Its alignment rect is the image inside the frame (Oriel's value, not probed on macOS).
+        NSEdgeInsets insets = [view alignmentRectInsets];
+        CHECK(insets.top == 3 && insets.left == 3 && insets.bottom == 3 && insets.right == 3);
         [view setImageFrameStyle:NSImageFrameNone];
         s = [view intrinsicContentSize];
         CHECK(s.width == 16 && s.height == 16);
+        insets = [view alignmentRectInsets];
+        CHECK(insets.top == 0 && insets.left == 0 && insets.bottom == 0 && insets.right == 0);
     }
     if (failures) return 1;
     printf("PASS\n");

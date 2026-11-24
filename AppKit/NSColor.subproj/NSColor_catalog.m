@@ -160,6 +160,10 @@ void NSColorInitializeDynamicSystemColors(void);
     return [[self _resolvedColor] colorUsingColorSpace: space];
 }
 
+- (NSColor *) colorWithAlphaComponent: (CGFloat) alpha {
+    return [_color colorWithAlphaComponent: alpha];
+}
+
 - (NSColor *) colorUsingColorSpaceName: (NSColorSpaceName) colorSpace {
     return [self colorUsingColorSpaceName: colorSpace device: nil];
 }

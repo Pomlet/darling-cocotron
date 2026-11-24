@@ -6,6 +6,8 @@
 //  - test_quirk_template_image_colours: black at 50 % opacity in a borderless button and in an image
 //    view, 25 % when the button is disabled; white on the dark bezel of a textured button in its on state;
 //    a bordered button never shows the image's red. A plain (not template) image keeps its colours.
+//    An image view's contentTintColor replaces the black; in Dark Aqua it uses white at 55 % (Oriel's
+//    sample, not part of the 10.14.4 observation).
 //  - test_quirk_textured_segment_selected_template: in a textured segmented control a selected segment
 //    with a template image shows it in the accent colour (blue) and keeps the bezel of an unselected one;
 //    an unselected segment shows it in gray.
@@ -106,6 +108,17 @@ static void test_quirk_template_image_colours(NSView *content) {
     p = sample(view, middle(view));
     print("image view", p);
     CHECK(p.r < 0.1 && p.g < 0.1 && fabs(p.a - 0.5) < 0.1);
+
+    // Its contentTintColor replaces the black; without one Dark Aqua draws white at 55 %.
+    [view setContentTintColor: [NSColor colorWithCalibratedRed: 0 green: 0 blue: 1 alpha: 1]];
+    p = sample(view, middle(view));
+    print("image view, blue tint", p);
+    CHECK(p.r < 0.1 && p.g < 0.1 && p.b > 0.9 && p.a > 0.9);
+    [view setContentTintColor: nil];
+    [view setAppearance: [NSAppearance appearanceNamed: NSAppearanceNameDarkAqua]];
+    p = sample(view, middle(view));
+    print("image view, Dark Aqua", p);
+    CHECK(p.r > 0.9 && p.g > 0.9 && fabs(p.a - 0.55) < 0.1);
     [view removeFromSuperview];
 }
 

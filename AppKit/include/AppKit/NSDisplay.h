@@ -63,6 +63,7 @@ CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE SOFTWARE. */
 - (void) _addSystemColor: (NSColor *) result forName: (NSString *) colorName;
 
 - (NSTimeInterval) textCaretBlinkInterval;
+- (CGFloat) doubleClickInterval;
 
 - (BOOL) activateProcessIdentifier: (pid_t) processIdentifier;
 

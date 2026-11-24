@@ -41,11 +41,13 @@ APPKIT_EXPORT const NSNotificationName NSControlTextDidEndEditingNotification;
         BOOL _allowsExpansionToolTips;
         BOOL _setsMaxLayoutWidthAtFirstLayout;
         BOOL _allowsLogicalLayoutDirection;
+        BOOL _ignoresMultiClick;
     NS_EXTRA_IVARS_END(NSControl)
 }
 
 @property BOOL allowsExpansionToolTips;
 @property BOOL allowsLogicalLayoutDirection;
+@property BOOL ignoresMultiClick;
 
 + (nullable Class) cellClass;
 + (void) setCellClass: (nullable Class) aClass;

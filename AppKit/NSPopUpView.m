@@ -591,8 +591,12 @@ static NSRect boundsToTitleAreaRect(NSRect rect) {
                 state = STATE_EXIT;
                 break;
             }
-        } else
-            _keyboardUIState = KEYBOARD_INACTIVE;
+            continue;
+        }
+        // Autoscroll ticks must not replace a keyboard selection with hover state.
+        if ([event type] == NSPeriodic && _keyboardUIState != KEYBOARD_INACTIVE)
+            continue;
+        _keyboardUIState = KEYBOARD_INACTIVE;
 
         if ([event type] == NSAppKitDefined) {
             if ([event subtype] == NSApplicationDeactivated) {

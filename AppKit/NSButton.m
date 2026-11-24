@@ -218,6 +218,15 @@ static NSString *const NSButtonBorderTrackingKey = @"NSButtonBorderTracking";
     [_cell setImageScaling: value];
 }
 
+- (BOOL) imageHugsTitle {
+    return NS_EXTRA(NSButton, self)->_imageHugsTitle;
+}
+
+- (void) setImageHugsTitle: (BOOL) value {
+    NS_EXTRA(NSButton, self)->_imageHugsTitle = value;
+    [self setNeedsDisplay: YES];
+}
+
 - (NSString *) title {
     return [_cell title];
 }

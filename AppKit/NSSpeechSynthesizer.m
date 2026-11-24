@@ -24,6 +24,7 @@ NSVoiceGenderName const NSVoiceGenderFemale = @"VoiceGenderFemale";
 NSVoiceGenderName const NSVoiceGenderMale = @"VoiceGenderMale";
 
 NSVoiceAttributeKey const NSVoiceName = @"VoiceName";
+NSVoiceAttributeKey const NSVoiceIdentifier = @"VoiceIdentifier";
 NSVoiceAttributeKey const NSVoiceGender = @"VoiceGender";
 NSVoiceAttributeKey const NSVoiceDemoText = @"VoiceDemoText";
 NSVoiceAttributeKey const NSVoiceLocaleIdentifier = @"VoiceLocaleIdentifier";
@@ -31,6 +32,11 @@ NSVoiceAttributeKey const NSVoiceLocaleIdentifier = @"VoiceLocaleIdentifier";
 NSSpeechPropertyKey const NSSpeechRateProperty = @"rate";
 NSSpeechPropertyKey const NSSpeechPitchBaseProperty = @"pbas";
 NSSpeechPropertyKey const NSSpeechVolumeProperty = @"volm";
+NSSpeechPropertyKey const NSSpeechCharacterModeProperty = @"char";
+NSSpeechPropertyKey const NSSpeechStatusProperty = @"stat";
+NSString * const NSSpeechStatusOutputPaused = @"OutputPaused";
+NSString * const NSSpeechModeLiteral = @"LTRL";
+NSString * const NSSpeechModeNormal = @"NORM";
 
 @implementation NSSpeechSynthesizer
 

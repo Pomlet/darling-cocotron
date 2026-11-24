@@ -364,6 +364,7 @@ typedef NS_OPTIONS(NSUInteger, NSEventSwipeTrackingOptions) {
 @property(class, readonly) NSPoint mouseLocation;
 @property (class, readonly) NSEventModifierFlags modifierFlags;
 @property(class, readonly) NSUInteger pressedMouseButtons;
+@property(class, readonly) NSTimeInterval doubleClickInterval;
 
 + (nullable id) addLocalMonitorForEventsMatchingMask: (NSEventMask) mask
                                     handler: (NSEvent *_Nullable (^)(NSEvent *_Nonnull event)) block;
@@ -450,6 +451,7 @@ typedef NS_OPTIONS(NSUInteger, NSEventSwipeTrackingOptions) {
 
 @property (readonly) NSInteger clickCount;
 @property (readonly) NSInteger eventNumber;
+@property (readonly) float pressure;
 @property(nonatomic, readonly) CGFloat deltaX;
 @property(nonatomic, readonly) CGFloat deltaY;
 @property(nonatomic, readonly) CGFloat deltaZ;

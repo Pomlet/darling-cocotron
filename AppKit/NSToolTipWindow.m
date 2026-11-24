@@ -37,11 +37,15 @@ CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE SOFTWARE. */
 // not sure where to put this
 NSString *const NSToolTipHelpKey = @"NSToolTipHelp";
 
+static NSToolTipWindow *singleton = nil;
+
 @implementation NSToolTipWindow
 
-+ (NSToolTipWindow *) sharedToolTipWindow {
-    static NSToolTipWindow *singleton = nil;
++ (NSToolTipWindow *) _sharedToolTipWindowIfCreated {
+    return singleton;
+}
 
++ (NSToolTipWindow *) sharedToolTipWindow {
     if (singleton == nil) {
         singleton = [[NSToolTipWindow alloc]
                 initWithContentRect: NSMakeRect(0, 0, 20, 20)

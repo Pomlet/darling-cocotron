@@ -77,10 +77,14 @@ NSString *const NSSplitViewWillResizeSubviewsNotification =
     }
 }
 
+// A new split view has its layout pending, and that layout arranges the panes it was given
+// (Oriel's comparison against native AppKit, 294dfcff6, docs/appkit-deferred-split-layout.md there).
 - (instancetype) initWithFrame: (NSRect) frame {
     self = [super initWithFrame: frame];
-    if (self != nil)
+    if (self != nil) {
         NS_EXTRA(NSSplitView, self)->_dividerStyle = NSSplitViewDividerStyleThick;
+        [self setNeedsLayout: YES];
+    }
     return self;
 }
 
@@ -427,10 +431,12 @@ static const char preferredLengthKey;
 // point (half points up), so the rounding never builds up and the last subview
 // ends at the far edge. A divider follows every arranged subview but the last,
 // hidden (collapsed) ones included; a hidden subview takes no space and keeps
-// its frame. When no visible subview has a length, they share the space
-// equally. Constraint-based split views whose subviews hold their lengths at
-// different priorities use those priorities instead
-// (-_lengthsByHoldingPriorityForTotal:).
+// its frame. When no visible subview has a length, two share the space
+// equally, and of three or more the first and last stay empty while the ones
+// between share it (Oriel's comparison against native AppKit for two to five
+// panes, docs/appkit-zero-split-panes.md there). Constraint-based split views
+// whose subviews hold their lengths at different priorities use those
+// priorities instead (-_lengthsByHoldingPriorityForTotal:).
 //
 // QUIRK: the rounding to the nearest point of the running sum and the divider
 // kept for hidden subviews are not documented. Evidence: black-box observation
@@ -463,6 +469,7 @@ static const char preferredLengthKey;
     CGFloat space = MAX(0, (vertical ? NSWidth(bounds) : NSHeight(bounds)) - thickness * (count - 1));
     NSArray *held = total > 0 ? [self _lengthsByHoldingPriorityForTotal: space] : nil;
     NSUInteger visibleIndex = 0;
+    NSUInteger sharing = visibleCount > 2 ? visibleCount - 2 : visibleCount;
     CGFloat sum = 0, end = 0, position = start;
 
     for (i = 0; i < count; i++) {
@@ -477,10 +484,13 @@ static const char preferredLengthKey;
             } else {
                 CGFloat newEnd;
 
-                sum += total > 0 ? MAX(0, vertical ? NSWidth([subview frame]) : NSHeight([subview frame])) : 1;
+                if (total > 0)
+                    sum += MAX(0, vertical ? NSWidth([subview frame]) : NSHeight([subview frame]));
+                else if (visibleCount <= 2 || (visibleIndex > 1 && visibleIndex < visibleCount))
+                    sum += 1;
                 newEnd = visibleIndex == visibleCount
                                  ? space
-                                 : floor(sum * space / (total > 0 ? total : visibleCount) + 0.5);
+                                 : floor(sum * space / (total > 0 ? total : sharing) + 0.5);
                 length = MAX(0, newEnd - end);
                 end = newEnd;
             }
@@ -804,6 +814,25 @@ static const char arrangedConstraintsKey;
         objc_setAssociatedObject(self, &arrangedConstraintsKey, created, OBJC_ASSOCIATION_RETAIN_NONATOMIC);
     }
     [super updateConstraints];
+}
+
+// A layout asked for with -setNeedsLayout: (as a new split view's is) arranges the panes of a
+// frame-based split view, before its children are laid out. Adding a pane only asks for updated
+// constraints, which does not arrange them. With constraints, the arrangement is already in those
+// from -updateConstraints.
+- (void) setNeedsLayout: (BOOL) flag {
+    [super setNeedsLayout: flag];
+    if (flag)
+        NS_EXTRA(NSSplitView, self)->_adjustsOnLayout = YES;
+}
+
+- (void) layout {
+    [super layout];
+    if (!NS_EXTRA(NSSplitView, self)->_adjustsOnLayout)
+        return;
+    NS_EXTRA(NSSplitView, self)->_adjustsOnLayout = NO;
+    if (objc_getAssociatedObject(self, &arrangedConstraintsKey) == nil)
+        [self adjustSubviews];
 }
 
 - (void) resizeSubviewsWithOldSize: (NSSize) oldSize {

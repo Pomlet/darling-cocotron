@@ -94,6 +94,7 @@ APPKIT_EXPORT const NSNotificationName NSViewFrameDidChangeNotification;
 APPKIT_EXPORT const NSNotificationName NSViewBoundsDidChangeNotification;
 APPKIT_EXPORT const NSNotificationName NSViewFocusDidChangeNotification;
 APPKIT_EXPORT const NSNotificationName NSViewGlobalFrameDidChangeNotification;
+APPKIT_EXPORT const NSNotificationName NSViewDidUpdateTrackingAreasNotification;
 
 APPKIT_EXPORT const NSViewFullScreenModeOptionKey NSFullScreenModeApplicationPresentationOptions;
 APPKIT_EXPORT const NSViewFullScreenModeOptionKey NSFullScreenModeAllScreens;
@@ -189,8 +190,12 @@ APPKIT_EXPORT const NSViewFullScreenModeOptionKey NSFullScreenModeAllScreens;
         // Set by -_setSemanticContext:.
         NSInteger _semanticContext;
         NSEdgeInsets _additionalSafeAreaInsets;
+        // Made on first use; see -safeAreaLayoutGuide.
+        NSLayoutGuide *_safeAreaLayoutGuide;
         // Not retained: the controller whose -view this is, set by its -setView:
         NSViewController *_viewController;
+        // Set when the layer came from -setLayer: (the view hosts it) rather than from -makeBackingLayer.
+        BOOL _layerIsHosted;
     NS_EXTRA_IVARS_END(NSView)
 }
 
@@ -274,7 +279,7 @@ APPKIT_EXPORT const NSViewFullScreenModeOptionKey NSFullScreenModeAllScreens;
 @property(nonatomic) NSFocusRingType focusRingType;
 
 @property(nonatomic, readonly) NSInteger tag;
-@property (readonly) BOOL isFlipped;
+@property (readonly, getter=isFlipped) BOOL flipped;
 @property (readonly) BOOL isOpaque;
 @property CGFloat alphaValue;
 
@@ -673,6 +678,7 @@ APPKIT_EXPORT const NSViewFullScreenModeOptionKey NSFullScreenModeAllScreens;
 @property(readonly) NSEdgeInsets safeAreaInsets;
 @property NSEdgeInsets additionalSafeAreaInsets;
 @property(readonly) NSRect safeAreaRect;
+@property(readonly, strong) NSLayoutGuide *safeAreaLayoutGuide;
 @property BOOL prefersCompactControlSizeMetrics;
 
 @end

@@ -1,7 +1,8 @@
 // Copyright (C) 2026 Lubos Dolezel
 // The System color catalog answers for the documented color names with macOS 10.14's light
 // appearance values and has no color for any other name, and it agrees with the class methods
-// of the same names. Values observed on macOS 10.14.4 (sRGB; mac-probes/ua3-system-colors.m).
+// of the same names. Values observed on macOS 10.14.4 (sRGB; mac-probes/ua3-system-colors.m). The
+// system hues resolve to macOS 26's Dark Aqua values in that appearance (Oriel 73b2d35cb samples).
 #import <AppKit/AppKit.h>
 #include <stdio.h>
 #include <math.h>
@@ -67,6 +68,14 @@ int main(void)
         // An unknown name has no color (it must not come back as a placeholder color).
         CHECK(catalog(@"noSuchColorName") == nil);
         CHECK([NSColor colorWithCatalogName: @"NoSuchCatalog" colorName: @"noSuchColorName"] == nil);
+
+        // The hues follow the appearance they are used in; Dark Aqua values of macOS 26.
+        NSColor *red = [NSColor systemRedColor];
+        [NSAppearance setCurrentAppearance: [NSAppearance appearanceNamed: NSAppearanceNameDarkAqua]];
+        CHECK(near(red, 1, 0x42 / 255.0, 0x45 / 255.0, 1));
+        CHECK(near([NSColor systemBlueColor], 0, 0x91 / 255.0, 1, 1));
+        [NSAppearance setCurrentAppearance: [NSAppearance appearanceNamed: NSAppearanceNameAqua]];
+        CHECK(near(red, 1, 0.231, 0.188, 1));
     }
     if (g_failures) { printf("%d failure(s)\n", g_failures); return 1; }
     printf("ok\n");

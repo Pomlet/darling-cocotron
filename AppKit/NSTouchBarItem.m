@@ -19,6 +19,7 @@
 
 #import <AppKit/NSTouchBarItem.h>
 #import <AppKit/AppKitIvarLayout.h>
+#import <AppKit/NSView.h>
 
 NSTouchBarItemIdentifier const NSTouchBarItemIdentifierFixedSpaceLarge =
         @"NSTouchBarItemIdentifierFixedSpaceLarge";
@@ -68,8 +69,30 @@ NSTouchBarItemIdentifier const NSTouchBarItemIdentifierCharacterPicker =
     return self;
 }
 
+- (NSView *) view {
+    NSView *view;
+    @synchronized(self) {
+        if (NS_EXTRA(NSTouchBarItem, self)->_defaultView == nil)
+            NS_EXTRA(NSTouchBarItem, self)->_defaultView = [[NSView alloc] initWithFrame: NSZeroRect];
+        view = [NS_EXTRA(NSTouchBarItem, self)->_defaultView retain];
+    }
+    return [view autorelease];
+}
+
+- (void) setView: (NSView *) view {
+    NSView *old;
+    [view retain];
+    @synchronized(self) {
+        old = NS_EXTRA(NSTouchBarItem, self)->_defaultView;
+        NS_EXTRA(NSTouchBarItem, self)->_defaultView = view;
+    }
+    [old release];
+}
+
 - (void) dealloc {
     [_identifier release];
+    if (NS_EXTRA_ALLOCATED(NSTouchBarItem, self))
+        [NS_EXTRA(NSTouchBarItem, self)->_defaultView release];
     [super dealloc];
 }
 

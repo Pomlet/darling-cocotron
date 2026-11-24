@@ -2,7 +2,14 @@
 // custom spacing, edge insets and detaching hidden or not-visible views.
 #import <AppKit/AppKit.h>
 #include <math.h>
+#include <stdint.h>
 #include <stdlib.h>
+
+extern uint32_t dyld_get_program_sdk_version(void);
+
+// Programs built with the 10.11 SDK or later get the stack view's 10.11 detaching: hidden views
+// are detached by default, and detached views are hidden instead of removed.
+static BOOL linkedOn1011(void) { return dyld_get_program_sdk_version() >= 0x000a0b00; }
 
 static void expect(BOOL condition, NSString *message)
 {
@@ -64,7 +71,8 @@ int main(void)
         expect(stack.alignment == NSLayoutAttributeCenterY, @"default horizontal alignment");
         expect(stack.spacing == 8, @"default spacing");
         expect(stack.distribution == NSStackViewDistributionGravityAreas, @"default distribution");
-        expect(!stack.detachesHiddenViews, @"hidden views are not detached by default (macOS 10.14.4)");
+        expect(stack.detachesHiddenViews == linkedOn1011(), @"hidden views are detached by default from the 10.11 SDK on");
+        stack.detachesHiddenViews = NO;
 
         // Gravity areas, horizontal.
         NSView *a = box(40, 20), *b = box(30, 20), *c = box(20, 10), *d = box(50, 20);
@@ -99,9 +107,10 @@ int main(void)
         stack.delegate = watcher;
         stack.detachesHiddenViews = YES;
         [b setHidden:YES];
-        expect([b superview] == nil, @"hidden view detached");
+        expect([b superview] == (linkedOn1011() ? stack : nil), @"hidden view detached, removed before the 10.11 SDK");
         expect([stack.detachedViews isEqualToArray:(@[b])], @"detachedViews");
-        expect([stack.arrangedSubviews isEqualToArray:(@[a, c, d])], @"arrangedSubviews excludes detached");
+        expect([stack.arrangedSubviews isEqualToArray:(linkedOn1011() ? @[a, b, c, d] : @[a, c, d])],
+               @"arrangedSubviews excludes removed detached views");
         expect([stack.views isEqualToArray:(@[a, b, c, d])], @"views keeps detached");
         expect([watcher.detached isEqualToArray:(@[b])], @"delegate told about detaching");
         [b setHidden:NO];
@@ -109,9 +118,10 @@ int main(void)
         expect([watcher.reattached isEqualToArray:(@[b])], @"delegate told about reattaching");
 
         [stack setVisibilityPriority:NSStackViewVisibilityPriorityNotVisible forView:c];
-        expect([c superview] == nil, @"NotVisible detaches");
+        expect(linkedOn1011() ? [c superview] == stack && [c isHidden] : [c superview] == nil, @"NotVisible detaches");
+        expect([stack.detachedViews isEqualToArray:(@[c])], @"NotVisible detaches c");
         [stack setVisibilityPriority:NSStackViewVisibilityPriorityMustHold forView:c];
-        expect([c superview] == stack, @"MustHold reattaches");
+        expect([c superview] == stack && ![c isHidden], @"MustHold reattaches");
 
         stack.detachesHiddenViews = NO;
         [b setHidden:YES];
@@ -147,6 +157,9 @@ int main(void)
         NSStackView *row = [NSStackView stackViewWithViews:@[p, q]];
         expect([[row viewsInGravity:NSStackViewGravityLeading] isEqualToArray:(@[p, q])],
                @"stackViewWithViews fills the leading area");
+        expect(!row.translatesAutoresizingMaskIntoConstraints, @"stackViewWithViews is placed by constraints");
+        // placed by its frame from here on
+        row.translatesAutoresizingMaskIntoConstraints = YES;
         row.spacing = 10;
         [row setFrame:NSMakeRect(0, 0, 200, 10)];
         row.distribution = NSStackViewDistributionFill;
@@ -164,6 +177,7 @@ int main(void)
 
         NSView *r = box(20, 10), *s = box(20, 10), *t = box(20, 10);
         NSStackView *spaced = [NSStackView stackViewWithViews:@[r, s, t]];
+        spaced.translatesAutoresizingMaskIntoConstraints = YES;
         [spaced setFrame:NSMakeRect(0, 0, 200, 10)];
         spaced.distribution = NSStackViewDistributionEqualSpacing;
         expectRect(s, NSMakeRect(90, 0, 20, 10), @"equal spacing middle");
@@ -214,8 +228,8 @@ int main(void)
         NSStackView *decoded = [NSKeyedUnarchiver unarchiveObjectWithData:
                 [NSKeyedArchiver archivedDataWithRootObject:source]];
         NSArray *arranged = decoded.arrangedSubviews;
-        expect([arranged count] == 3 && [decoded.views count] == 3 && [decoded.detachedViews count] == 0,
-               @"decoded subviews become views; the hidden one stays as hidden views are not detached by default");
+        expect([arranged count] == 3 && [decoded.views count] == 3 && [decoded.detachedViews count] == (linkedOn1011() ? 1 : 0),
+               @"decoded subviews become views; the hidden one stays a subview");
         NSView *decodedUpper = [arranged objectAtIndex:0], *decodedLower = [arranged objectAtIndex:2];
         expect(NSWidth([decodedUpper frame]) == 20 && NSWidth([decodedLower frame]) == 10 &&
                        NSWidth([[decoded.views objectAtIndex:1] frame]) == 15 &&

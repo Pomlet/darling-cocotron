@@ -85,7 +85,7 @@ typedef enum {
 - (null_unspecified NSMutableArray *) focusStack;
 
 @property (readonly) BOOL isDrawingToScreen;
-@property (readonly) BOOL isFlipped;
+@property (readonly, getter=isFlipped) BOOL flipped;
 
 
 @property(nonatomic) BOOL shouldAntialias;

@@ -162,14 +162,16 @@ CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE SOFTWARE. */
     [self endEditing];
 }
 
-- (void) setBaseWritingDirection: (NSWritingDirection) direction
-                           range: (NSRange) range
+// Replaces the paragraph style of each run in the range with a changed copy.
+- (void) _changeParagraphStylesInRange: (NSRange) range
+                              selector: (SEL) selector
+                                change: (void (^)(NSMutableParagraphStyle *)) change
 {
     NSUInteger end = NSMaxRange(range);
     if (end > [self length])
         [NSException raise: NSRangeException
                     format: @"%@: range %@ beyond length %lu",
-                            NSStringFromSelector(_cmd),
+                            NSStringFromSelector(selector),
                             NSStringFromRange(range),
                             (unsigned long) [self length]];
 
@@ -185,7 +187,7 @@ CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE SOFTWARE. */
         NSMutableParagraphStyle *changed =
                 [(style ? style : [NSParagraphStyle defaultParagraphStyle])
                         mutableCopy];
-        [changed setBaseWritingDirection: direction];
+        change(changed);
         [self addAttribute: NSParagraphStyleAttributeName
                      value: changed
                      range: effectiveRange];
@@ -193,6 +195,24 @@ CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE SOFTWARE. */
         location = NSMaxRange(effectiveRange);
     }
     [self endEditing];
+}
+
+- (void) setBaseWritingDirection: (NSWritingDirection) direction
+                           range: (NSRange) range
+{
+    [self _changeParagraphStylesInRange: range
+                               selector: _cmd
+                                 change: ^(NSMutableParagraphStyle *style) {
+                                     [style setBaseWritingDirection: direction];
+                                 }];
+}
+
+- (void) setAlignment: (NSTextAlignment) alignment range: (NSRange) range {
+    [self _changeParagraphStylesInRange: range
+                               selector: _cmd
+                                 change: ^(NSMutableParagraphStyle *style) {
+                                     [style setAlignment: alignment];
+                                 }];
 }
 
 - (BOOL) readFromURL: (NSURL *) url

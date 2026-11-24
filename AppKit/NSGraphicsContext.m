@@ -188,23 +188,24 @@ NSMutableArray *NSCurrentFocusStack() {
         [shared setObject: context forKey: @"NSGraphicsContext"];
 }
 
+// having no current context is saved too, so the matching restore clears a
+// context set in between. Test: tests/appkit-graphics-context-save-without-current.m
 + (void) saveGraphicsState {
     NSGraphicsContext *current = _currentContext();
 
-    if (current != nil) {
-        [_contextStack() addObject: current];
-        [current saveGraphicsState];
-    }
+    [_contextStack() addObject: current != nil ? (id) current : [NSNull null]];
+    [current saveGraphicsState];
 }
 
 + (void) restoreGraphicsState {
-    NSGraphicsContext *current = [_contextStack() lastObject];
+    id saved = [_contextStack() lastObject];
 
-    if (current != nil) {
-        [self setCurrentContext: current];
-        [_contextStack() removeLastObject];
-        [current restoreGraphicsState];
-    }
+    if (saved == nil)
+        return;
+
+    [self setCurrentContext: saved == [NSNull null] ? nil : saved];
+    [_contextStack() removeLastObject];
+    [_currentContext() restoreGraphicsState];
 }
 
 + (BOOL) currentContextDrawingToScreen {

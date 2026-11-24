@@ -23,6 +23,21 @@
 #import <Foundation/Foundation.h>
 
 @interface NSClickGestureRecognizer : NSGestureRecognizer <NSCoding> {
-    NS_LEGACY_IVAR_PAD(_NSClickGestureRecognizerReserved, 40)
+    NS_LEGACY_IVAR_PAD(_NSClickGestureRecognizerReserved, 36)
+    NS_EXTRA_IVARS_BEGIN(NSClickGestureRecognizer)
+        NSInteger _requiredClicks;
+        NSInteger _requiredTouches;
+        NSUInteger _buttonMask;
+        BOOL _trackingClick;
+        NSInteger _trackingCount;
+        NSInteger _trackingButton;
+        NSPoint _trackingPoint;
+    NS_EXTRA_IVARS_END(NSClickGestureRecognizer)
 }
+- (NSInteger)numberOfClicksRequired;
+- (void)setNumberOfClicksRequired:(NSInteger)value;
+- (NSInteger)numberOfTouchesRequired;
+- (void)setNumberOfTouchesRequired:(NSInteger)value;
+- (NSUInteger)buttonMask;
+- (void)setButtonMask:(NSUInteger)value;
 @end

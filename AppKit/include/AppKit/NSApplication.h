@@ -24,6 +24,7 @@ CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE SOFTWARE. */
 #import <AppKit/NSRunningApplication.h>
 #import <AppKit/NSAlert.h>
 #import <AppKit/NSUserInterfaceLayoutDirection.h>
+#import <AppKit/NSUserInterfaceValidation.h>
 #import <Foundation/NSNotification.h>
 #import <Foundation/NSRunLoop.h>
 #import <AppKit/NSAccessibilityProtocols.h>
@@ -32,7 +33,7 @@ CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE SOFTWARE. */
 
 NS_ASSUME_NONNULL_BEGIN
 
-@class NSWindow, NSImage, NSMenu, NSPasteboard, NSDisplay, NSDockTile,
+@class NSWindow, NSImage, NSMenu, NSMenuItem, NSPasteboard, NSDisplay, NSDockTile,
         NSAppearance;
 @protocol NSApplicationDelegate;
 
@@ -265,6 +266,10 @@ typedef NSString *NSAboutPanelOptionKey NS_TYPED_ENUM;
 - (void) finishLaunching;
 - (void) run;
 
+- (void) registerForRemoteNotifications;
+- (void) unregisterForRemoteNotifications;
+@property(readonly, getter=isRegisteredForRemoteNotifications) BOOL registeredForRemoteNotifications;
+
 - (void) sendEvent: (NSEvent *) event;
 
 - (nullable NSEvent *) nextEventMatchingMask: (NSUInteger) mask
@@ -280,6 +285,9 @@ typedef NSString *NSAboutPanelOptionKey NS_TYPED_ENUM;
 - (nullable id) targetForAction: (SEL) action to: (nullable id) target from: (nullable id) sender;
 - (BOOL) sendAction: (SEL) action to: (nullable id) target from: (nullable id) sender;
 - (BOOL) tryToPerform: (SEL) selector with: (nullable id) object;
+
+- (BOOL) validateMenuItem: (NSMenuItem *) item;
+- (BOOL) validateUserInterfaceItem: (id<NSValidatedUserInterfaceItem>) item;
 
 - (void) setWindowsNeedUpdate: (BOOL) value;
 - (void) updateWindows;

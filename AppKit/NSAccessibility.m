@@ -5,6 +5,83 @@
 #import <AppKit/NSErrors.h>
 #import <AppKit/NSView.h>
 #import <AppKit/NSWindow.h>
+#import <objc/runtime.h>
+
+NSString *const NSAccessibilitySwitchSubrole = @"NSAccessibilitySwitchSubrole";
+
+static char accessibilityCustomActionsKey;
+
+// Fallbacks for objects outside the view, cell and window hierarchy (whose own
+// categories in NSAccessibilityProtocols.m take precedence): properties read as
+// unset and setters are ignored, except custom actions, which are kept.
+@implementation NSObject (NSAccessibility)
+
+- (NSArray *)accessibilityCustomActions {
+    return objc_getAssociatedObject(self, &accessibilityCustomActionsKey);
+}
+
+- (void)setAccessibilityCustomActions:(NSArray *)actions {
+    objc_setAssociatedObject(self, &accessibilityCustomActionsKey, actions,
+                             OBJC_ASSOCIATION_RETAIN_NONATOMIC);
+}
+
+- (BOOL)isAccessibilityElement {
+    return NO;
+}
+
+- (void)setAccessibilityElement:(BOOL)accessibilityElement {
+}
+
+- (NSString *)accessibilityRole {
+    return nil;
+}
+
+- (void)setAccessibilityRole:(NSString *)accessibilityRole {
+}
+
+- (NSString *)accessibilityRoleDescription {
+    return nil;
+}
+
+- (void)setAccessibilityRoleDescription:(NSString *)accessibilityRoleDescription {
+}
+
+- (NSString *)accessibilityLabel {
+    return nil;
+}
+
+- (void)setAccessibilityLabel:(NSString *)accessibilityLabel {
+}
+
+- (NSString *)accessibilityTitle {
+    return nil;
+}
+
+- (void)setAccessibilityTitle:(NSString *)accessibilityTitle {
+}
+
+- (NSString *)accessibilityHelp {
+    return nil;
+}
+
+- (void)setAccessibilityHelp:(NSString *)accessibilityHelp {
+}
+
+- (id)accessibilityParent {
+    return nil;
+}
+
+- (void)setAccessibilityParent:(id)accessibilityParent {
+}
+
+- (id)accessibilityValue {
+    return nil;
+}
+
+- (void)setAccessibilityValue:(id)accessibilityValue {
+}
+
+@end
 
 NSString *const NSAccessibilityChildrenAttribute =
         @"AXChildren";
@@ -101,6 +178,7 @@ NSString *const NSAccessibilityForegroundColorTextAttribute =
 NSString *const NSAccessibilityLinkTextAttribute =
         @"AXLink";
 NSAttributedStringKey const NSAccessibilityMarkedMisspelledTextAttribute = @"AXMarkedMisspelled";
+NSAttributedStringKey const NSAccessibilityAutocorrectedTextAttribute = @"AXAutocorrected";
 NSString *const NSAccessibilityMisspelledTextAttribute =
         @"AXMisspelled";
 NSString *const NSAccessibilityShadowTextAttribute =
@@ -597,6 +675,18 @@ NSString *const NSAccessibilityToggleSubrole = @"AXToggle";
 NSString *const NSAccessibilitySwitchSubrole = @"AXSwitch";
 
 NSString *const NSAccessibilityFullScreenButtonSubrole = @"AXFullScreenButton";
+
+NSString *const NSAccessibilityAnnotationElement = @"AXAnnotationElement";
+NSString *const NSAccessibilityAnnotationLabel = @"AXAnnotationLabel";
+NSString *const NSAccessibilityAnnotationLocation = @"AXAnnotationLocation";
+NSString *const NSAccessibilityAnnotationTextAttribute = @"AXAnnotationText";
+NSString *const NSAccessibilityCustomTextAttribute = @"AXCustomText";
+NSString *const NSAccessibilityHeadingRole = @"AXHeading";
+NSString *const NSAccessibilityLanguageTextAttribute = @"AXLanguage";
+NSString *const NSAccessibilityListItemIndexTextAttribute = @"AXListItemIndex";
+NSString *const NSAccessibilityListItemLevelTextAttribute = @"AXListItemLevel";
+NSString *const NSAccessibilityListItemPrefixTextAttribute = @"AXListItemPrefix";
+NSString *const NSAccessibilityTextAlignmentAttribute = @"AXTextAlignment";
 
 NSString *const NSAccessibilityAnnouncementKey = @"AXAnnouncementKey";
 NSString *const NSAccessibilityAnnouncementRequestedNotification = @"AXAnnouncementRequested";

@@ -208,6 +208,15 @@ static NSTextView *s_targetTextView = nil;
 
 @end
 
+// Like macOS, links are blue and underlined, with the pointing-hand cursor.
+static NSDictionary *defaultLinkTextAttributes(void) {
+    return @{
+        NSForegroundColorAttributeName: [NSColor linkColor],
+        NSUnderlineStyleAttributeName: @(NSUnderlineStyleSingle),
+        NSCursorAttributeName: [NSCursor pointingHandCursor]
+    };
+}
+
 @implementation NSTextView
 
 - (void) configureMenu {
@@ -362,6 +371,7 @@ static NSTextView *s_targetTextView = nil;
                         NSForegroundColorAttributeName,
                         [NSColor selectedTextBackgroundColor],
                         NSBackgroundColorAttributeName, nil] retain];
+        NS_EXTRA(NSTextView, self)->_linkTextAttributes = [defaultLinkTextAttributes() copy];
 
         [NS_EXTRA(NSTextView, self)->_textStorage
                 addAttribute: NSFontAttributeName
@@ -444,6 +454,7 @@ static NSTextView *s_targetTextView = nil;
                                           [NSColor selectedTextBackgroundColor],
                                           NSBackgroundColorAttributeName, nil]
             retain];
+    NS_EXTRA(NSTextView, self)->_linkTextAttributes = [defaultLinkTextAttributes() copy];
     [self _setDefaultSettings];
 
     [self _setTextStorage: [[container layoutManager] textStorage]];
@@ -1106,9 +1117,14 @@ static NSTextView *s_targetTextView = nil;
                 // The used rect also covers the line fragment padding, the
                 // glyphs themselves start at the fragment location.
                 if (level & 1) {
-                    // Right to Left fragment
-                    result.origin.x = [[self layoutManager]
-                            locationForGlyphAtIndex: range.location].x;
+                    // Right to Left fragment. A glyph location is relative to
+                    // its line fragment rect.
+                    NSRect line = [[self layoutManager]
+                            lineFragmentRectForGlyphAtIndex: range.location
+                                             effectiveRange: NULL];
+                    result.origin.x = NSMinX(line) +
+                                      [[self layoutManager]
+                                              locationForGlyphAtIndex: range.location].x;
                 } else {
                     // Left to right fragment
                     result.origin.x = NSMaxX(result) -

@@ -18,6 +18,7 @@
 */
 
 #import <AppKit/NSTouchBar.h>
+#import <AppKit/NSTouchBarItem.h>
 #import <AppKit/NSView.h>
 
 // i'm assuming this inherits from NSView (TODO: check this assumption)

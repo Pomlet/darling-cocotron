@@ -42,6 +42,7 @@ NS_ASSUME_NONNULL_BEGIN
 @property(nonatomic) NSImageFrameStyle imageFrameStyle;
 @property(nonatomic) NSImageScaling imageScaling;
 @property(nonatomic, getter=isEditable) BOOL editable;
+@property(nullable, copy) NSColor *contentTintColor;
 
 @end
 

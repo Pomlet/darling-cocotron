@@ -42,12 +42,20 @@ APPKIT_EXPORT NSTouchBarItemIdentifier const
 APPKIT_EXPORT NSTouchBarItemIdentifier const
         NSTouchBarItemIdentifierCharacterPicker;
 
+@class NSView;
+
+#define _NS_SIDE_NSTouchBarItem 0, 1,
 @interface NSTouchBarItem : NSObject <NSCoding> {
     NSTouchBarItemIdentifier _identifier;
     NS_LEGACY_IVAR_PAD(_NSTouchBarItemReserved, 28)
+    NS_EXTRA_IVARS_BEGIN(NSTouchBarItem)
+        NSView *_defaultView;
+    NS_SIDE_IVARS_END(NSTouchBarItem)
 }
 
 - (instancetype) initWithIdentifier: (NSTouchBarItemIdentifier) identifier;
 @property(readonly, copy) NSTouchBarItemIdentifier identifier;
+// An empty view until one is set (callers lay it out unchecked).
+@property(retain) NSView *view;
 
 @end

@@ -208,7 +208,7 @@ CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE SOFTWARE. */
 }
 
 - (void) defaultButton: sender {
-    if ([self isSheet])
+    if ([self sheetParent] != nil)
         [NSApp endSheet: self returnCode: NSAlertDefaultReturn];
     else
         [NSApp stopModalWithCode: NSAlertDefaultReturn];
@@ -217,7 +217,7 @@ CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE SOFTWARE. */
 }
 
 - (void) alternateButton: sender {
-    if ([self isSheet])
+    if ([self sheetParent] != nil)
         [NSApp endSheet: self returnCode: NSAlertAlternateReturn];
     else
         [NSApp stopModalWithCode: NSAlertAlternateReturn];
@@ -226,7 +226,7 @@ CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE SOFTWARE. */
 }
 
 - (void) otherButton: sender {
-    if ([self isSheet])
+    if ([self sheetParent] != nil)
         [NSApp endSheet: self returnCode: NSAlertOtherReturn];
     else
         [NSApp stopModalWithCode: NSAlertOtherReturn];

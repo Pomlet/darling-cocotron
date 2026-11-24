@@ -65,6 +65,7 @@ APPKIT_EXPORT NSPrintInfoAttributeKey const NSPrintFirstPage;
 APPKIT_EXPORT NSPrintInfoAttributeKey const NSPrintHeaderAndFooter;
 APPKIT_EXPORT NSPrintInfoAttributeKey const NSPrintJobDisposition;
 APPKIT_EXPORT NSPrintInfoAttributeKey const NSPrintJobSavingURL;
+APPKIT_EXPORT NSPrintInfoAttributeKey const NSPrintJobSavingFileNameExtensionHidden;
 APPKIT_EXPORT NSPrintInfoAttributeKey const NSPrintLastPage;
 APPKIT_EXPORT NSPrintInfoAttributeKey const NSPrintMustCollate;
 APPKIT_EXPORT NSPrintInfoAttributeKey const NSPrintPrinter;

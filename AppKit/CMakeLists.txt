@@ -84,6 +84,7 @@ include_directories(
 )
 
 set(AppKit_sources
+	NSMediaLibraryBrowserController.m
 	NSComboBox.m
 	NSComboBoxCell.m
 	NSWindowScripting.m
@@ -397,6 +398,8 @@ set(AppKit_sources
 	NSMatrix.m
 	NSSliderCell.m
 	NSTableView.m
+	NSTableViewViewBased.m
+	NSTableViewRowUpdates.m
 	NSSpellingViewController.m
 
 	NSSystemInfoPanel/NSSystemInfoPanel.m
@@ -408,6 +411,7 @@ set(AppKit_sources
 
 	NSDockTile.m
 	NSGraphics.m
+	SwiftCompatibility.m
 	NSColorWell.m
 	NSPopoverColorWell.m
 	NSAlertPanel.m
@@ -504,6 +508,8 @@ set(AppKit_resources
 	Info.plist Info.plist
 
 	StandardKeyBindings.keyBindings NSKeyboardBinding/StandardKeyBindings.keybindings
+	UNIDATA/UnicodeData.txt UNIDATA/UnicodeData.txt
+	UNIDATA/BidiMirroring.txt UNIDATA/BidiMirroring.txt
 
 	NSRulerMarkerTab.tiff NSRulerMarkerTab.tiff
 	NSBrowserCellArrow.tiff NSBrowserCellArrow.tiff
@@ -609,7 +615,9 @@ add_framework(AppKit
 		OpenGL
 		QuartzCore
 		CoreGraphics
+		CoreUI
 		ImageIO
+		cxx
 		# native libraries
 		FreeType
 		fontconfig

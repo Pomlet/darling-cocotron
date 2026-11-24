@@ -73,6 +73,7 @@ const NSNotificationName NSControlDidEndContinuousTrackingNotification =
 
 NS_EXTRA_SYNTHESIZE_ASSIGN(NSControl, allowsExpansionToolTips, _allowsExpansionToolTips, BOOL, allowsExpansionToolTips, setAllowsExpansionToolTips:)
 NS_EXTRA_SYNTHESIZE_ASSIGN(NSControl, allowsLogicalLayoutDirection, _allowsLogicalLayoutDirection, BOOL, allowsLogicalLayoutDirection, setAllowsLogicalLayoutDirection:)
+NS_EXTRA_SYNTHESIZE_ASSIGN(NSControl, ignoresMultiClick, _ignoresMultiClick, BOOL, ignoresMultiClick, setIgnoresMultiClick:)
 
 static NSMutableDictionary *cellClassDictionary = nil;
 
@@ -854,6 +855,10 @@ static NSMutableDictionary *cellClassDictionary = nil;
 
 - (void) mouseDown: (NSEvent *) event {
     BOOL sendAction = NO;
+
+    // The first click of a rapid series is handled; the rest are ignored.
+    if ([self ignoresMultiClick] && [event clickCount] > 1)
+        return;
 
     if (![self isEnabled])
         return;

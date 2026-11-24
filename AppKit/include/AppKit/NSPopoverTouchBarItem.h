@@ -20,7 +20,18 @@
 #import <AppKit/NSTouchBarItem.h>
 #import <AppKit/AppKitIvarLayout.h>
 
+@class NSTouchBar;
+
 @interface NSPopoverTouchBarItem : NSTouchBarItem {
-    NS_LEGACY_IVAR_PAD(_NSPopoverTouchBarItemReserved, 44)
+    NS_LEGACY_IVAR_PAD(_NSPopoverTouchBarItemReserved, 40)
+    NS_EXTRA_IVARS_BEGIN(NSPopoverTouchBarItem)
+        id _collapsedRepresentation;
+        NSTouchBar *_popoverTouchBar;
+    NS_EXTRA_IVARS_END(NSPopoverTouchBarItem)
 }
+
+- (id)collapsedRepresentation;
+- (void)setCollapsedRepresentation:(id)view;
+- (NSTouchBar *)popoverTouchBar;
+- (void)setPopoverTouchBar:(NSTouchBar *)touchBar;
 @end

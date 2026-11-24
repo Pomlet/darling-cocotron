@@ -211,6 +211,21 @@ void NSRectFillUsingOperation(NSRect rect, NSCompositingOperation op) {
     NSRectFillListUsingOperation(&rect, 1, op);
 }
 
+// Swift passes CGRect's components directly; its ABI differs from the C
+// aggregate argument of NSRectFillUsingOperation. The Swift operation is 64 bits.
+void __attribute__((swiftcall)) OrielCGRectFill(uint64_t operation,
+                                               CGFloat x, CGFloat y,
+                                               CGFloat width, CGFloat height)
+        __asm__("_$sSo6CGRectV6AppKitE4fill5usingySo22NSCompositingOperationV_tF");
+
+void __attribute__((swiftcall)) OrielCGRectFill(uint64_t operation,
+                                               CGFloat x, CGFloat y,
+                                               CGFloat width, CGFloat height) {
+    NSRect rect = NSMakeRect(x, y, width, height);
+    if (!NSIsEmptyRect(rect))
+        NSRectFillUsingOperation(rect, (NSCompositingOperation)operation);
+}
+
 void NSFrameRectWithWidth(NSRect rect, CGFloat width) {
     NSFrameRectWithWidthUsingOperation(rect, width, NSCompositeCopy);
 }

@@ -64,6 +64,10 @@ typedef NS_OPTIONS(NSUInteger, NSBitmapFormat) {
     NSBitmapFormatAlphaFirst = 0x01,
     NSBitmapFormatAlphaNonpremultiplied = 0x02,
     NSBitmapFormatFloatingPointSamples = 0x04,
+    NSBitmapFormatSixteenBitLittleEndian = 1 << 8,
+    NSBitmapFormatThirtyTwoBitLittleEndian = 1 << 9,
+    NSBitmapFormatSixteenBitBigEndian = 1 << 10,
+    NSBitmapFormatThirtyTwoBitBigEndian = 1 << 11,
 };
 
 // Names used before the modern spellings; plain constants, so Swift does not see them.
@@ -71,6 +75,10 @@ enum {
     NSAlphaFirstBitmapFormat = NSBitmapFormatAlphaFirst,
     NSAlphaNonpremultipliedBitmapFormat = NSBitmapFormatAlphaNonpremultiplied,
     NSFloatingPointSamplesBitmapFormat = NSBitmapFormatFloatingPointSamples,
+    NS16BitLittleEndianBitmapFormat = NSBitmapFormatSixteenBitLittleEndian,
+    NS32BitLittleEndianBitmapFormat = NSBitmapFormatThirtyTwoBitLittleEndian,
+    NS16BitBigEndianBitmapFormat = NSBitmapFormatSixteenBitBigEndian,
+    NS32BitBigEndianBitmapFormat = NSBitmapFormatThirtyTwoBitBigEndian,
 };
 
 typedef NSString *NSBitmapImageRepPropertyKey NS_STRING_ENUM;

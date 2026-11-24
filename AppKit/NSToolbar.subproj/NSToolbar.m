@@ -29,6 +29,7 @@ CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE SOFTWARE. */
 #import <AppKit/NSToolbarView.h>
 #import <AppKit/NSView.h>
 #import <AppKit/NSWindow-Private.h>
+#import <Foundation/NSSet.h>
 
 NSSize _NSToolbarSizeRegular = {40, 40};
 NSSize _NSToolbarSizeSmall = {32, 32};
@@ -91,6 +92,7 @@ const NSNotificationName NSToolbarChangeAppearanceNotification =
     _delegate = nil;
     _items = [[NSMutableArray alloc] init];
     _selectedItemIdentifier = nil;
+    NS_EXTRA(NSToolbar, self)->_centeredItemIdentifiers = [[NSSet alloc] init];
     _allowedItems = [[NSMutableArray alloc] init];
     _defaultItems = [[NSMutableArray alloc] init];
     _selectableItems = [[NSMutableArray alloc] init];
@@ -132,6 +134,8 @@ const NSNotificationName NSToolbarChangeAppearanceNotification =
     [_defaultItems release];
     [_selectableItems release];
     [_identifiedItems release];
+    if (NS_EXTRA_ALLOCATED(NSToolbar, self))
+        [NS_EXTRA(NSToolbar, self)->_centeredItemIdentifiers release];
     _window = nil;
     [_view release];
     _palette = nil;
@@ -597,6 +601,28 @@ static BOOL isStandardItemIdentifier(NSString *identifier) {
     [_selectedItemIdentifier release];
     _selectedItemIdentifier = identifier;
     [_view setNeedsDisplay: YES];
+}
+
+- (NSSet *) centeredItemIdentifiers {
+    return NS_EXTRA(NSToolbar, self)->_centeredItemIdentifiers;
+}
+
+- (void) setCenteredItemIdentifiers: (NSSet *) identifiers {
+    NSSet *replacement = identifiers == nil ? [[NSSet alloc] init] : [identifiers copy];
+    [NS_EXTRA(NSToolbar, self)->_centeredItemIdentifiers release];
+    NS_EXTRA(NSToolbar, self)->_centeredItemIdentifiers = replacement;
+
+    // TODO: NSToolbarView must honor these identifiers when placing items.
+    [_view layoutViews];
+}
+
+- (NSToolbarItemIdentifier) centeredItemIdentifier {
+    return [NS_EXTRA(NSToolbar, self)->_centeredItemIdentifiers anyObject];
+}
+
+- (void) setCenteredItemIdentifier: (NSToolbarItemIdentifier) identifier {
+    [self setCenteredItemIdentifiers:identifier == nil ? [NSSet set] :
+            [NSSet setWithObject:identifier]];
 }
 
 - (void) validateVisibleItems {

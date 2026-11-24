@@ -39,6 +39,7 @@ CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE SOFTWARE. */
 #import "NSPasteboardAliases.h"
 #import <AppKit/NSRaise.h>
 #import <Foundation/NSKeyedArchiver.h>
+#include <math.h>
 
 @interface NSImageSymbolConfiguration (Private)
 - (CGFloat) _placeholderSide;
@@ -1058,12 +1059,20 @@ NSImageName const NSImageNameTouchBarVolumeUpTemplate =
     NS_EXTRA(NSImage, self)->_delegate = delegate;
 }
 
-// An image can be drawn unless every one of its representations is an empty bitmap. An image
-// with no representations at all is valid (there is nothing that failed).
+// An image can be drawn unless every one of its representations is an empty bitmap. Apple's
+// reference: an image with no representations "creates a valid cached image representation", which
+// needs a positive, finite size.
 - (BOOL) isValid {
     NSArray *reps = NS_EXTRA(NSImage, self)->_representations;
-    if ([reps count] == 0)
+    if ([reps count] == 0) {
+        NSSize size = [self size];
+        if (!isfinite(size.width) || !isfinite(size.height) || size.width <= 0 || size.height <= 0)
+            return NO;
+
+        [self _cachedImageRepCreateIfNeeded];
+        NS_EXTRA(NSImage, self)->_cacheIsValid = YES;
         return YES;
+    }
     for (NSImageRep *rep in reps) {
         if (![rep isKindOfClass: [NSBitmapImageRep class]] || [rep pixelsWide] > 0 || [rep pixelsHigh] > 0)
             return YES;
@@ -1077,6 +1086,9 @@ NSImageName const NSImageNameTouchBarVolumeUpTemplate =
 
 - (void) addRepresentation: (NSImageRep *) representation {
     if (representation != nil) {
+        // A cache made before this representation existed does not show it.
+        if (![representation isKindOfClass: [NSCachedImageRep class]])
+            NS_EXTRA(NSImage, self)->_cacheIsValid = NO;
         [NS_EXTRA(NSImage, self)->_representations addObject: representation];
         [NS_EXTRA(NSImage, self)->_drawingHandlerRepCache removeAllObjects];
         [NS_EXTRA(NSImage, self)->_scaledRepCache removeAllObjects];
@@ -2188,6 +2200,20 @@ static NSUInteger scaledRepCacheBytes(NSArray *cache) {
                     }
                 }
             }
+            // the cache of another representation drawn whole and unflipped is
+            // private as well, made once and reused. Adding it to the representations added one per
+            // draw, as drawing only picks uncached representations.
+            if (!usesDrawingHandler && canCache &&
+                NS_EXTRA(NSImage, self)->_cacheMode != NSImageCacheNever) {
+                drawingCacheKey = @[
+                    uncached, [NSValue valueWithSize: [self size]],
+                    [NSValue valueWithSize: uncachedSize],
+                    NS_EXTRA(NSImage, self)->_backgroundColor ?: (id)[NSNull null],
+                    [NSAppearance currentAppearance] ?: (id)[NSNull null]
+                ];
+                cachedRep = [[self _drawingHandlerCache] representationForKey: drawingCacheKey];
+                drawingCacheGeneration = [[self _drawingHandlerCache] generation];
+            }
 
             if (cachedRep == nil) {
                 // Create a cached image rep to hold our image
@@ -2267,8 +2293,11 @@ static NSUInteger scaledRepCacheBytes(NSArray *cache) {
                         [[self _drawingHandlerCache] setRepresentation: cached
                                 forKey: drawingCacheKey
                                 byteCost: rowBytes * rows];
-                } else if (canCache) {
-                    [self addRepresentation: cached];
+                } else if (drawingCacheKey != nil &&
+                           drawingCacheGeneration == [[self _drawingHandlerCache] generation]) {
+                    [[self _drawingHandlerCache] setRepresentation: cached
+                            forKey: drawingCacheKey
+                            byteCost: (NSUInteger) (cachedSize.width * cachedSize.height * 4)];
                 }
 
                 cachedRep = cached;

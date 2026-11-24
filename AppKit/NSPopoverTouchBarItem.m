@@ -19,7 +19,48 @@
 
 #import <AppKit/NSPopoverTouchBarItem.h>
 
+// The state lives in the legacy-ABI extras.
+#define POPOVER NS_EXTRA(NSPopoverTouchBarItem, self)
+
 @implementation NSPopoverTouchBarItem
+
+- (id)collapsedRepresentation
+{
+    return POPOVER->_collapsedRepresentation;
+}
+
+- (void)setCollapsedRepresentation:(id)view
+{
+    if (view == POPOVER->_collapsedRepresentation)
+        return;
+    [view retain];
+    [POPOVER->_collapsedRepresentation release];
+    POPOVER->_collapsedRepresentation = view;
+}
+
+- (NSTouchBar *)popoverTouchBar
+{
+    return POPOVER->_popoverTouchBar;
+}
+
+- (void)setPopoverTouchBar:(NSTouchBar *)touchBar
+{
+    if (touchBar == POPOVER->_popoverTouchBar)
+        return;
+    [touchBar retain];
+    [POPOVER->_popoverTouchBar release];
+    POPOVER->_popoverTouchBar = touchBar;
+}
+
+- (void)dealloc
+{
+    if (NS_EXTRA_ALLOCATED(NSPopoverTouchBarItem, self)) {
+        [POPOVER->_collapsedRepresentation release];
+        [POPOVER->_popoverTouchBar release];
+    }
+    NS_EXTRA_FREE(NSPopoverTouchBarItem, self);
+    [super dealloc];
+}
 
 - (NSMethodSignature *)methodSignatureForSelector:(SEL)aSelector
 {

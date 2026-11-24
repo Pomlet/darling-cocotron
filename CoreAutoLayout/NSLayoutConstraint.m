@@ -82,7 +82,12 @@ static BOOL _NSLayoutItemIsLegal(id item)
     NS_EXTRA(NSLayoutConstraint, constraint)->_firstAttribute = attr1;
     NS_EXTRA(NSLayoutConstraint, constraint)->_relation = relation;
     NS_EXTRA(NSLayoutConstraint, constraint)->_secondItem = view2;
-    NS_EXTRA(NSLayoutConstraint, constraint)->_secondAttribute = attr2;
+    // QUIRK: without a second item the second attribute is NotAnAttribute, whatever the caller
+    // passed (a width constraint is often made with attribute:NSLayoutAttributeWidth twice), as
+    // for a decoded constraint. Not documented. Evidence: black-box observation on macOS (Oriel
+    // fixture tests/appkit/MissingConstraintItem.m, native control).
+    // Test: appkit-layout-constraint-model.m (a constraint without a second item)
+    NS_EXTRA(NSLayoutConstraint, constraint)->_secondAttribute = view2 != nil ? attr2 : NSLayoutAttributeNotAnAttribute;
     NS_EXTRA(NSLayoutConstraint, constraint)->_multiplier = multiplier;
     NS_EXTRA(NSLayoutConstraint, constraint)->_constant = c;
     return [constraint autorelease];
@@ -152,7 +157,12 @@ static BOOL _NSLayoutItemIsLegal(id item)
         if ([coder containsValueForKey:@"NSPriority"])
             NS_EXTRA(NSLayoutConstraint, self)->_priority = [coder decodeFloatForKey:@"NSPriority"];
 
-        NS_EXTRA(NSLayoutConstraint, self)->_identifier = [[coder decodeObjectForKey:@"NSLayoutIdentifier"] retain];
+        // Oriel's layout classes read NSIdentifier (foundation c15715be2); kept as a fallback for archives
+        // that use the generic key. Needs a Word nib to confirm either key.
+        NSString *identifier = [coder decodeObjectForKey:@"NSLayoutIdentifier"];
+        if (identifier == nil)
+            identifier = [coder decodeObjectForKey:@"NSIdentifier"];
+        NS_EXTRA(NSLayoutConstraint, self)->_identifier = [identifier copy];
         NS_EXTRA(NSLayoutConstraint, self)->_shouldBeArchived = [coder decodeBoolForKey:@"NSShouldBeArchived"];
         NS_EXTRA(NSLayoutConstraint, self)->_active = YES;
     }
@@ -257,9 +267,11 @@ static void constraintDidChange(NSLayoutConstraint *self)
     if (NS_EXTRA(NSLayoutConstraint, self)->_active && NS_EXTRA(NSLayoutConstraint, self)->_owner != nil)
         return;
 
-    id owner = NS_EXTRA(NSLayoutConstraint, self)->_firstItem;
-    if (NS_EXTRA(NSLayoutConstraint, self)->_secondItem != nil) {
-        while (owner != nil && !_NSLayoutItemIsWithin(NS_EXTRA(NSLayoutConstraint, self)->_secondItem, owner))
+    // Through the getters: a subclass can hold its items itself (weakly, say).
+    id owner = [self firstItem];
+    id second = [self secondItem];
+    if (second != nil) {
+        while (owner != nil && !_NSLayoutItemIsWithin(second, owner))
             owner = _NSLayoutItemParent(owner);
     }
     // A layout guide holds no constraints itself: they live on the view that owns it.

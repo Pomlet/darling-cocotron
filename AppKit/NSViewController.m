@@ -48,7 +48,7 @@ NS_EXTRA_SYNTHESIZE_COPY(NSViewController, identifier, _identifier, NSUserInterf
         NSString *bundleIdentifier =
                 [coder decodeObjectForKey: @"NSNibBundleIdentifier"];
         if (bundleIdentifier != nil)
-            _nibBundle = [NSBundle bundleWithIdentifier: bundleIdentifier];
+            _nibBundle = [[NSBundle bundleWithIdentifier: bundleIdentifier] retain];
         NS_EXTRA(NSViewController, self)->_storyboard = [[NSStoryboard _instantiatingStoryboard] retain];
 
         // The objects the view's nib asks its loader for; a storyboard scene archives them with the
@@ -71,6 +71,11 @@ NS_EXTRA_SYNTHESIZE_COPY(NSViewController, identifier, _identifier, NSUserInterf
 
 - (void) dealloc {
     unlinkView(self, _view);
+    [_view release];
+    [_nibName release];
+    [_nibBundle release];
+    [_representedObject release];
+    [_title release];
     [NS_EXTRA(NSViewController, self)->_externalObjectsTableForViewLoading release];
     [NS_EXTRA(NSViewController, self)->_identifier release];
     for (NSViewController *child in NS_EXTRA(NSViewController, self)->_childViewControllers)

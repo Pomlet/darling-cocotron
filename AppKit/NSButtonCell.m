@@ -761,8 +761,11 @@ static const CGFloat kImageMargin = 2.;
     // macOS 26 does not do it again once NSNoImage was set explicitly;
     // 10.14.4 does, which is followed here.
     // Test: tests/appkit-button-image-position.m (test_quirk_set_image_shows_image)
-    if (image != nil && NS_EXTRA(NSButtonCell, self)->_imagePosition == NSNoImage)
+    if (image != nil && NS_EXTRA(NSButtonCell, self)->_imagePosition == NSNoImage) {
         NS_EXTRA(NSButtonCell, self)->_imagePosition = NSImageOnly;
+        // The button's fitting size is now the image's, not the title's.
+        [[self controlView] invalidateIntrinsicContentSize];
+    }
 }
 
 - (void) setTitle: (NSString *) title {

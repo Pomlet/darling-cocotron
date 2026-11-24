@@ -23,6 +23,14 @@ CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE SOFTWARE. */
 #import <AppKit/NSImageCell.h>
 #import <AppKit/NSImageView.h>
 #import <AppKit/NSRaise.h>
+#import <objc/runtime.h>
+
+static char contentTintColorKey;
+
+@interface NSImageCell (NSImageViewAnimates)
+- (BOOL) _animates;
+- (void) _setAnimates: (BOOL) animates;
+@end
 
 @implementation NSImageView
 
@@ -48,8 +56,14 @@ CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE SOFTWARE. */
     return self;
 }
 
+- (instancetype) initWithFrame: (NSRect) frame {
+    if ((self = [super initWithFrame: frame]) != nil)
+        [self setAnimates: YES];
+    return self;
+}
+
 - (instancetype) initWithImage: (NSImage *) image {
-    if ((self = [super initWithFrame: NSMakeRect(0, 0, 0, 0)]) != nil)
+    if ((self = [self initWithFrame: NSMakeRect(0, 0, 0, 0)]) != nil)
         [self setImage: image];
     return self;
 }
@@ -79,13 +93,25 @@ CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE SOFTWARE. */
     return NO;
 }
 
+// The setting is kept, with a new view animating by default as on macOS (Oriel 732db7967); an
+// animated image still shows its first frame.
 - (BOOL) animates {
-    // Because animation isn't implemented yet ...
-    return NO;
+    return [(NSImageCell *) _cell _animates];
 }
 
 - (NSImage *) image {
     return [_cell image];
+}
+
+// The color a template image is drawn in; nil for the appearance's own (Oriel 732db7967).
+// Associated, since NSImageView's layout has no room for an ivar.
+- (NSColor *) contentTintColor {
+    return objc_getAssociatedObject(self, &contentTintColorKey);
+}
+
+- (void) setContentTintColor: (NSColor *) color {
+    objc_setAssociatedObject(self, &contentTintColorKey, color, OBJC_ASSOCIATION_COPY_NONATOMIC);
+    [self setNeedsDisplay: YES];
 }
 
 - (NSImageAlignment) imageAlignment {
@@ -102,6 +128,14 @@ CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE SOFTWARE. */
 // dimensions). Not documented. Evidence: black-box observation on macOS 10.14.4 and 26.7.3 (tier 2),
 // identical on both; probe vd-upstream mac-probes/ua7-imageview-size.m.
 // Test: tests/appkit-image-view-intrinsic-size.m (test_quirk_image_view_frame_style_has_no_intrinsic_size)
+// A framed image view is laid out by the image inside its frame, 3 points in on every side. Oriel's
+// value (732db7967), not yet probed on macOS; an unframed view aligns by its bounds.
+- (NSEdgeInsets) alignmentRectInsets {
+    if ([self imageFrameStyle] == NSImageFrameNone)
+        return [super alignmentRectInsets];
+    return NSEdgeInsetsMake(3, 3, 3, 3);
+}
+
 - (NSSize) intrinsicContentSize {
     if ([self imageFrameStyle] != NSImageFrameNone)
         return NSMakeSize(NSViewNoIntrinsicMetric, NSViewNoIntrinsicMetric);
@@ -130,8 +164,7 @@ CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE SOFTWARE. */
 }
 
 - (void) setAnimates: (BOOL) flag {
-    if (flag != NO)
-        ; // NSUnimplementedMethod(); ignore until implemented
+    [(NSImageCell *) _cell _setAnimates: flag];
 }
 
 - (void) setEditable: (BOOL) flag {

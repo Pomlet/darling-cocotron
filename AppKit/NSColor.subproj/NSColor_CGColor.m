@@ -249,6 +249,11 @@ static inline CGFloat calibratedWhiteFromRGB(CGFloat r, CGFloat g, CGFloat b) {
 }
 
 - (NSColor *) colorUsingColorSpaceName: (NSString *) otherSpaceName
+{
+    return [self colorUsingColorSpaceName: otherSpaceName device: nil];
+}
+
+- (NSColor *) colorUsingColorSpaceName: (NSString *) otherSpaceName
                                 device: (NSDictionary *) device
 {
     if (otherSpaceName == nil ||

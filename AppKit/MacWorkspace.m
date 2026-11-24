@@ -642,7 +642,8 @@ static NSImage *DeclaredIconForType(UTType *uti) {
 }
 
 - (BOOL) openURL: (NSURL *) url {
-    if (url == nil) {
+    // A relative URL names no resource to open.
+    if (url == nil || [[url scheme] length] == 0) {
         return NO;
     }
 

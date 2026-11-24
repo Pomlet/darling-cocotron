@@ -65,6 +65,7 @@ APPKIT_EXPORT NSString *const NSAccessibilityFontTextAttribute;
 APPKIT_EXPORT NSString *const NSAccessibilityForegroundColorTextAttribute;
 APPKIT_EXPORT NSString *const NSAccessibilityLinkTextAttribute;
 APPKIT_EXPORT NSAttributedStringKey const NSAccessibilityMarkedMisspelledTextAttribute;
+APPKIT_EXPORT NSAttributedStringKey const NSAccessibilityAutocorrectedTextAttribute;
 APPKIT_EXPORT NSString *const NSAccessibilityMisspelledTextAttribute;
 APPKIT_EXPORT NSString *const NSAccessibilityShadowTextAttribute;
 APPKIT_EXPORT NSString *const NSAccessibilityStrikethroughColorTextAttribute;
@@ -285,6 +286,7 @@ APPKIT_EXPORT NSString *const NSAccessibilityStandardWindowSubrole;
 APPKIT_EXPORT NSString *const NSAccessibilitySystemDialogSubrole;
 APPKIT_EXPORT NSString *const NSAccessibilitySystemFloatingWindowSubrole;
 APPKIT_EXPORT NSString *const NSAccessibilityTabButtonSubrole;
+APPKIT_EXPORT NSString *const NSAccessibilitySwitchSubrole;
 APPKIT_EXPORT NSString *const NSAccessibilityTableRowSubrole;
 APPKIT_EXPORT NSString *const NSAccessibilityTextAttachmentSubrole;
 APPKIT_EXPORT NSString *const NSAccessibilityTextLinkSubrole;
@@ -385,4 +387,3 @@ typedef NS_ENUM(NSInteger, NSAccessibilityPriorityLevel) {
 APPKIT_EXPORT void NSAccessibilityPostNotificationWithUserInfo(id element,
                                                                NSAccessibilityNotificationName notification,
                                                                NSDictionary<NSAccessibilityNotificationUserInfoKey, id> *userInfo);
-

@@ -36,6 +36,8 @@ CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE SOFTWARE. */
 }
 
 + (NSToolTipWindow *) sharedToolTipWindow;
+// The shared window, or nil if no tooltip was shown yet.
++ (NSToolTipWindow *) _sharedToolTipWindowIfCreated;
 
 - (NSString *) toolTip;
 - (void) setToolTip: (NSString *) toolTip;

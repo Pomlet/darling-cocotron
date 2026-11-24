@@ -25,6 +25,10 @@ CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE SOFTWARE. */
 
 @interface NSSavePanel (Private)
 - (void) _setFilename: (NSString *) filename;
+- (void) _beginLegacySheetForWindow: (NSWindow *) window
+                      modalDelegate: (id) modalDelegate
+                     didEndSelector: (SEL) didEndSelector
+                        contextInfo: (void *) contextInfo;
 - (NSArray *) _selectedPaths;
 - (void) _setAcceptedPaths: (NSArray *) paths;
 @end
@@ -244,6 +248,18 @@ static NSOpenPanel *_newPanel = nil;
                  didEndSelector: (SEL) didEndSelector
                     contextInfo: (void *) contextInfo
 {
+    // A window gets a real sheet; AppKit must not run the panel off the main thread.
+    if (docWindow != nil) {
+        [self _setFilename: name];
+        [self setDirectory: path];
+        [self setAllowedFileTypes: fileTypes];
+        [self _beginLegacySheetForWindow: docWindow
+                           modalDelegate: modalDelegate
+                          didEndSelector: didEndSelector
+                             contextInfo: contextInfo];
+        return;
+    }
+
     id inv = [NSInvocation
             invocationWithMethodSignature:
                     [self methodSignatureForSelector: @selector

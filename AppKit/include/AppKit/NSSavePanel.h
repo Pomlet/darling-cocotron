@@ -22,7 +22,7 @@ CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE SOFTWARE. */
 #import <AppKit/NSPanel.h>
 #import <Foundation/NSURL.h>
 
-@class NSView, NSOutlineView, NSTextField;
+@class NSView, NSOutlineView, NSTextField, NSPopUpButton, UTType;
 
 NS_ASSUME_NONNULL_BEGIN
 
@@ -40,6 +40,8 @@ enum {
 // Sent when the folder shown by the panel changes, and once when it is shown.
 - (void) panel: (id) sender didChangeToDirectoryURL: (nullable NSURL *) url;
 - (void) panelSelectionDidChange: (nullable id) sender;
+// The name the format menu shows for an allowed content type; nil for the type's own description.
+- (nullable NSString *) panel: (id) sender displayNameForType: (UTType *) type;
 @end
 
 // Legacy ObjC ABI (i386): instance size must stay 0xf8, Apple's; an
@@ -73,7 +75,12 @@ enum {
     id _modelessCompletionHandler;
     NSArray *_allowedContentTypes;
     BOOL _canCreateDirectories;
-    NS_LEGACY_IVAR_PAD(_NSSavePanelReserved1, 43)
+    BOOL _showsContentTypes;
+    NS_LEGACY_IVAR_PAD(_NSSavePanelReserved2, 2)
+    UTType *_currentContentType;
+    NSTextField *_contentTypeLabel;
+    NSPopUpButton *_contentTypePopUp;
+    NS_LEGACY_IVAR_PAD(_NSSavePanelReserved1, 28)
 }
 
 @property (copy) NSString *nameFieldStringValue;
@@ -113,6 +120,11 @@ enum {
 // UTType objects (macOS 11). Setting them also sets allowedFileTypes to their
 // preferred filename extensions, or nil (any file) when none has one.
 @property(nonatomic, copy) NSArray *allowedContentTypes;
+// The type being saved (macOS 11): the first allowed content type unless chosen, nil when there
+// are none. Choosing one swaps the name's extension of the previous type for its own.
+@property(nullable, copy) UTType *currentContentType;
+// Whether a save panel shows a menu of its allowed content types that sets currentContentType.
+@property BOOL showsContentTypes;
 - (void) setAllowsOtherFileTypes: (BOOL) value;
 
 @property(null_resettable, nonatomic, copy) NSString *message;

@@ -63,6 +63,7 @@ CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE SOFTWARE. */
 #include <math.h>
 #import "NSGestureRecognizer-Private.h"
 #import "private-include/AppKit/NSEventTime.h"
+#import <AppKit/NSLayoutGuide.h>
 
 const NSNotificationName NSWindowDidBecomeKeyNotification =
         @"NSWindowDidBecomeKeyNotification";
@@ -512,6 +513,36 @@ static void runPendingSourcesDuringDrag(NSTimeInterval budget) {
 - (void) _windowWasOrderedOut: (NSWindow *) window;
 @end
 
+// The guide of a titled window's content layout rect, in its content view's coordinates. The window
+// sets it; layout reads it and places nothing on it.
+@interface _NSWindowContentLayoutGuide : NSLayoutGuide {
+@public
+    NSWindow *_window;
+}
+@end
+
+@implementation _NSWindowContentLayoutGuide
+
+- (NSView *) owningView {
+    return [_window contentView];
+}
+
+- (NSRect) frame {
+    NSView *contentView = [_window contentView];
+    if (contentView == nil)
+        return NSZeroRect;
+    return [contentView convertRect: [_window contentLayoutRect] fromView: nil];
+}
+
+- (void) setFrame: (NSRect) frame {
+}
+
+- (BOOL) _hasFixedLayoutFrame {
+    return YES;
+}
+
+@end
+
 @implementation NSWindow
 
 static NSRect constrainRectToScreen(NSRect rect, NSScreen *screen);
@@ -548,8 +579,8 @@ static NSString *const NSWindowRestorationClassKey = @"NSWindowRestorationClass"
     Class restorationClass = NS_EXTRA(NSWindow, self)->_restorationClass;
     if (restorationClass != Nil)
         [coder encodeObject: NSStringFromClass(restorationClass) forKey: NSWindowRestorationClassKey];
-    if ([_delegate respondsToSelector: @selector(window:willEncodeRestorableState:)])
-        [_delegate window: self willEncodeRestorableState: coder];
+    if ([[self delegate] respondsToSelector: @selector(window:willEncodeRestorableState:)])
+        [[self delegate] window: self willEncodeRestorableState: coder];
 }
 
 - (void) restoreStateWithCoder: (NSCoder *) coder {
@@ -558,8 +589,8 @@ static NSString *const NSWindowRestorationClassKey = @"NSWindowRestorationClass"
         NSRect saved = [coder decodeRectForKey: NSWindowRestorationFrameKey];
         [self setFrame: [self _restoredFrameFromSavedFrame: saved] display: YES];
     }
-    if ([_delegate respondsToSelector: @selector(window:didDecodeRestorableState:)])
-        [_delegate window: self didDecodeRestorableState: coder];
+    if ([[self delegate] respondsToSelector: @selector(window:didDecodeRestorableState:)])
+        [[self delegate] window: self didDecodeRestorableState: coder];
 }
 
 // QUIRK: a window that is not resizable keeps its size when its state is
@@ -722,7 +753,19 @@ static NSString *menuBarStylePreference(void) {
 + (NSInteger) windowNumberAtPoint: (NSPoint) point
         belowWindowWithWindowNumber: (NSInteger) window
 {
-    NSUnimplementedMethod();
+    // Only this application's windows are known; they are ordered front to back.
+    BOOL below = window == 0;
+
+    for (NSWindow *candidate in [NSApp orderedWindows]) {
+        if (!below) {
+            below = [candidate windowNumber] == window;
+            continue;
+        }
+
+        if ([candidate isVisible] && NSPointInRect(point, [candidate frame]))
+            return [candidate windowNumber];
+    }
+
     return 0;
 }
 
@@ -956,6 +999,13 @@ static NSString *menuBarStylePreference(void) {
 
 - (void) dealloc {
     [[NSNotificationCenter defaultCenter] removeObserver: self];
+    objc_storeWeak(&_delegate, nil);
+    [NS_EXTRA(NSWindow, self)->_pendingSheetContexts release];
+    _NSWindowContentLayoutGuide *contentLayoutGuide = (_NSWindowContentLayoutGuide *) NS_EXTRA(NSWindow, self)->_contentLayoutGuide;
+    if (contentLayoutGuide != nil) {
+        contentLayoutGuide->_window = nil;
+        [contentLayoutGuide release];
+    }
     for (NSUInteger i = 0; i < 3; i++)
         [NS_EXTRA(NSWindow, self)->_standardWindowButtons[i] release];
     [NS_EXTRA(NSWindow, self)->_animations release];
@@ -1099,7 +1149,7 @@ static NSString *menuBarStylePreference(void) {
 }
 
 - (id) delegate {
-    return _delegate;
+    return objc_loadWeak(&_delegate);
 }
 
 - (NSString *) title {
@@ -1341,16 +1391,16 @@ static NSString *menuBarStylePreference(void) {
 }
 
 - (void) removeObserver: (NSNotificationName) name selector: (SEL) selector {
-    if ([_delegate respondsToSelector: selector]) {
-        [[NSNotificationCenter defaultCenter] removeObserver: _delegate
+    if ([[self delegate] respondsToSelector: selector]) {
+        [[NSNotificationCenter defaultCenter] removeObserver: [self delegate]
                                                         name: name
                                                       object: self];
     }
 }
 
 - (void) addObserver: (NSNotificationName) name selector: (SEL) selector {
-    if ([_delegate respondsToSelector: selector]) {
-        [[NSNotificationCenter defaultCenter] addObserver: _delegate
+    if ([[self delegate] respondsToSelector: selector]) {
+        [[NSNotificationCenter defaultCenter] addObserver: [self delegate]
                                                  selector: selector
                                                      name: name
                                                    object: self];
@@ -1413,17 +1463,23 @@ static NSString *menuBarStylePreference(void) {
             {NSWindowWillMoveNotification, @selector(windowWillMove:)},
             {nil, NULL}};
 
-    if (_delegate != nil) {
-        for (struct note *note = &notes[0]; note->name != nil; note++) {
-            [self removeObserver: note->name selector: note->selector];
+    // each weak load autoreleases the delegate; drain those here so that
+    // releasing the delegate right after setting it still deallocates it.
+    @autoreleasepool {
+        if ([self delegate] != nil) {
+            for (struct note *note = &notes[0]; note->name != nil; note++) {
+                [self removeObserver: note->name selector: note->selector];
+            }
         }
-    }
 
-    _delegate = delegate;
+        // Zeroing weak, as Oriel kept it (732db7967): a delegate that goes away before its window
+        // stops getting the window's messages instead of receiving them as a dangling pointer.
+        objc_storeWeak(&_delegate, delegate);
 
-    if (_delegate != nil) {
-        for (struct note *note = &notes[0]; note->name != nil; note++) {
-            [self addObserver: note->name selector: note->selector];
+        if ([self delegate] != nil) {
+            for (struct note *note = &notes[0]; note->name != nil; note++) {
+                [self addObserver: note->name selector: note->selector];
+            }
         }
     }
 }
@@ -2237,9 +2293,9 @@ static NSString *menuBarStylePreference(void) {
 }
 
 - (NSWindow *) sheetParent {
-    // The sheet is recorded on the window it is attached to.
+    // The sheet is recorded on the window it is attached to or waits on.
     for (NSWindow *window in [NSApp windows]) {
-        if (window != self && [window attachedSheet] == self)
+        if (window != self && [[window sheets] containsObject: self])
             return window;
     }
     return nil;
@@ -2964,9 +3020,9 @@ static NSRect constrainRectToScreen(NSRect rect, NSScreen *screen) {
 
 - (NSText *) fieldEditor: (BOOL) create forObject: (id) object {
     NSTextView *newFieldEditor = nil;
-    if ([_delegate respondsToSelector: @selector(windowWillReturnFieldEditor:
+    if ([[self delegate] respondsToSelector: @selector(windowWillReturnFieldEditor:
                                                                     toObject:)])
-        newFieldEditor = [_delegate windowWillReturnFieldEditor: self
+        newFieldEditor = [[self delegate] windowWillReturnFieldEditor: self
                                                        toObject: object];
 
     if (create && newFieldEditor == nil && _sharedFieldEditor == nil) {
@@ -3317,6 +3373,13 @@ static NSRect constrainRectToScreen(NSRect rect, NSScreen *screen) {
         return;
     NS_EXTRA(NSWindow, self)->_isClosed = YES;
     NSTouchCancelAll(self);
+
+    // A closed sheet ends as cancelled, and so do the sheets of a closed window, waiting ones
+    // first so that none is attached on the way (Oriel 71a34fb5).
+    [[self sheetParent] endSheet: self returnCode: NSModalResponseCancel];
+    for (NSWindow *sheet in [[self sheets] reverseObjectEnumerator])
+        [self endSheet: sheet returnCode: NSModalResponseCancel];
+
     /*
       I am not sure if orderOut comes before the notification or not. If we
       order out after the notification, Windows sends the window a bunch of
@@ -3856,8 +3919,8 @@ static NSRect constrainRectToScreen(NSRect rect, NSScreen *screen) {
         return YES;
     }
 
-    if ([_delegate respondsToSelector: selector]) {
-        [_delegate performSelector: selector withObject: object];
+    if ([[self delegate] respondsToSelector: selector]) {
+        [[self delegate] performSelector: selector withObject: object];
         return YES;
     }
     return NO;
@@ -4185,8 +4248,8 @@ static NSRect constrainRectToScreen(NSRect rect, NSScreen *screen) {
 }
 
 - (void) performClose: (id) sender {
-    if ([_delegate respondsToSelector: @selector(windowShouldClose:)]) {
-        if (![_delegate windowShouldClose: self]) {
+    if ([[self delegate] respondsToSelector: @selector(windowShouldClose:)]) {
+        if (![[self delegate] windowShouldClose: self]) {
             return;
         }
     } else if ([self respondsToSelector: @selector(windowShouldClose:)]) {
@@ -4251,9 +4314,9 @@ static NSRect constrainRectToScreen(NSRect rect, NSScreen *screen) {
     NSScreen *screen = [self screen];
     NSRect zoomedFrame = [screen visibleFrame];
 
-    if ([_delegate respondsToSelector: @selector
+    if ([[self delegate] respondsToSelector: @selector
                    (windowWillUseStandardFrame:defaultFrame:)]) {
-        zoomedFrame = [_delegate windowWillUseStandardFrame: self
+        zoomedFrame = [[self delegate] windowWillUseStandardFrame: self
                                                defaultFrame: zoomedFrame];
     } else if ([self respondsToSelector: @selector
                        (windowWillUseStandardFrame:defaultFrame:)]) {
@@ -4282,8 +4345,8 @@ static NSRect constrainRectToScreen(NSRect rect, NSScreen *screen) {
     }
 
     BOOL shouldZoom = YES;
-    if ([_delegate respondsToSelector: @selector(windowShouldZoom:toFrame:)]) {
-        shouldZoom = [_delegate windowShouldZoom: self toFrame: zoomedFrame];
+    if ([[self delegate] respondsToSelector: @selector(windowShouldZoom:toFrame:)]) {
+        shouldZoom = [[self delegate] windowShouldZoom: self toFrame: zoomedFrame];
     } else if ([self respondsToSelector: @selector(windowShouldZoom:
                                                             toFrame:)]) {
         shouldZoom =
@@ -4447,8 +4510,8 @@ static const NSTimeInterval FullScreenConfirmationTimeout = 3.0;
 
     SEL failure = transition == FullScreenEntering ? @selector(windowDidFailToEnterFullScreen:)
                                                    : @selector(windowDidFailToExitFullScreen:);
-    if ([_delegate respondsToSelector: failure])
-        [_delegate performSelector: failure withObject: self];
+    if ([[self delegate] respondsToSelector: failure])
+        [[self delegate] performSelector: failure withObject: self];
 }
 
 // The window system reports whether the window is shown fullscreen now.
@@ -4495,8 +4558,8 @@ static const NSTimeInterval FullScreenConfirmationTimeout = 3.0;
 }
 
 - (void) doCommandBySelector: (SEL) selector {
-    if ([_delegate respondsToSelector: selector]) {
-        [_delegate performSelector: selector withObject: nil];
+    if ([[self delegate] respondsToSelector: selector]) {
+        [[self delegate] performSelector: selector withObject: nil];
     } else {
         [super doCommandBySelector: selector];
     }
@@ -4743,6 +4806,8 @@ static const NSTimeInterval FullScreenConfirmationTimeout = 3.0;
 
     [self postNotificationName: NSWindowWillBeginSheetNotification];
 
+    // Restored when the sheet ends, so the window can be shown again on its own.
+    [sheetContext saveWindowState];
     if ([sheet styleMask] != NSDocModalWindowMask)
         [sheet setStyleMask: NSDocModalWindowMask];
 
@@ -4775,8 +4840,65 @@ static const NSTimeInterval FullScreenConfirmationTimeout = 3.0;
     return NS_EXTRA(NSWindow, self)->_sheetContext;
 }
 
+// A sheet begun while another one is attached waits until that one ends (Oriel 71a34fb5).
+- (void) _beginSheetContext: (NSSheetContext *) context {
+    NSWindow *sheet = [context sheet];
+    if (sheet == self || [sheet sheetParent] != nil)
+        [NSException raise: NSInvalidArgumentException format: @"%@ is already a sheet", sheet];
+
+    if (NS_EXTRA(NSWindow, self)->_sheetContext == nil) {
+        [self _attachSheetContextOrderFrontAndAnimate: context];
+        return;
+    }
+
+    if (NS_EXTRA(NSWindow, self)->_pendingSheetContexts == nil)
+        NS_EXTRA(NSWindow, self)->_pendingSheetContexts = [[NSMutableArray alloc] init];
+    [NS_EXTRA(NSWindow, self)->_pendingSheetContexts addObject: context];
+}
+
+- (void) _presentNextSheet {
+    NSMutableArray *pending = NS_EXTRA(NSWindow, self)->_pendingSheetContexts;
+    if (NS_EXTRA(NSWindow, self)->_sheetContext != nil || [pending count] == 0)
+        return;
+
+    NSSheetContext *context = [[[pending objectAtIndex: 0] retain] autorelease];
+    [pending removeObjectAtIndex: 0];
+    [self _attachSheetContextOrderFrontAndAnimate: context];
+}
+
+// Ends `sheet` if it is attached to or waiting on this window, and reports whether it was.
+- (BOOL) _endSheetWindow: (NSWindow *) sheet returnCode: (NSModalResponse) returnCode {
+    [[self retain] autorelease];
+
+    NSSheetContext *context = NS_EXTRA(NSWindow, self)->_sheetContext;
+    if ([context sheet] == sheet) {
+        [[context retain] autorelease];
+        [self _detachSheetContextAnimateAndOrderOut];
+    } else {
+        context = nil;
+        for (NSSheetContext *pending in NS_EXTRA(NSWindow, self)->_pendingSheetContexts) {
+            if ([pending sheet] == sheet) {
+                context = [[pending retain] autorelease];
+                break;
+            }
+        }
+        if (context == nil)
+            return NO;
+
+        [NS_EXTRA(NSWindow, self)->_pendingSheetContexts removeObjectIdenticalTo: context];
+    }
+
+    @try {
+        [context completeWithResponse: returnCode];
+    } @finally {
+        [self _presentNextSheet];
+    }
+    return YES;
+}
+
 - (void) _detachSheetContextAnimateAndOrderOut {
-    NSWindow *sheet = [NS_EXTRA(NSWindow, self)->_sheetContext sheet];
+    NSSheetContext *context = [[NS_EXTRA(NSWindow, self)->_sheetContext retain] autorelease];
+    NSWindow *sheet = [context sheet];
     NSRect sheetFrame = [sheet frame];
     sheetFrame.origin.y = NSMaxY(sheetFrame);
     sheetFrame.size.height = 0;
@@ -4787,6 +4909,7 @@ static const NSTimeInterval FullScreenConfirmationTimeout = 3.0;
     [sheet _updateOcclusionState];
     [NSViewController _didPerformAppearanceTransitions: sheetAppearance];
     [(NSThemeFrame *) [sheet _backgroundView] setWindowBorderType: NSNoBorder];
+    [context restoreWindowState];
 
     [NS_EXTRA(NSWindow, self)->_sheetContext release];
     NS_EXTRA(NSWindow, self)->_sheetContext = nil;
@@ -5001,8 +5124,8 @@ static const NSTimeInterval FullScreenConfirmationTimeout = 3.0;
         }
     }
 
-    if ([_delegate respondsToSelector: @selector(windowWillResize:toSize:)])
-        size = [_delegate windowWillResize: self toSize: size];
+    if ([[self delegate] respondsToSelector: @selector(windowWillResize:toSize:)])
+        size = [[self delegate] windowWillResize: self toSize: size];
 
     return size;
 }
@@ -5339,8 +5462,8 @@ static const NSTimeInterval FullScreenConfirmationTimeout = 3.0;
 }
 
 - (NSUndoManager *) undoManager {
-    if ([_delegate respondsToSelector: @selector(windowWillReturnUndoManager:)])
-        return [_delegate windowWillReturnUndoManager: self];
+    if ([[self delegate] respondsToSelector: @selector(windowWillReturnUndoManager:)])
+        return [[self delegate] windowWillReturnUndoManager: self];
 
     // If this window is associated with a document, return the document's undo
     // manager. Apple's documentation says this is the delegate's
@@ -5541,6 +5664,24 @@ static const NSTimeInterval FullScreenConfirmationTimeout = 3.0;
     return result;
 }
 
+// A window without a title bar lays its content out against the content view itself (Oriel
+// 732db7967 used the window's frame view, which upstream layout does not reach).
+- (id) contentLayoutGuide {
+    if (!(NS_EXTRA(NSWindow, self)->_styleMask & NSWindowStyleMaskTitled))
+        return [self contentView];
+
+    if (NS_EXTRA(NSWindow, self)->_contentLayoutGuide == nil) {
+        _NSWindowContentLayoutGuide *guide = [[_NSWindowContentLayoutGuide alloc] init];
+        guide->_window = self;
+        NS_EXTRA(NSWindow, self)->_contentLayoutGuide = guide;
+    }
+    return NS_EXTRA(NSWindow, self)->_contentLayoutGuide;
+}
+
+- (NSLayoutGuide *) _contentLayoutGuideIfMade {
+    return NS_EXTRA(NSWindow, self)->_contentLayoutGuide;
+}
+
 // The rect, in screen coordinates, with its edges moved onto whole backing
 // pixels of the window.
 - (NSRect) backingAlignedRect: (NSRect) rect options: (NSAlignmentOptions) options {
@@ -5625,12 +5766,6 @@ static inline NSRect scaleWindowRect(NSRect rect, CGFloat scale) {
 - (void) beginSheet: (NSWindow *) sheet
         completionHandler: (void (^)(NSInteger returnCode)) handler
 {
-    // Sheets aren't queued: attaching would drop the current sheet's context
-    // without ending it, so a second sheet is refused and its handler never runs.
-    if ([self attachedSheet] != nil) {
-        NSLog(@"-[NSWindow beginSheet:completionHandler:] %@ already has a sheet", self);
-        return;
-    }
     [NSApp beginSheet: sheet
             modalForWindow: self
              modalDelegate: [[NSWindowSheetCompletion alloc]
@@ -5745,8 +5880,12 @@ static inline NSRect scaleWindowRect(NSRect rect, CGFloat scale) {
 @implementation NSWindow (NSWindowAdditionalAPI)
 
 - (NSArray<NSWindow *> *) sheets {
-    NSWindow *sheet = [self attachedSheet];
-    return sheet != nil ? [NSArray arrayWithObject: sheet] : [NSArray array];
+    NSMutableArray *sheets = [NSMutableArray array];
+    if ([self attachedSheet] != nil)
+        [sheets addObject: [self attachedSheet]];
+    for (NSSheetContext *context in NS_EXTRA(NSWindow, self)->_pendingSheetContexts)
+        [sheets addObject: [context sheet]];
+    return sheets;
 }
 
 - (void) beginCriticalSheet: (NSWindow *) sheetWindow

@@ -28,9 +28,10 @@ CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE SOFTWARE. */
     return [self initWithMenu: menu];
 }
 
-- (NSArray *) itemArray {
+- (NSArray *) visibleItemArray {
     NSArray *items = [super visibleItemArray];
-    NSRange range = NSMakeRange(_overflowIndex, [items count] - _overflowIndex);
+    NSUInteger start = MIN(_overflowIndex, [items count]);
+    NSRange range = NSMakeRange(start, [items count] - start);
 
     return [items subarrayWithRange: range];
 }

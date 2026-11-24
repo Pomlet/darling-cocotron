@@ -37,6 +37,7 @@ NSBindingName NSEditableBinding = @"editable";
 NSBindingName NSFontBoldBinding = @"fontBold";
 NSBindingName NSFontItalicBinding = @"fontItalic";
 NSBindingName NSHiddenBinding = @"hidden";
+NSBindingName NSPredicateBinding = @"predicate";
 NSBindingName NSImageBinding = @"image";
 NSBindingName NSSelectedIndexBinding = @"selectedIndex";
 NSBindingName NSSelectedObjectBinding = @"selectedObject";

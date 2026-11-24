@@ -19,12 +19,15 @@
 
 #import <AppKit/NSStackView.h>
 #import <AppKit/NSWindow.h>
+#import <AppKit/NSLayoutGuide.h>
+#import <AppKit/NSLinkedOnOrAfter.h>
 #import "NSViewLayoutInternal.h"
 #import <Foundation/NSArray.h>
 #import <Foundation/NSException.h>
 #import <Foundation/NSKeyValueObserving.h>
 #import <Foundation/NSMapTable.h>
 #import <objc/runtime.h>
+#include <math.h>
 
 static void *const HiddenContext = (void *) &HiddenContext;
 static const CGFloat DefaultSpacing = 8;
@@ -43,6 +46,9 @@ static const CGFloat DefaultSpacing = 8;
     // Detached because the stack view is too small for it (see -_updateDroppedViews).
     BOOL dropped;
     BOOL tamicSetByStack;
+    // hidden by the stack view to detach it (see -_hidesDetachedViews), so
+    // shown again when it is attached; the view's hidden state is not the client's choice.
+    BOOL hiddenByStack;
     NSSize naturalSize, assignedSize;
 }
 @end
@@ -91,9 +97,13 @@ static const CGFloat DefaultSpacing = 8;
 
 @implementation NSStackView
 
+// the stack view is placed by constraints: its autoresizing mask is not
+// translated. Evidence: Apple's stackViewWithViews: documentation; macOS (Oriel
+// tests/appkit/StackMembership.m). Test: appkit-stack-view-pending-changes.m
 + (instancetype) stackViewWithViews: (NSArray *) views {
     NSStackView *stackView = [[[self alloc] initWithFrame: NSZeroRect] autorelease];
 
+    [stackView setTranslatesAutoresizingMaskIntoConstraints: NO];
     [stackView setViews: views inGravity: NSStackViewGravityLeading];
     return stackView;
 }
@@ -103,17 +113,31 @@ static const CGFloat DefaultSpacing = 8;
     _alignment = NSLayoutAttributeNotAnAttribute;
     _distribution = NSStackViewDistributionGravityAreas;
     _spacing = DefaultSpacing;
-    // QUIRK: a new stack view keeps hidden views in its layout (detachesHiddenViews is NO). Not
-    // documented. Evidence: black-box observation of NSStackView on macOS 10.14.4 (tier 2; macOS
-    // 26.7.3 detaches them by default, and archives of both always record the setting). Test:
-    // appkit-stack-view-gravity-areas.m (test_quirk_detaches_hidden_views_default)
-    _detachesHiddenViews = NO;
+    // QUIRK: a new stack view detaches hidden views (detachesHiddenViews is
+    // YES) in programs built with the 10.11 SDK or later, and keeps them in its layout in programs
+    // built with an older SDK. Evidence: the AppKit 10.11 release notes ("This defaults to YES ...
+    // except for apps that are not linked against 10.11 SDK or later"); black-box observation on
+    // macOS 10.14.4 of an i386 program without a recent SDK version (NO) and on 26.7.3 (YES), and
+    // Oriel tests/appkit/StackMembership.m on macOS (YES). Archives always record the setting.
+    // Test: appkit-stack-view-gravity-areas.m (test_quirk_detaches_hidden_views_default)
+    _detachesHiddenViews = NSProgramLinkedOnOrAfterSDK(NS_SDK_VERSION_MACOSX_10_11);
     _entries = [[NSMutableArray alloc] init];
 }
 
 - (instancetype) initWithFrame: (NSRect) frame {
-    if ((self = [super initWithFrame: frame]) != nil)
-        [self _setUpStackView];
+    if ((self = [super initWithFrame: frame]) == nil)
+        return nil;
+
+    [self _setUpStackView];
+    // QUIRK: a new stack view hugs its views at the float just below NSLayoutPriorityDefaultLow
+    // (249.99998), not at 250, so a view hugging at the default wins over the stack view. Not
+    // documented. Evidence: black-box observation of NSStackView on native AppKit (Oriel fixture
+    // StackGeneratedConstraints) and Interface Builder's default stack hugging in
+    // tests/fixtures/nibarchive/src/StackGravity.xib. An archive without the setting keeps 250.
+    // Test: appkit-stack-view-gravity-areas.m (test_quirk_default_stack_hugging)
+    NSLayoutPriority hugging = nextafterf(NSLayoutPriorityDefaultLow, 0);
+    [self setHuggingPriority: hugging forOrientation: NSLayoutConstraintOrientationHorizontal];
+    [self setHuggingPriority: hugging forOrientation: NSLayoutConstraintOrientationVertical];
     return self;
 }
 
@@ -183,8 +207,8 @@ static const CGFloat DefaultSpacing = 8;
             entry->detached = [self _shouldDetach: entry];
             [_entries addObject: entry];
             [entry release];
-            if (entry->detached && [view superview] == self)
-                [view removeFromSuperview];
+            if (entry->detached)
+                [self _representDetachedEntry: entry];
         }
     }
     // Subviews no area lists stay arranged, as leading views.
@@ -197,7 +221,7 @@ static const CGFloat DefaultSpacing = 8;
         [_entries addObject: entry];
         [entry release];
         if (entry->detached)
-            [view removeFromSuperview];
+            [self _representDetachedEntry: entry];
     }
 }
 
@@ -233,7 +257,7 @@ static const CGFloat DefaultSpacing = 8;
                 [_entries addObject: entry];
                 [entry release];
                 if (entry->detached)
-                    [view removeFromSuperview];
+                    [self _representDetachedEntry: entry];
             }
         }
         _changingViews = NO;
@@ -297,8 +321,45 @@ static const CGFloat DefaultSpacing = 8;
     return _orientation;
 }
 
+// every setting and membership change asks for a constraint update and a
+// layout pass, even one that changes nothing. Evidence: macOS (Oriel
+// tests/appkit/StackMembership.m). Test: appkit-stack-view-pending-changes.m
+- (void) _invalidateArrangement {
+    [self setNeedsUpdateConstraints: YES];
+    [self setNeedsLayout: YES];
+}
+
+// The alignment of one orientation that stands for the same alignment in the other.
+static NSLayoutAttribute alignmentAcross(NSLayoutAttribute alignment) {
+    switch (alignment) {
+    case NSLayoutAttributeTop: return NSLayoutAttributeLeading;
+    case NSLayoutAttributeBottom: return NSLayoutAttributeTrailing;
+    case NSLayoutAttributeCenterY: return NSLayoutAttributeCenterX;
+    case NSLayoutAttributeLeading: return NSLayoutAttributeTop;
+    case NSLayoutAttributeTrailing: return NSLayoutAttributeBottom;
+    case NSLayoutAttributeCenterX: return NSLayoutAttributeCenterY;
+    default: return alignment;
+    }
+}
+
+// turning the stack view turns its alignment: top, bottom and center Y of a
+// horizontal stack view become leading, trailing and center X of a vertical one, and back.
+// Baselines and the other attributes stay. Evidence: macOS (Oriel tests/appkit/StackMembership.m).
+// Test: appkit-stack-view-pending-changes.m
 - (void) setOrientation: (NSUserInterfaceLayoutOrientation) orientation {
+    BOOL vertical = orientation == NSUserInterfaceLayoutOrientationVertical;
+    NSLayoutAttribute alignment = alignmentAcross(_alignment);
+    BOOL fitsAcross = vertical ? (alignment == NSLayoutAttributeLeading ||
+                                  alignment == NSLayoutAttributeTrailing ||
+                                  alignment == NSLayoutAttributeCenterX)
+                               : (alignment == NSLayoutAttributeTop ||
+                                  alignment == NSLayoutAttributeBottom ||
+                                  alignment == NSLayoutAttributeCenterY);
+
+    if (orientation != _orientation && fitsAcross)
+        _alignment = alignment;
     _orientation = orientation;
+    [self _invalidateArrangement];
     [self _arrangeViews];
 }
 
@@ -312,6 +373,7 @@ static const CGFloat DefaultSpacing = 8;
 
 - (void) setAlignment: (NSLayoutAttribute) alignment {
     _alignment = alignment;
+    [self _invalidateArrangement];
     [self _arrangeViews];
 }
 
@@ -321,6 +383,7 @@ static const CGFloat DefaultSpacing = 8;
 
 - (void) setDistribution: (NSStackViewDistribution) distribution {
     _distribution = distribution;
+    [self _invalidateArrangement];
     [self _arrangeViews];
 }
 
@@ -372,6 +435,7 @@ static void setPriorityFor(id object, const char *key, NSLayoutConstraintOrienta
 
 - (void) setSpacing: (CGFloat) spacing {
     _spacing = spacing;
+    [self _invalidateArrangement];
     [self _arrangeViews];
 }
 
@@ -381,6 +445,7 @@ static void setPriorityFor(id object, const char *key, NSLayoutConstraintOrienta
 
 - (void) setEdgeInsets: (NSEdgeInsets) insets {
     _edgeInsets = insets;
+    [self _invalidateArrangement];
     [self _arrangeViews];
 }
 
@@ -390,6 +455,7 @@ static void setPriorityFor(id object, const char *key, NSLayoutConstraintOrienta
 
 - (void) setDetachesHiddenViews: (BOOL) flag {
     _detachesHiddenViews = flag;
+    [self _invalidateArrangement];
     [self _updateAttachment];
 }
 
@@ -408,8 +474,12 @@ static void setPriorityFor(id object, const char *key, NSLayoutConstraintOrienta
     return [self _viewsOfEntriesPassing: ^BOOL(NSStackViewEntry *e) { return YES; }];
 }
 
+// a view that is detached by hiding it stays an arranged subview. Evidence:
+// macOS (Oriel tests/appkit/StackHiddenState.m and StackVisibilityPriority.m).
 - (NSArray *) arrangedSubviews {
-    return [self _viewsOfEntriesPassing: ^BOOL(NSStackViewEntry *e) { return !e->detached; }];
+    return [self _viewsOfEntriesPassing: ^BOOL(NSStackViewEntry *e) {
+        return !e->detached || [e->view superview] == self;
+    }];
 }
 
 - (NSArray *) detachedViews {
@@ -460,17 +530,30 @@ static void setPriorityFor(id object, const char *key, NSLayoutConstraintOrienta
                     format: @"Index %lu beyond the %lu views in gravity %ld",
                             (unsigned long) index, (unsigned long) count, (long) gravity];
 
+    // moving a view within the stack view keeps its visibility priority.
+    // Evidence: macOS (Oriel tests/appkit/StackMembership.m). Test: appkit-stack-view-pending-changes.m
+    NSStackViewEntry *old = [self _entryForView: view];
+    NSStackViewVisibilityPriority priority = old != nil ? old->visibilityPriority
+                                                        : NSStackViewVisibilityPriorityMustHold;
+
     [[view retain] autorelease];
     [self _forgetView: view];
     entry = [self _newEntryForView: view inGravity: gravity];
+    entry->visibilityPriority = priority;
+    entry->detached = [self _shouldDetach: entry];
     [_entries insertObject: entry atIndex: start + index];
     [entry release];
     _changingViews = YES;
-    if (!entry->detached && [view superview] != self)
+    if (entry->detached && ![self _hidesDetachedViews]) {
+        if ([view superview] != nil)
+            [view removeFromSuperview];
+    } else if (entry->detached) {
+        [self _representDetachedEntry: entry];
+    } else if ([view superview] != self) {
         [self addSubview: view];
-    else if (entry->detached && [view superview] != nil)
-        [view removeFromSuperview];
+    }
     _changingViews = NO;
+    [self _invalidateArrangement];
     [self _arrangeViews];
 }
 
@@ -497,6 +580,8 @@ static void setPriorityFor(id object, const char *key, NSLayoutConstraintOrienta
     if (entry == nil)
         return;
     [view removeObserver: self forKeyPath: @"hidden" context: HiddenContext];
+    if (entry->hiddenByStack)
+        [view setHidden: NO];
     [_entries removeObjectIdenticalTo: entry];
 }
 
@@ -504,12 +589,13 @@ static void setPriorityFor(id object, const char *key, NSLayoutConstraintOrienta
     NSStackViewEntry *entry = [self _requiredEntryForView: view];
 
     [[view retain] autorelease];
-    if (!entry->detached && [view superview] == self) {
+    if ([view superview] == self) {
         _changingViews = YES;
         [view removeFromSuperview];
         _changingViews = NO;
     }
     [self _forgetView: view];
+    [self _invalidateArrangement];
     [self _arrangeViews];
 }
 
@@ -549,6 +635,7 @@ static void setPriorityFor(id object, const char *key, NSLayoutConstraintOrienta
     if ([self _entryForView: view] == nil)
         return;
     [self _forgetView: view];
+    [self _invalidateArrangement];
     [self _arrangeViews];
 }
 
@@ -562,8 +649,10 @@ static void setPriorityFor(id object, const char *key, NSLayoutConstraintOrienta
         [self _forgetView: view];
     }
     [super _removeViewWithoutDisplay: view];
-    if (managed)
+    if (managed) {
+        [self _invalidateArrangement];
         [self _arrangeViews];
+    }
 }
 
 #pragma mark - Spacing and visibility
@@ -577,21 +666,97 @@ static void setPriorityFor(id object, const char *key, NSLayoutConstraintOrienta
     return [self _requiredEntryForView: view]->spacingAfter;
 }
 
+// QUIRK: in programs built with the 10.11 SDK or later, a stack view that
+// detaches hidden views detaches views by hiding them: they stay subviews and arranged subviews.
+// Not visible (0) then means hidden: setting it hides the view and forgets the priority it had,
+// a hidden view reports 0, and any other priority shows the view again. Views detached for lack
+// of room are hidden too, and shown when they are attached again. Other stack views remove
+// detached views from the view hierarchy. Evidence: the AppKit 10.11 release notes
+// (detachesHiddenViews "also causes views that are automatically detached to become hidden
+// rather than removed from the view hierarchy"; older programs keep the 10.9 and 10.10
+// behaviour); macOS (Oriel tests/appkit/StackVisibilityPriority.m and StackHiddenState.m);
+// black-box observation of an old i386 program on macOS 10.14.4 (removed) and 26.7.3 (hidden).
+// Test: appkit-stack-view-hidden-detaching.m
+- (BOOL) _hidesDetachedViews {
+    return _detachesHiddenViews && NSProgramLinkedOnOrAfterSDK(NS_SDK_VERSION_MACOSX_10_11);
+}
+
 - (void) setVisibilityPriority: (NSStackViewVisibilityPriority) priority
                        forView: (NSView *) view
 {
-    [self _requiredEntryForView: view]->visibilityPriority = priority;
+    NSStackViewEntry *entry = [self _requiredEntryForView: view];
+    BOOL hiddenByClient = [view isHidden] && !entry->hiddenByStack;
+
+    if ([self _hidesDetachedViews]) {
+        if (priority == NSStackViewVisibilityPriorityNotVisible) {
+            entry->visibilityPriority = NSStackViewVisibilityPriorityMustHold;
+            if (entry->hiddenByStack) {
+                entry->hiddenByStack = NO;
+                [self _updateAttachment];
+            } else if (!hiddenByClient) {
+                // Detached by the hidden observation.
+                [view setHidden: YES];
+            }
+            return;
+        }
+        if (hiddenByClient) {
+            entry->visibilityPriority = priority;
+            [view setHidden: NO];
+            return;
+        }
+    }
+    if (entry->visibilityPriority == priority)
+        return;
+
+    entry->visibilityPriority = priority;
+    [self _invalidateArrangement];
     [self _updateAttachment];
 }
 
 - (NSStackViewVisibilityPriority) visibilityPriorityForView: (NSView *) view {
-    return [self _requiredEntryForView: view]->visibilityPriority;
+    NSStackViewEntry *entry = [self _requiredEntryForView: view];
+
+    if ([self _hidesDetachedViews] && [view isHidden] && !entry->hiddenByStack)
+        return NSStackViewVisibilityPriorityNotVisible;
+    return entry->visibilityPriority;
 }
 
 // A view that is hidden or not visible by its priority, whatever the room there is.
 - (BOOL) _isDetachedByState: (NSStackViewEntry *) entry {
     return entry->visibilityPriority == NSStackViewVisibilityPriorityNotVisible ||
-           (_detachesHiddenViews && [entry->view isHidden]);
+           (_detachesHiddenViews && [entry->view isHidden] && !entry->hiddenByStack);
+}
+
+// Called with _changingViews set.
+- (void) _representDetachedEntry: (NSStackViewEntry *) entry {
+    NSView *view = entry->view;
+
+    if ([self _hidesDetachedViews]) {
+        if ([view superview] != self)
+            [self addSubview: view];
+        if (![view isHidden]) {
+            entry->hiddenByStack = YES;
+            [view setHidden: YES];
+        }
+        return;
+    }
+
+    if (entry->hiddenByStack) {
+        entry->hiddenByStack = NO;
+        [view setHidden: NO];
+    }
+    if ([view superview] == self)
+        [view removeFromSuperview];
+}
+
+// Called with _changingViews set.
+- (void) _representAttachedEntry: (NSStackViewEntry *) entry {
+    if (entry->hiddenByStack) {
+        entry->hiddenByStack = NO;
+        [entry->view setHidden: NO];
+    }
+    if ([entry->view superview] != self)
+        [self addSubview: entry->view];
 }
 
 - (BOOL) _shouldDetach: (NSStackViewEntry *) entry {
@@ -623,8 +788,7 @@ static void setPriorityFor(id object, const char *key, NSLayoutConstraintOrienta
         if (entry == nil)
             continue;
         entry->detached = YES;
-        if ([view superview] == self)
-            [view removeFromSuperview];
+        [self _representDetachedEntry: entry];
     }
     for (NSView *view in [[reattach copy] autorelease]) {
         NSStackViewEntry *entry = [self _entryForView: view];
@@ -634,8 +798,12 @@ static void setPriorityFor(id object, const char *key, NSLayoutConstraintOrienta
             continue;
         }
         entry->detached = NO;
-        [self addSubview: view];
+        [self _representAttachedEntry: entry];
     }
+    // Views that stay detached follow a change of detachesHiddenViews.
+    for (NSStackViewEntry *entry in [[_entries copy] autorelease])
+        if (entry->detached && [detach indexOfObjectIdenticalTo: entry->view] == NSNotFound)
+            [self _representDetachedEntry: entry];
     _changingViews = NO;
 
     [self _arrangeViews];
@@ -653,6 +821,22 @@ static void setPriorityFor(id object, const char *key, NSLayoutConstraintOrienta
         [super observeValueForKeyPath: keyPath ofObject: object change: change context: context];
         return;
     }
+
+    NSStackViewEntry *entry = [self _entryForView: object];
+
+    if (entry == nil)
+        return;
+    // The client took over a view this stack view hid.
+    if (entry->hiddenByStack && ![object isHidden])
+        entry->hiddenByStack = NO;
+    // only a change of what is detached asks for anything, and only for a
+    // constraint update. Evidence: macOS (Oriel tests/appkit/StackHiddenState.m: hiding an
+    // arranged view again, hiding another subview, or hiding with detachesHiddenViews NO leaves
+    // the stack view clean). Test: appkit-stack-view-hidden-detaching.m
+    if ([self _shouldDetach: entry] == entry->detached)
+        return;
+
+    [self setNeedsUpdateConstraints: YES];
     [self _updateAttachment];
 }
 
@@ -1106,8 +1290,8 @@ typedef struct {
 // view's compression resistance, 750, and is too small for its views, detaches the views whose
 // visibility priority is below MustHold, the lowest priority first and the views of equal priority
 // together, until what is left fits or only MustHold views are left. It reattaches them when there
-// is room again. The delegate is told as for any detaching. The detached views stay as they are
-// (macOS 26.7.3 also hides them). With the default clipping resistance the views are compressed
+// is room again. The delegate is told as for any detaching. The detached views are hidden or
+// removed from the view hierarchy as for any detaching (see -_hidesDetachedViews). With the default clipping resistance the views are compressed
 // instead, which this stack view does not do. Not documented. Evidence: black-box observation of
 // NSStackView on macOS 10.14.4 and 26.7.3 (tier 2), probe mac-probes/stackview-gravity-layout.m
 // of the research notes. Test: appkit-stack-view-gravity-areas.m (test_quirk_visibility_priority_drop)
@@ -1207,6 +1391,7 @@ typedef struct {
 #pragma mark - Constraint-based arrangement
 
 static const char arrangementConstraintsKey;
+static const char arrangementGuidesKey;
 static const char constraintModeKey;
 
 // When an arranged view takes part in Auto Layout (it has constraints of its
@@ -1367,14 +1552,31 @@ static const NSLayoutPriority SizingPriority = 249;
         [created addObject: arrangeConstraint(last->view, end, NSLayoutRelationEqual, self, end, -insetEnd, HighPriority)];
     }
 
+    // with equal spacing the views keep their sizes and the room between them
+    // is shared out evenly, never less than the spacing: a layout guide spans each gap, and the
+    // guides are as long as one another. Evidence: macOS (Oriel
+    // tests/appkit/StackVerticalEqualSpacing.m). Test: appkit-stack-view-equal-spacing-constraints.m
+    NSLayoutGuide *firstGap = nil;
+    NSMutableArray *guides = [NSMutableArray array];
+
     for (i = 0; i + 1 < count; i++) {
         NSStackViewEntry *entry = [entries objectAtIndex: i], *next = [entries objectAtIndex: i + 1];
         CGFloat gap = [self _spacingAfter: entry];
 
         [created addObject: arrangeConstraint(next->view, start, NSLayoutRelationGreaterThanOrEqual, entry->view, end, gap, HighPriority)];
-        if (!gravityAreas)
-            // Equal spacing and equal centering are arranged like fill here: the
-            // constraint engine has no layout guides to space the views evenly.
+        if (_distribution == NSStackViewDistributionEqualSpacing) {
+            NSLayoutGuide *guide = [[[NSLayoutGuide alloc] init] autorelease];
+
+            [self addLayoutGuide: guide];
+            [guides addObject: guide];
+            [created addObject: arrangeConstraint(guide, start, NSLayoutRelationEqual, entry->view, end, 0, NSLayoutPriorityRequired)];
+            [created addObject: arrangeConstraint(guide, end, NSLayoutRelationEqual, next->view, start, 0, NSLayoutPriorityRequired)];
+            if (firstGap != nil)
+                [created addObject: arrangeConstraint(guide, length, NSLayoutRelationEqual, firstGap, length, 0, HighPriority)];
+            else
+                firstGap = guide;
+        } else if (!gravityAreas)
+            // Equal centering is arranged like fill here.
             [created addObject: arrangeConstraint(next->view, start, NSLayoutRelationEqual, entry->view, end, gap, HighPriority)];
         else if (entry->gravity == next->gravity)
             [created addObject: arrangeConstraint(next->view, start, NSLayoutRelationEqual, entry->view, end, gap, GravitySpacingPriority)];
@@ -1383,6 +1585,7 @@ static const NSLayoutPriority SizingPriority = 249;
             // (see -_stretchGravityAreas:...), and by nothing that hugs at it or above.
             [created addObject: arrangeConstraint(next->view, start, NSLayoutRelationEqual, entry->view, end, gap, GravityAreaGapPriority)];
     }
+    objc_setAssociatedObject(self, &arrangementGuidesKey, guides, OBJC_ASSOCIATION_RETAIN_NONATOMIC);
 
     if (gravityAreas) {
         // The center area is centered in the stack view, from the sizes its views have now.
@@ -1449,6 +1652,9 @@ static const NSLayoutPriority SizingPriority = 249;
         objc_setAssociatedObject(self, &arrangementConstraintsKey, nil, OBJC_ASSOCIATION_RETAIN_NONATOMIC);
         [self removeConstraints: old];
     }
+    for (NSLayoutGuide *guide in [[objc_getAssociatedObject(self, &arrangementGuidesKey) retain] autorelease])
+        [self removeLayoutGuide: guide];
+    objc_setAssociatedObject(self, &arrangementGuidesKey, nil, OBJC_ASSOCIATION_RETAIN_NONATOMIC);
 
     BOOL active = [self _constraintArrangementIsActive];
 

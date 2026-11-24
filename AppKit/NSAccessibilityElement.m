@@ -129,3 +129,15 @@ ACCESSIBILITY_COMMON_METHODS
 }
 
 @end
+
+@interface NSAccessibilityCustomRotor : NSObject
+@end
+
+@implementation NSAccessibilityCustomRotor
+@end
+
+@interface NSAccessibilityCustomRotorItemResult : NSObject
+@end
+
+@implementation NSAccessibilityCustomRotorItemResult
+@end

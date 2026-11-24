@@ -33,6 +33,8 @@ CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE SOFTWARE. */
 #import <AppKit/NSApplication.h>
 #import <Foundation/NSDictionary.h>
 
+#include <stdio.h>
+
 @interface _NSAlertCompletionHandler : NSObject {
     void (^completionHandler)(NSModalResponse returnCode);
 }
@@ -599,6 +601,8 @@ CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE SOFTWARE. */
 }
 
 - (NSModalResponse) runModal {
+    fprintf(stderr, "AppKit NSAlert: %s -- %s\n",
+            [_messageText UTF8String], [_informativeText UTF8String]);
     [_window setLevel: NSModalPanelWindowLevel];
     [_window setStyleMask: NSTitledWindowMask];
     [self layoutIfNeeded];
@@ -612,7 +616,7 @@ CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE SOFTWARE. */
     // Hold it until this method is done with its window.
     [[self retain] autorelease];
 
-    if ([_window isSheet])
+    if ([_window sheetParent] != nil)
         [NSApp endSheet: _window returnCode: [sender tag]];
     else
         [NSApp stopModalWithCode: [sender tag]];

@@ -4,8 +4,9 @@
 // trailing areas (spacing, custom spacing, hugging below the default stretching a view, the
 // distributions), the fitting size, hidden views that are not detached by default, views detached
 // for lack of room by their visibility priority, and a nib that holds views in gravity areas.
-// Expected frames were observed on macOS 10.14.4 (black-box, i386); 26.7.3 agrees on all of them
-// but the QUIRK noted at test_quirk_detaches_hidden_views_default.
+// Expected frames were observed on macOS 10.14.4 (black-box, i386); 26.7.3 agrees on all of them.
+// The default of detachesHiddenViews depends on the SDK the program was built with (see
+// test_quirk_detaches_hidden_views_default).
 //
 // Usage: appkit-stack-view-gravity-areas [<tests/fixtures/nibarchive directory>]
 // The compiled nib is read on Darling and on macOS 26.7.3 only; macOS 10.14.4 does not instantiate
@@ -13,7 +14,10 @@
 #import <AppKit/AppKit.h>
 #include <math.h>
 #include <stdio.h>
+#include <stdint.h>
 #include <string.h>
+
+extern uint32_t dyld_get_program_sdk_version(void);
 
 static int failures;
 
@@ -377,16 +381,29 @@ static void test_quirk_pixel_aligned_frames(void)
 }
 
 // QUIRK: a new stack view does not detach hidden views. See -[NSStackView _setUpStackView].
+static void test_quirk_default_stack_hugging(void)
+{
+    NSStackView *stack = framedStack(300, 30, NSUserInterfaceLayoutOrientationHorizontal);
+
+    for (int o = NSLayoutConstraintOrientationHorizontal; o <= NSLayoutConstraintOrientationVertical; o++)
+        CHECK([stack huggingPriorityForOrientation:o] == nextafterf(NSLayoutPriorityDefaultLow, 0),
+              "a new stack view hugs at %.8g", [stack huggingPriorityForOrientation:o]);
+}
+
 static void test_quirk_detaches_hidden_views_default(void)
 {
     NSStackView *stack = framedStack(300, 30, NSUserInterfaceLayoutOrientationHorizontal);
     NSArray *views = fourViews(stack);
     NSView *b = [views objectAtIndex:1];
 
-    CHECK(![stack detachesHiddenViews], "a new stack view does not detach hidden views");
+    // The 10.14.4 observation is of an i386 program that records no recent SDK; 26.7.3 and the
+    // AppKit 10.11 release notes give YES for programs built with the 10.11 SDK or later.
+    BOOL linkedOn1011 = dyld_get_program_sdk_version() >= 0x000a0b00;
+    CHECK([stack detachesHiddenViews] == linkedOn1011, "a new stack view detaches hidden views from the 10.11 SDK on");
+    [stack setDetachesHiddenViews:NO];
     [b setHidden:YES];
     layout();
-    CHECK([[stack detachedViews] count] == 0, "a hidden view is not detached by default");
+    CHECK([[stack detachedViews] count] == 0, "a hidden view is not detached when the stack view keeps hidden views");
     expectFrame([views objectAtIndex:2], 140, 10, 20, 10, "a hidden view still takes its room");
     [stack setDetachesHiddenViews:YES];
     layout();
@@ -406,6 +423,9 @@ static void test_quirk_detaches_hidden_views_default(void)
     [stack setVisibilityPriority:NSStackViewVisibilityPriorityNotVisible forView:[views objectAtIndex:1]];
     layout();
     CHECK([[stack detachedViews] isEqualToArray:@[ [views objectAtIndex:1] ]], "a not visible view is detached");
+    CHECK(linkedOn1011 ? [[views objectAtIndex:1] isHidden] && [[views objectAtIndex:1] superview] == stack
+                       : [[views objectAtIndex:1] superview] == nil,
+          "a not visible view is hidden from the 10.11 SDK on, removed before");
     expectFrame([views objectAtIndex:0], 0, 5, 40, 20, "A with B not visible");
     expectFrame([views objectAtIndex:3], 250, 5, 50, 20, "D with B not visible");
     [stack setVisibilityPriority:NSStackViewVisibilityPriorityMustHold forView:[views objectAtIndex:1]];
@@ -687,6 +707,7 @@ int main(int argc, char **argv)
         test_quirk_gravity_area_stretch();
         test_fill_distributions();
         test_quirk_pixel_aligned_frames();
+        test_quirk_default_stack_hugging();
         test_quirk_detaches_hidden_views_default();
         test_quirk_visibility_priority_drop();
         test_decode_gravity_archive();

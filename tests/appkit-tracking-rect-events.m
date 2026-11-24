@@ -2,7 +2,9 @@
 //
 // Events of tracking rectangles and areas. The events of a rectangle made with -addTrackingRect:owner:userData:
 // assumeInside: carry its tag as -trackingNumber and have no -trackingArea; those of an NSTrackingArea have it. A
-// rectangle added after a stale tag was handed to -removeTrackingRect: (twice) still gets its events. The pointer is
+// rectangle added after a stale tag was handed to -removeTrackingRect: (twice) still gets its events, and an
+// NSTrackingInVisibleRect area made with NSZeroRect gets the events of the view's visible rect. Recalculating the
+// tracking areas posts NSViewDidUpdateTrackingAreasNotification. The pointer is
 // moved with CGWarpMouseCursorPosition, which the X11 backend turns into XWarpPointer. Needs an X server with a
 // window manager.
 #import <AppKit/AppKit.h>
@@ -83,6 +85,13 @@ int main(void) {
         [view removeTrackingRect: (NSTrackingRectTag)a];
         [view removeToolTip: (NSToolTipTag)a];
 
+        __block int updates = 0;
+        id observer = [[NSNotificationCenter defaultCenter]
+                addObserverForName: NSViewDidUpdateTrackingAreasNotification
+                            object: view
+                             queue: nil
+                        usingBlock: ^(NSNotification *note) { updates++; }];
+
         [NSApp activateIgnoringOtherApps: YES];
         [window makeKeyAndOrderFront: nil];
         BOOL visible = waitFor(^BOOL { return [window isVisible]; }, 5.0);
@@ -94,6 +103,8 @@ int main(void) {
         [window setAcceptsMouseMovedEvents: YES];
         movePointer(350, 250);
         waitFor(^BOOL { return NO; }, 0.5);
+        expect(updates > 0, "recalculating a view's tracking areas posts NSViewDidUpdateTrackingAreasNotification");
+        [[NSNotificationCenter defaultCenter] removeObserver: observer];
         movePointer(50, 50); // inside c
         BOOL entered = waitFor(^BOOL { return recorder->enteredCount > 0; }, 3.0);
         expect(entered, "the rectangle added after removing a tag twice still receives mouseEntered:");
@@ -117,6 +128,24 @@ int main(void) {
         entered = waitFor(^BOOL { return recorder->enteredCount > 0; }, 3.0);
         expect(entered, "an NSTrackingArea receives mouseEntered:");
         expect(recorder->enteredArea == area, "the event of an NSTrackingArea has it as trackingArea");
+
+        // An area that tracks the visible rect needs no rect of its own, and follows the view's frame.
+        NSView *child = [[NSView alloc] initWithFrame: NSZeroRect];
+        [view addSubview: child];
+        NSTrackingArea *visibleArea = [[NSTrackingArea alloc]
+                initWithRect: NSZeroRect
+                     options: NSTrackingMouseEnteredAndExited | NSTrackingActiveAlways | NSTrackingInVisibleRect
+                       owner: recorder
+                    userInfo: nil];
+        [child addTrackingArea: visibleArea];
+        [child setFrame: NSMakeRect(0, 150, 100, 100)];
+        recorder->enteredCount = 0;
+        movePointer(350, 250);
+        waitFor(^BOOL { return NO; }, 0.3);
+        movePointer(50, 200);
+        entered = waitFor(^BOOL { return recorder->enteredCount > 0; }, 3.0);
+        expect(entered && recorder->enteredArea == visibleArea,
+               "an NSTrackingInVisibleRect area with NSZeroRect receives mouseEntered:");
     }
     printf(failures ? "FAILED\n" : "OK\n");
     return failures != 0;

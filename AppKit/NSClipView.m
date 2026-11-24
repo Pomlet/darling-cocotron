@@ -40,6 +40,10 @@ CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE SOFTWARE. */
         NSKeyedUnarchiver *keyed = (NSKeyedUnarchiver *) coder;
         unsigned flags = [keyed decodeIntForKey: @"NScvFlags"];
 
+        // A clip view clips to its bounds unless the archive says otherwise.
+        if (![keyed containsValueForKey: @"NSViewClipsToBoundsKeyName"])
+            [self setClipsToBounds: YES];
+
         NS_EXTRA(NSClipView, self)->_drawsBackground = (flags & 0x04) ? YES : NO;
         _backgroundColor = [[keyed decodeObjectForKey: @"NSBGColor"] retain];
         _docView = [[keyed decodeObjectForKey: @"NSDocView"] retain];
@@ -145,6 +149,7 @@ CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE SOFTWARE. */
 
 - initWithFrame: (NSRect) frame {
     [super initWithFrame: frame];
+    [self setClipsToBounds: YES];
     _backgroundColor = [[NSColor controlBackgroundColor] retain];
     NS_EXTRA(NSClipView, self)->_drawsBackground = YES;
     NS_EXTRA(NSClipView, self)->_automaticallyAdjustsContentInsets = YES;

@@ -18,11 +18,15 @@ COPYRIGHT HOLDERS BE LIABLE FOR ANY CLAIM, DAMAGES OR OTHER LIABILITY, WHETHER
 IN AN ACTION OF CONTRACT, TORT OR OTHERWISE, ARISING FROM, OUT OF OR IN
 CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE SOFTWARE. */
 
+#import <AppKit/NSAlert.h>
 #import <AppKit/NSApplication.h>
 #import <AppKit/NSDisplay.h>
 #import "DarlingPortalFileChooser.h"
 #import <AppKit/NSRaise.h>
+#import <AppKit/NSMenu.h>
+#import <AppKit/NSMenuItem.h>
 #import <AppKit/NSOutlineView.h>
+#import <AppKit/NSPopUpButton.h>
 #import <AppKit/NSSavePanel.h>
 #import <AppKit/NSScrollView.h>
 #import <AppKit/NSTextField.h>
@@ -34,7 +38,11 @@ CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE SOFTWARE. */
 
 // UTType; Darling's UTType may not implement it.
 @interface NSObject (NSSavePanelContentTypes)
++ (id) typeWithIdentifier: (NSString *) identifier;
+- (NSString *) identifier;
 - (NSString *) preferredFilenameExtension;
+- (BOOL) conformsToType: (id) type;
+- (NSString *) localizedDescription;
 @end
 
 @implementation NSSavePanel
@@ -81,6 +89,7 @@ static NSString *defaultDirectory(void) {
     // Evidence: black-box observation on macOS 10.14.4 and 26.7.3 (tier 2).
     // Test: appkit-panel-create-directories.m
     _canCreateDirectories = YES;
+    [self setShowsContentTypes: NO];
     return self;
 }
 
@@ -217,6 +226,9 @@ static NSSavePanel *_newPanel = nil;
     [_requiredFileType release];
     [_allowedFileTypes release];
     [_allowedContentTypes release];
+    [_currentContentType release];
+    [_contentTypeLabel release];
+    [_contentTypePopUp release];
     [_accessoryView release];
     [_nameField release];
     [_sheetCompletionHandler release];
@@ -315,8 +327,16 @@ static NSString *extensionForAllowedType(NSString *type) {
     return [(NSString *) tag autorelease];
 }
 
+// The preferred filename extension of a content type, or nil.
+static NSString *contentTypeExtension(id type) {
+    if (![type respondsToSelector: @selector(identifier)])
+        return nil;
+    NSString *extension = extensionForAllowedType([type identifier]);
+    return [extension length] > 0 ? extension : nil;
+}
+
 // Like macOS, a name without an allowed extension gets the extension of the
-// first allowed type that has one.
+// current content type, or else of the first allowed type that has one.
 - (NSString *) _nameWithAllowedExtension: (NSString *) name {
     NSArray *types = [self allowedFileTypes];
     if ([types count] == 0 && [_requiredFileType length] > 0)
@@ -331,6 +351,9 @@ static NSString *extensionForAllowedType(NSString *type) {
         if (extensionIsOfAllowedType(extension, type))
             return name;
     }
+    NSString *current = contentTypeExtension([self currentContentType]);
+    if (current != nil)
+        return [name stringByAppendingPathExtension: current];
     for (NSString *type in types) {
         NSString *allowed = extensionForAllowedType(type);
         if ([allowed length] > 0)
@@ -382,6 +405,23 @@ static NSString *extensionForAllowedType(NSString *type) {
     return YES;
 }
 
+// Like macOS, asks before a save replaces an existing file.
+- (BOOL) _confirmReplacingPath: (NSString *) path {
+    NSBundle *bundle = [NSBundle bundleForClass: [NSSavePanel class]];
+    NSAlert *alert = [[[NSAlert alloc] init] autorelease];
+    [alert setMessageText: [NSString stringWithFormat:
+            NSLocalizedStringFromTableInBundle(@"A file named “%@” already exists.", nil, bundle,
+                                               @"Asks before a save replaces a file"),
+            [path lastPathComponent]]];
+    [alert setInformativeText: NSLocalizedStringFromTableInBundle(
+            @"Do you want to replace it?", nil, bundle, @"Asks before a save replaces a file")];
+    [alert addButtonWithTitle: NSLocalizedStringFromTableInBundle(
+            @"Replace", nil, bundle, @"Replaces the existing file")];
+    [alert addButtonWithTitle: NSLocalizedStringFromTableInBundle(
+            @"Cancel", nil, bundle, @"Keeps the existing file")];
+    return [alert runModal] == NSAlertFirstButtonReturn;
+}
+
 - (IBAction) _selectFile: (id) sender {
     if (_nameField == nil) {
         NSArray *paths = [self _acceptablePaths];
@@ -416,9 +456,27 @@ static NSString *extensionForAllowedType(NSString *type) {
         if (![path isAbsolutePath])
             path = [[self _selectedDirectory]
                     stringByAppendingPathComponent: name];
+
+        // A typed folder name opens the folder instead of saving over it.
+        BOOL isDirectory = NO;
+        if ([[NSFileManager defaultManager] fileExistsAtPath: path isDirectory: &isDirectory] &&
+            isDirectory && ![self _packageAtURL: [NSURL fileURLWithPath: path]]) {
+            [self setDirectory: path];
+            [self setNameFieldStringValue: @""];
+            return;
+        }
+
         NSString *target = [[path stringByDeletingLastPathComponent]
                 stringByAppendingPathComponent:
                         [self _nameWithAllowedExtension: [path lastPathComponent]]];
+        if ([[NSFileManager defaultManager] fileExistsAtPath: target isDirectory: &isDirectory]) {
+            if (isDirectory && ![self _packageAtURL: [NSURL fileURLWithPath: target]]) {
+                NSBeep();
+                return;
+            }
+            if (![self _confirmReplacingPath: target])
+                return;
+        }
         if (![self _validatePaths: @[ target ]])
             return;
         [self _setFilename: target];
@@ -723,6 +781,13 @@ static NSString *extensionForAllowedType(NSString *type) {
     [_allowedContentTypes release];
     _allowedContentTypes = copy;
 
+    // A chosen type that is no longer allowed falls back to the first allowed one.
+    if (_currentContentType != nil && ![self _allowsContentType: _currentContentType]) {
+        [_currentContentType release];
+        _currentContentType = nil;
+    }
+    [self _updateContentTypeMenu];
+
     NSMutableArray *extensions = [NSMutableArray array];
     for (id type in types) {
         if (![type respondsToSelector: @selector(preferredFilenameExtension)])
@@ -735,8 +800,204 @@ static NSString *extensionForAllowedType(NSString *type) {
     [self setAllowedFileTypes: [extensions count] > 0 ? extensions : nil];
 }
 
+static BOOL contentTypeConforms(id type, NSString *identifier) {
+    if (![type respondsToSelector: @selector(identifier)])
+        return NO;
+    if (UTTypeConformsTo((CFStringRef) [type identifier], (CFStringRef) identifier))
+        return YES;
+    // a dynamic or imported type may only know its conformance itself
+    id other = [NSClassFromString(@"UTType") typeWithIdentifier: identifier];
+    return other != nil && [type respondsToSelector: @selector(conformsToType:)] &&
+           [type conformsToType: other];
+}
+
+- (BOOL) _allowsContentType: (id) type {
+    for (id allowed in _allowedContentTypes)
+        if (UTTypeEqual((CFStringRef) [allowed identifier], (CFStringRef) [type identifier]))
+            return YES;
+    return NO;
+}
+
+- (UTType *) currentContentType {
+    if ([_allowedContentTypes count] == 0)
+        return nil;
+    return [[(_currentContentType ?: [_allowedContentTypes objectAtIndex: 0]) retain] autorelease];
+}
+
+// Choosing nil goes back to the first allowed type. Like on macOS, a type that is neither data
+// nor a directory cannot be saved and raises.
+- (void) setCurrentContentType: (UTType *) type {
+    if (type != nil && !contentTypeConforms(type, (NSString *) kUTTypeData) &&
+        !contentTypeConforms(type, (NSString *) kUTTypeDirectory))
+        [NSException raise: NSInvalidArgumentException
+                    format: @"-[NSSavePanel setCurrentContentType:] %@ conforms to neither public.data nor public.directory",
+                            [type identifier]];
+
+    NSString *oldExtension = contentTypeExtension([self currentContentType]);
+    UTType *copy = [type copy];
+    [_currentContentType release];
+    _currentContentType = copy;
+
+    NSString *extension = contentTypeExtension([self currentContentType]);
+    NSString *name = [self nameFieldStringValue];
+    if (extension != nil && oldExtension != nil &&
+        [[name pathExtension] caseInsensitiveCompare: oldExtension] == NSOrderedSame)
+        [self setNameFieldStringValue:
+                [[name stringByDeletingPathExtension] stringByAppendingPathExtension: extension]];
+    [self _selectCurrentContentTypeInMenu];
+}
+
+- (BOOL) showsContentTypes {
+    return _showsContentTypes;
+}
+
+- (void) setShowsContentTypes: (BOOL) flag {
+    _showsContentTypes = flag;
+    [self _updateContentTypeMenu];
+}
+
+- (void) setDelegate: (id) delegate {
+    [super setDelegate: delegate];
+    [self _updateContentTypeMenu];
+}
+
+// The format row sits between the file list and the buttons; showing it takes its height from the list.
+- (void) _setContentTypeRowVisible: (BOOL) visible {
+    const CGFloat height = 26, gap = 8, labelWidth = 70;
+    if (_contentTypePopUp == nil) {
+        if (!visible)
+            return;
+        NSScrollView *list = [_outlineView enclosingScrollView];
+        NSRect frame = [list frame];
+        NSRect row = NSMakeRect(NSMinX(frame), NSMinY(frame) - height, labelWidth, height);
+        _contentTypeLabel = [[NSTextField alloc] initWithFrame: row];
+        [_contentTypeLabel setStringValue: NSLocalizedStringFromTableInBundle(
+                                   @"File Format:", nil,
+                                   [NSBundle bundleForClass: [NSSavePanel class]],
+                                   @"The label of the save panel's format menu")];
+        [_contentTypeLabel setEditable: NO];
+        [_contentTypeLabel setSelectable: NO];
+        [_contentTypeLabel setBezeled: NO];
+        [_contentTypeLabel setDrawsBackground: NO];
+        [_contentTypeLabel setAutoresizingMask: NSViewMaxYMargin];
+
+        row.origin.x += labelWidth;
+        row.size.width = NSWidth(frame) - labelWidth;
+        _contentTypePopUp = [[NSPopUpButton alloc] initWithFrame: row pullsDown: NO];
+        [_contentTypePopUp setAutoresizingMask: NSViewWidthSizable | NSViewMaxYMargin];
+        [_contentTypePopUp setTarget: self];
+        [_contentTypePopUp setAction: @selector(_contentTypeChosen:)];
+        [_contentTypePopUp setHidden: YES];
+        [_contentTypeLabel setHidden: YES];
+        [[list superview] addSubview: _contentTypeLabel];
+        [[list superview] addSubview: _contentTypePopUp];
+    }
+    if (visible == ![_contentTypePopUp isHidden])
+        return;
+
+    NSScrollView *list = [_outlineView enclosingScrollView];
+    NSRect frame = [list frame];
+    CGFloat delta = visible ? height + gap : -(height + gap);
+    frame.origin.y += delta;
+    frame.size.height -= delta;
+    [list setFrame: frame];
+    NSRect row = [_contentTypePopUp frame];
+    row.origin.y = NSMinY(frame) - gap - height;
+    [_contentTypePopUp setFrameOrigin: row.origin];
+    [_contentTypeLabel setFrameOrigin: NSMakePoint(NSMinX([_contentTypeLabel frame]), row.origin.y)];
+    [_contentTypePopUp setHidden: !visible];
+    [_contentTypeLabel setHidden: !visible];
+}
+
+// The format menu lists the allowed content types under the delegate's names, or their descriptions.
+// An open panel has no name field and shows no format menu.
+- (void) _updateContentTypeMenu {
+    NSArray *types = [self allowedContentTypes];
+    BOOL visible = _showsContentTypes && _nameField != nil && [types count] > 0;
+    [self _setContentTypeRowVisible: visible];
+    if (_contentTypePopUp == nil)
+        return;
+    if (!visible) {
+        [_contentTypePopUp removeAllItems];
+        return;
+    }
+
+    id delegate = [self delegate];
+    NSMutableArray *titles = [NSMutableArray array];
+    for (id type in types) {
+        NSString *title = nil;
+        if ([delegate respondsToSelector: @selector(panel:displayNameForType:)])
+            title = [delegate panel: self displayNameForType: type];
+        if ([title length] == 0 && [type respondsToSelector: @selector(localizedDescription)])
+            title = [type localizedDescription];
+        if ([title length] == 0)
+            title = [type identifier];
+        [titles addObject: title];
+    }
+    // naming a type may have changed the panel, which then already rebuilt the menu
+    if (!_showsContentTypes || delegate != [self delegate] ||
+        ![types isEqualToArray: [self allowedContentTypes]])
+        return;
+
+    // items are built directly: a popup button merges items of equal titles
+    NSMenu *menu = [[[NSMenu alloc] initWithTitle: @""] autorelease];
+    [menu setAutoenablesItems: NO];
+    for (NSUInteger i = 0; i < [types count]; i++) {
+        NSMenuItem *item = [[[NSMenuItem alloc] initWithTitle: [titles objectAtIndex: i]
+                                                       action: NULL
+                                                keyEquivalent: @""] autorelease];
+        [item setRepresentedObject: [types objectAtIndex: i]];
+        [menu addItem: item];
+    }
+    [_contentTypePopUp setMenu: menu];
+    [self _selectCurrentContentTypeInMenu];
+}
+
+- (void) _selectCurrentContentTypeInMenu {
+    NSString *identifier = [[self currentContentType] identifier];
+    for (NSMenuItem *item in [_contentTypePopUp itemArray]) {
+        if (identifier != nil && UTTypeEqual((CFStringRef) [[item representedObject] identifier],
+                                             (CFStringRef) identifier)) {
+            [_contentTypePopUp selectItem: item];
+            return;
+        }
+    }
+}
+
+- (void) _contentTypeChosen: (NSPopUpButton *) sender {
+    [self setCurrentContentType: [[sender selectedItem] representedObject]];
+}
+
 - (void) setAllowsOtherFileTypes: (BOOL) value {
     _allowsOtherFileTypes = value;
+}
+
+// Runs the panel as a sheet of the window on the main thread, reporting to the delegate's
+// legacy -panelDidEnd:returnCode:contextInfo: method.
+- (void) _beginLegacySheetForWindow: (NSWindow *) window
+                      modalDelegate: (id) modalDelegate
+                     didEndSelector: (SEL) didEndSelector
+                        contextInfo: (void *) contextInfo
+{
+    [self beginSheetModalForWindow: window
+                 completionHandler: ^(NSModalResponse response) {
+        if (modalDelegate == nil || didEndSelector == NULL)
+            return;
+
+        NSInvocation *inv = [NSInvocation
+                invocationWithMethodSignature:
+                        [self methodSignatureForSelector: @selector
+                                (_selector_savePanelDidEnd:returnCode:contextInfo:)]];
+        NSSavePanel *panel = self;
+        int code = response;
+        void *context = contextInfo;
+        [inv setTarget: modalDelegate];
+        [inv setSelector: didEndSelector];
+        [inv setArgument: &panel atIndex: 2];
+        [inv setArgument: &code atIndex: 3];
+        [inv setArgument: &context atIndex: 4];
+        [inv invoke];
+    }];
 }
 
 - (void) beginSheetForDirectory: (NSString *) path
@@ -746,6 +1007,19 @@ static NSString *extensionForAllowedType(NSString *type) {
                  didEndSelector: (SEL) didEndSelector
                     contextInfo: (void *) contextInfo
 {
+    // A window gets a real sheet; AppKit must not run the panel off the main thread.
+    if (docWindow != nil) {
+        [self _setFilename: name];
+        if (path != nil)
+            [self setDirectory: path];
+        [self setNameFieldStringValue: name];
+        [self _beginLegacySheetForWindow: docWindow
+                           modalDelegate: modalDelegate
+                          didEndSelector: didEndSelector
+                             contextInfo: contextInfo];
+        return;
+    }
+
     id inv = [NSInvocation
             invocationWithMethodSignature:
                     [self methodSignatureForSelector: @selector

@@ -31,6 +31,16 @@ CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE SOFTWARE. */
 #import <AppKit/NSStringDrawing.h>
 #import <AppKit/NSWindow.h>
 #import <Foundation/NSKeyedArchiver.h>
+#import <Foundation/NSNotificationQueue.h>
+#import <Foundation/NSUserDefaults.h>
+#include <math.h>
+
+NSString *const NSBrowserColumnConfigurationDidChangeNotification =
+        @"NSBrowserColumnConfigurationDidChangeNotification";
+
+static NSString *columnWidthsKey(NSString *name) {
+    return [@"NSBrowser ColumnWidths " stringByAppendingString: name];
+}
 
 @interface NSBrowser (Private)
 - (NSRect) frameOfScroller;
@@ -63,6 +73,13 @@ NSString *const NSBrowserColumnConfigurationDidChangeNotification = @"NSBrowserC
         _titles = [NSMutableArray new];
 
         NS_EXTRA(NSBrowser, self)->_matrices = [NSMutableArray new];
+        NS_EXTRA(NSBrowser, self)->_itemColumns = [NSMutableArray new];
+        NS_EXTRA(NSBrowser, self)->_rowHeight = 17;
+        NS_EXTRA(NSBrowser, self)->_columnsAutosaveName = @"";
+        NS_EXTRA(NSBrowser, self)->_columnContentWidths = [NSMutableArray new];
+        NS_EXTRA(NSBrowser, self)->_columnResizingType = NSBrowserAutoColumnResizing;
+        NS_EXTRA(NSBrowser, self)->_defaultColumnWidth = -1;
+        NS_EXTRA(NSBrowser, self)->_minColumnWidth = 100;
         NS_EXTRA(NSBrowser, self)->_scrollViews = [NSMutableArray new];
 
         NS_EXTRA(NSBrowser, self)->_backgroundColor = [[NSColor whiteColor] copy];
@@ -120,6 +137,13 @@ NSString *const NSBrowserColumnConfigurationDidChangeNotification = @"NSBrowserC
         [NS_EXTRA(NSBrowser, self)->_explicitTitles addObject: @"Browser"];
         _titles = [NSMutableArray new];
         NS_EXTRA(NSBrowser, self)->_matrices = [NSMutableArray new];
+        NS_EXTRA(NSBrowser, self)->_itemColumns = [NSMutableArray new];
+        NS_EXTRA(NSBrowser, self)->_rowHeight = 17;
+        NS_EXTRA(NSBrowser, self)->_columnsAutosaveName = @"";
+        NS_EXTRA(NSBrowser, self)->_columnContentWidths = [NSMutableArray new];
+        NS_EXTRA(NSBrowser, self)->_columnResizingType = NSBrowserAutoColumnResizing;
+        NS_EXTRA(NSBrowser, self)->_defaultColumnWidth = -1;
+        NS_EXTRA(NSBrowser, self)->_minColumnWidth = 100;
         NS_EXTRA(NSBrowser, self)->_scrollViews = [NSMutableArray new];
         NS_EXTRA(NSBrowser, self)->_backgroundColor = [[NSColor whiteColor] copy];
 
@@ -163,6 +187,14 @@ NSString *const NSBrowserColumnConfigurationDidChangeNotification = @"NSBrowserC
 
     NS_EXTRA(NSBrowser, self)->_matrices = [NSMutableArray new];
     NS_EXTRA(NSBrowser, self)->_scrollViews = [NSMutableArray new];
+    NS_EXTRA(NSBrowser, self)->_itemColumns = [NSMutableArray new];
+    // Apple's NSBrowser reference: "The default value of this property is 17.0."
+    NS_EXTRA(NSBrowser, self)->_rowHeight = 17;
+    NS_EXTRA(NSBrowser, self)->_columnsAutosaveName = @"";
+    NS_EXTRA(NSBrowser, self)->_columnContentWidths = [NSMutableArray new];
+    NS_EXTRA(NSBrowser, self)->_columnResizingType = NSBrowserAutoColumnResizing;
+    NS_EXTRA(NSBrowser, self)->_defaultColumnWidth = -1;
+    NS_EXTRA(NSBrowser, self)->_minColumnWidth = 100;
 
     NS_EXTRA(NSBrowser, self)->_horizontalScroller = nil;
     NS_EXTRA(NSBrowser, self)->_backgroundColor = [[NSColor whiteColor] copy];
@@ -190,6 +222,10 @@ NSString *const NSBrowserColumnConfigurationDidChangeNotification = @"NSBrowserC
     [NS_EXTRA(NSBrowser, self)->_matrices release];
     [NS_EXTRA(NSBrowser, self)->_scrollViews release];
     [NS_EXTRA(NSBrowser, self)->_horizontalScroller release];
+    [NS_EXTRA(NSBrowser, self)->_rootItem release];
+    [NS_EXTRA(NSBrowser, self)->_itemColumns release];
+    [NS_EXTRA(NSBrowser, self)->_columnsAutosaveName release];
+    [NS_EXTRA(NSBrowser, self)->_columnContentWidths release];
     NS_EXTRA_FREE(NSBrowser, self);
     [super dealloc];
 }
@@ -367,17 +403,183 @@ NSString *const NSBrowserColumnConfigurationDidChangeNotification = @"NSBrowserC
     return 20;
 }
 
+- (CGFloat) _automaticColumnWidth {
+    NSInteger count = MAX(1, NS_EXTRA(NSBrowser, self)->_numberOfVisibleColumns);
+    CGFloat columnGap = NS_EXTRA(NSBrowser, self)->_separatesColumns ? [self seperatorWidth] : 0;
+
+    return MAX(0, ([self bounds].size.width - (count - 1) * columnGap) / count);
+}
+
+// A depth with a saved or set width keeps it; otherwise the default width applies, and failing
+// that, the automatic width (frozen when automatic resizing was turned off).
+- (CGFloat) _configuredWidthOfColumn: (NSInteger) column {
+    NSArray *widths = NS_EXTRA(NSBrowser, self)->_columnContentWidths;
+
+    if (column >= 0 && column < (NSInteger) [widths count])
+        return [self columnWidthForColumnContentWidth: [[widths objectAtIndex: column] doubleValue]];
+    if (NS_EXTRA(NSBrowser, self)->_defaultColumnWidth > 0)
+        return NS_EXTRA(NSBrowser, self)->_defaultColumnWidth;
+    if (NS_EXTRA(NSBrowser, self)->_columnResizingType == NSBrowserAutoColumnResizing)
+        return [self _automaticColumnWidth];
+    if (NS_EXTRA(NSBrowser, self)->_fixedColumnWidth <= 0)
+        NS_EXTRA(NSBrowser, self)->_fixedColumnWidth = [self _automaticColumnWidth];
+    return NS_EXTRA(NSBrowser, self)->_fixedColumnWidth;
+}
+
+// Records a width for every depth up to the given one, so unloading a deeper column keeps it.
+- (void) _recordColumnWidthsThrough: (NSInteger) column {
+    NSMutableArray *widths = NS_EXTRA(NSBrowser, self)->_columnContentWidths;
+
+    while ((NSInteger) [widths count] <= column) {
+        CGFloat width = [self _configuredWidthOfColumn: [widths count]];
+        [widths addObject: [NSNumber numberWithDouble: [self columnContentWidthForColumnWidth: width]]];
+    }
+}
+
+- (NSString *) columnsAutosaveName {
+    return NS_EXTRA(NSBrowser, self)->_columnsAutosaveName;
+}
+
+// Naming a browser restores the widths saved under that name, when they are all valid.
+- (void) setColumnsAutosaveName: (NSString *) name {
+    name = name ?: @"";
+    if ([NS_EXTRA(NSBrowser, self)->_columnsAutosaveName isEqualToString: name])
+        return;
+
+    NSString *copy = [name copy];
+    [NS_EXTRA(NSBrowser, self)->_columnsAutosaveName release];
+    NS_EXTRA(NSBrowser, self)->_columnsAutosaveName = copy;
+
+    id saved = [name length] ? [[NSUserDefaults standardUserDefaults] objectForKey: columnWidthsKey(name)] : nil;
+    if ([saved isKindOfClass: [NSArray class]]) {
+        NSMutableArray *widths = [NSMutableArray array];
+
+        for (id value in saved) {
+            if (![value respondsToSelector: @selector(doubleValue)] || !isfinite([value doubleValue]) ||
+                [value doubleValue] < 0)
+                return;
+            [widths addObject: [NSNumber numberWithDouble: [value doubleValue]]];
+        }
+        [NS_EXTRA(NSBrowser, self)->_columnContentWidths setArray: widths];
+        [self tile];
+        [self setNeedsDisplay: YES];
+    }
+}
+
++ (void) removeSavedColumnsWithAutosaveName: (NSString *) name {
+    if ([name length])
+        [[NSUserDefaults standardUserDefaults] removeObjectForKey: columnWidthsKey(name)];
+}
+
+- (NSBrowserColumnResizingType) columnResizingType {
+    return NS_EXTRA(NSBrowser, self)->_columnResizingType;
+}
+
+- (void) setColumnResizingType: (NSBrowserColumnResizingType) type {
+    if (NS_EXTRA(NSBrowser, self)->_columnResizingType == type)
+        return;
+
+    if (NS_EXTRA(NSBrowser, self)->_columnResizingType == NSBrowserAutoColumnResizing)
+        NS_EXTRA(NSBrowser, self)->_fixedColumnWidth = [self _automaticColumnWidth];
+    NS_EXTRA(NSBrowser, self)->_columnResizingType = type;
+    [self tile];
+    [self setNeedsDisplay: YES];
+}
+
+- (CGFloat) defaultColumnWidth {
+    return NS_EXTRA(NSBrowser, self)->_defaultColumnWidth;
+}
+
+- (void) setDefaultColumnWidth: (CGFloat) width {
+    if (isfinite(width))
+        NS_EXTRA(NSBrowser, self)->_defaultColumnWidth = width;
+}
+
+- (CGFloat) minColumnWidth {
+    return NS_EXTRA(NSBrowser, self)->_minColumnWidth;
+}
+
+- (void) setMinColumnWidth: (CGFloat) width {
+    if (!isfinite(width) || width < 0)
+        return;
+
+    NS_EXTRA(NSBrowser, self)->_minColumnWidth = width;
+    [self tile];
+}
+
+- (CGFloat) columnWidthForColumnContentWidth: (CGFloat) width {
+    return [NSScrollView frameSizeForContentSize: NSMakeSize(width, 0)
+                           hasHorizontalScroller: NO
+                             hasVerticalScroller: YES
+                                      borderType: NSBezelBorder].width;
+}
+
+- (CGFloat) columnContentWidthForColumnWidth: (CGFloat) width {
+    return [NSScrollView contentSizeForFrameSize: NSMakeSize(width, 0)
+                           hasHorizontalScroller: NO
+                             hasVerticalScroller: YES
+                                      borderType: NSBezelBorder].width;
+}
+
+- (CGFloat) widthOfColumn: (NSInteger) column {
+    if (column < 0 || column >= (NSInteger) [NS_EXTRA(NSBrowser, self)->_matrices count])
+        return -1;
+    return [self _configuredWidthOfColumn: column];
+}
+
+// Column -1 sets the default width. A changed width is saved under the autosave name and announced
+// once per run loop pass.
+- (void) setWidth: (CGFloat) width ofColumn: (NSInteger) column {
+    if (column == -1) {
+        [self setDefaultColumnWidth: width];
+        return;
+    }
+    if (column < 0 || column >= (NSInteger) [NS_EXTRA(NSBrowser, self)->_matrices count] || !isfinite(width))
+        return;
+
+    width = MAX(NS_EXTRA(NSBrowser, self)->_minColumnWidth, width);
+    if ([self widthOfColumn: column] == width)
+        return;
+
+    NSMutableArray *widths = NS_EXTRA(NSBrowser, self)->_columnContentWidths;
+    [self _recordColumnWidthsThrough: [NS_EXTRA(NSBrowser, self)->_matrices count] - 1];
+    [widths replaceObjectAtIndex: column
+                      withObject: [NSNumber numberWithDouble: [self columnContentWidthForColumnWidth: width]]];
+    [self tile];
+    [self setNeedsDisplay: YES];
+
+    NSString *name = NS_EXTRA(NSBrowser, self)->_columnsAutosaveName;
+    if ([name length])
+        [[NSUserDefaults standardUserDefaults] setObject: [NSArray arrayWithArray: widths]
+                                                  forKey: columnWidthsKey(name)];
+
+    NSNotification *notification =
+            [NSNotification notificationWithName: NSBrowserColumnConfigurationDidChangeNotification
+                                          object: self];
+    [[NSNotificationQueue defaultQueue] enqueueNotification: notification
+                                               postingStyle: NSPostASAP
+                                               coalesceMask: NSNotificationCoalescingOnName |
+                                                             NSNotificationCoalescingOnSender
+                                                   forModes: nil];
+}
+
 - (NSRect) titleFrameOfColumn: (NSInteger) column {
     NSRect result;
     CGFloat columnGap = NS_EXTRA(NSBrowser, self)->_separatesColumns ? [self seperatorWidth] : 0;
+    NSInteger first = [self firstVisibleColumn];
 
-    column -= [self firstVisibleColumn];
-
-    result.size.width = ([self bounds].size.width -
-                         (NS_EXTRA(NSBrowser, self)->_numberOfVisibleColumns - 1) * columnGap) /
-                        NS_EXTRA(NSBrowser, self)->_numberOfVisibleColumns;
+    if (NS_EXTRA(NSBrowser, self)->_columnResizingType == NSBrowserAutoColumnResizing) {
+        result.size.width = [self _automaticColumnWidth];
+        result.origin.x = (column - first) * (result.size.width + columnGap);
+    } else {
+        result.size.width = [self _configuredWidthOfColumn: column];
+        result.origin.x = 0;
+        for (NSInteger i = first; i < column; i++)
+            result.origin.x += [self _configuredWidthOfColumn: i] + columnGap;
+        for (NSInteger i = column; i < first; i++)
+            result.origin.x -= [self _configuredWidthOfColumn: i] + columnGap;
+    }
     result.size.height = [self titleHeight];
-    result.origin.x = column * (result.size.width + columnGap);
     result.origin.y = [self bounds].size.height - result.size.height;
 
     return result;
@@ -419,23 +621,28 @@ NSString *const NSBrowserColumnConfigurationDidChangeNotification = @"NSBrowserC
 }
 
 - (NSRect) frameOfInsideOfColumn: (NSInteger) column {
-    NSScrollView *scrollView = [NS_EXTRA(NSBrowser, self)->_scrollViews objectAtIndex: 0];
-    NSSize size = [scrollView contentSize];
+    NSSize size = [NSScrollView contentSizeForFrameSize: [self frameOfColumn: column].size
+                                  hasHorizontalScroller: NO
+                                    hasVerticalScroller: YES
+                                             borderType: NSBezelBorder];
 
     return NSMakeRect(0, 0, size.width, size.height);
 }
 
+// A delegate provides either model items (the item delegate methods) or the cells of each column's
+// matrix; one with neither is refused. A nil delegate is accepted.
 - (void) setDelegate: delegate {
-    // check delegate validity; no delegate is valid
-    if (delegate != nil && ![delegate respondsToSelector: @selector(browser:
-                                               createRowsForColumn:inMatrix:)])
-        if (![delegate respondsToSelector: @selector(browser:
-                                                   numberOfRowsInColumn:)] &&
-            ![delegate respondsToSelector: @selector
-                       (browser:willDisplayCell:atRow:column:)])
-            [NSException raise: NSInternalInconsistencyException
-                        format: @"-[NSBrowser setDelegate:] doesn't implement "
-                                @"delegate methods"];
+    BOOL items = [delegate respondsToSelector: @selector(browser:numberOfChildrenOfItem:)] &&
+                 [delegate respondsToSelector: @selector(browser:child:ofItem:)] &&
+                 [delegate respondsToSelector: @selector(browser:isLeafItem:)] &&
+                 [delegate respondsToSelector: @selector(browser:objectValueForItem:)];
+    BOOL matrices = [delegate respondsToSelector: @selector(browser:createRowsForColumn:inMatrix:)] ||
+                    [delegate respondsToSelector: @selector(browser:numberOfRowsInColumn:)] ||
+                    [delegate respondsToSelector: @selector(browser:willDisplayCell:atRow:column:)];
+    if (delegate != nil && !items && !matrices)
+        [NSException raise: NSInternalInconsistencyException
+                    format: @"-[NSBrowser setDelegate:] doesn't implement "
+                            @"delegate methods"];
 
     // The delegate is an observer of the browser's notification.
     NSDelegateNotification notes[] = {
@@ -445,6 +652,68 @@ NSString *const NSBrowserColumnConfigurationDidChangeNotification = @"NSBrowserC
     NSDelegateNotificationsRemove(_delegate, self, notes);
     _delegate = delegate;
     NSDelegateNotificationsAdd(_delegate, self, notes);
+}
+
+- (BOOL) _usesItemDelegate {
+    return [_delegate respondsToSelector: @selector(browser:numberOfChildrenOfItem:)] &&
+           [_delegate respondsToSelector: @selector(browser:child:ofItem:)];
+}
+
+- (CGFloat) rowHeight {
+    if (![self _usesItemDelegate])
+        [NSException raise: NSInternalInconsistencyException
+                    format: @"-[NSBrowser rowHeight] is only for browsers with item delegates"];
+    return NS_EXTRA(NSBrowser, self)->_rowHeight;
+}
+
+// The height is kept as given; rows are laid out at the nearest whole point.
+- (void) setRowHeight: (CGFloat) height {
+    [self rowHeight];
+    if (!isfinite(height) || height <= 0)
+        [NSException raise: NSRangeException
+                    format: @"-[NSBrowser setRowHeight:] %g is not a positive height", height];
+    NS_EXTRA(NSBrowser, self)->_rowHeight = height;
+
+    for (NSMatrix *matrix in NS_EXTRA(NSBrowser, self)->_matrices) {
+        NSSize size = [matrix cellSize];
+        size.height = round(height);
+        [matrix setCellSize: size];
+        [matrix sizeToCells];
+        [matrix setNeedsDisplay: YES];
+    }
+    for (NSScrollView *scrollView in NS_EXTRA(NSBrowser, self)->_scrollViews)
+        [scrollView setVerticalLineScroll: round(height)];
+    [self setNeedsDisplay: YES];
+}
+
+- (id) itemAtRow: (NSInteger) row inColumn: (NSInteger) column {
+    NSArray *columns = NS_EXTRA(NSBrowser, self)->_itemColumns;
+    if (column < 0 || column >= (NSInteger) [columns count])
+        return nil;
+
+    NSArray *items = [columns objectAtIndex: column];
+    id item = row >= 0 && row < (NSInteger) [items count] ? [items objectAtIndex: row] : nil;
+    return item == [NSNull null] ? nil : item;
+}
+
+- (id) parentForItemsInColumn: (NSInteger) column {
+    if (column == 0)
+        return NS_EXTRA(NSBrowser, self)->_rootItem;
+    return [self itemAtRow: [self selectedRowInColumn: column - 1] inColumn: column - 1];
+}
+
+- (NSRect) frameOfRow: (NSInteger) row inColumn: (NSInteger) column {
+    NSMatrix *matrix = [self matrixInColumn: column];
+    if (matrix == nil || row < 0 || row >= [matrix numberOfRows])
+        return NSZeroRect;
+    return [self convertRect: [matrix cellFrameAtRow: row column: 0] fromView: matrix];
+}
+
+// Drops the items of the columns past the loaded matrices.
+- (void) _trimItemColumns {
+    NSMutableArray *items = NS_EXTRA(NSBrowser, self)->_itemColumns;
+    while ([items count] > [NS_EXTRA(NSBrowser, self)->_matrices count])
+        [items removeLastObject];
 }
 
 - (void) setBackgroundColor: (NSColor *) color {
@@ -545,6 +814,7 @@ NSString *const NSBrowserColumnConfigurationDidChangeNotification = @"NSBrowserC
         [NS_EXTRA(NSBrowser, self)->_matrices removeLastObject];
         [_titles removeLastObject];
     }
+    [self _trimItemColumns];
 
     [self setNeedsDisplay: YES];
     [self updateScroller];
@@ -626,6 +896,7 @@ NSString *const NSBrowserColumnConfigurationDidChangeNotification = @"NSBrowserC
     [(NSClipView *) [matrix superview] setDocumentView: nil];
     [NS_EXTRA(NSBrowser, self)->_matrices removeLastObject];
     [_titles removeLastObject];
+    [self _trimItemColumns];
     [self setNeedsDisplay: YES];
     [self updateScroller];
 }
@@ -634,23 +905,40 @@ NSString *const NSBrowserColumnConfigurationDidChangeNotification = @"NSBrowserC
     while ([NS_EXTRA(NSBrowser, self)->_matrices count] > 1)
         [self unloadLastColumn];
 
+    if ([self _usesItemDelegate]) {
+        id root = [_delegate respondsToSelector: @selector(rootItemForBrowser:)]
+                          ? [_delegate rootItemForBrowser: self]
+                          : nil;
+        [root retain];
+        [NS_EXTRA(NSBrowser, self)->_rootItem release];
+        NS_EXTRA(NSBrowser, self)->_rootItem = root;
+        [NS_EXTRA(NSBrowser, self)->_itemColumns removeAllObjects];
+    }
+
     [self reloadColumn: 0];
 }
 
-- (void) viewWillDraw {
-    // This should be a flag really
+// Column zero counts as loaded once it has a matrix, even an empty one, so an empty browser is not
+// reloaded at every redraw (Oriel 5705f4eb4).
+- (BOOL) isLoaded {
+    return [NS_EXTRA(NSBrowser, self)->_matrices count] != 0;
+}
 
-    if ([NS_EXTRA(NSBrowser, self)->_matrices count] == 0 ||
-        [[NS_EXTRA(NSBrowser, self)->_matrices objectAtIndex: 0] numberOfRows] == 0) {
+- (void) viewWillDraw {
+    if (![self isLoaded])
         [self loadColumnZero];
-    }
 
     [super viewWillDraw];
 }
 
 - (NSMatrix *) createMatrixInColumn: (NSInteger) column {
     while ([NS_EXTRA(NSBrowser, self)->_matrices count] <= column) {
-        NSRect frame = [self frameOfInsideOfColumn: column];
+        NSInteger depth = [NS_EXTRA(NSBrowser, self)->_matrices count];
+
+        if (NS_EXTRA(NSBrowser, self)->_columnResizingType != NSBrowserAutoColumnResizing)
+            [self _recordColumnWidthsThrough: depth];
+
+        NSRect frame = [self frameOfInsideOfColumn: depth];
         NSMatrix *matrix =
                 [[[_matrixClass alloc] initWithFrame: frame] autorelease];
 
@@ -662,7 +950,8 @@ NSString *const NSBrowserColumnConfigurationDidChangeNotification = @"NSBrowserC
             [matrix setPrototype: _cellPrototype];
         else
             [matrix setCellClass: [self cellClass]];
-        [matrix setCellSize: NSMakeSize(frame.size.width, 16)];
+        [matrix setCellSize: NSMakeSize(frame.size.width,
+                                        [self _usesItemDelegate] ? round(NS_EXTRA(NSBrowser, self)->_rowHeight) : 16)];
         [matrix setAutoresizingMask: NSViewWidthSizable];
         [matrix setAutosizesCells: YES];
         [matrix setAllowsEmptySelection: [self allowsEmptySelection]];
@@ -710,7 +999,29 @@ NSString *const NSBrowserColumnConfigurationDidChangeNotification = @"NSBrowserC
 
     [matrix renewRows: 0 columns: 1];
 
-    if ([_delegate respondsToSelector: @selector(browser:
+    if ([self _usesItemDelegate]) {
+        id parent = [self parentForItemsInColumn: column];
+        NSInteger count = MAX(0, [_delegate browser: self numberOfChildrenOfItem: parent]);
+        NSMutableArray *items = [NSMutableArray arrayWithCapacity: count];
+
+        [matrix renewRows: count columns: 1];
+        for (NSInteger row = 0; row < count; row++) {
+            id item = [_delegate browser: self child: row ofItem: parent];
+            NSBrowserCell *cell = [matrix cellAtRow: row column: 0];
+
+            [items addObject: item ?: [NSNull null]];
+            if ([_delegate respondsToSelector: @selector(browser:objectValueForItem:)])
+                [cell setObjectValue: [_delegate browser: self objectValueForItem: item]];
+            if ([_delegate respondsToSelector: @selector(browser:isLeafItem:)])
+                [cell setLeaf: [_delegate browser: self isLeafItem: item]];
+            [cell setLoaded: YES];
+        }
+
+        NSMutableArray *columns = NS_EXTRA(NSBrowser, self)->_itemColumns;
+        while ((NSInteger) [columns count] <= column)
+            [columns addObject: [NSArray array]];
+        [columns replaceObjectAtIndex: column withObject: items];
+    } else if ([_delegate respondsToSelector: @selector(browser:
                                                createRowsForColumn:inMatrix:)])
         [_delegate browser: self createRowsForColumn: column inMatrix: matrix];
     else {
@@ -764,6 +1075,7 @@ NSString *const NSBrowserColumnConfigurationDidChangeNotification = @"NSBrowserC
 
     while ([NS_EXTRA(NSBrowser, self)->_matrices count] > column + 1)
         [NS_EXTRA(NSBrowser, self)->_matrices removeLastObject];
+    [self _trimItemColumns];
 
     [self tile];
 }

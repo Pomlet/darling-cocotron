@@ -1,6 +1,7 @@
 #import "DarlingLayout.h"
 #import <AppKit/NSLayoutConstraint.h>
 #import <AppKit/NSLayoutGuide.h>
+#import <AppKit/NSWindow.h>
 #import "NSViewLayoutInternal.h"
 #import <Foundation/NSException.h>
 #import <objc/runtime.h>
@@ -15,6 +16,24 @@
 @interface NSLayoutGuide (DarlingLayout)
 - (void) setFrame: (NSRect) frame;
 @end
+
+// A guide whose frame something else sets, such as a window's content layout guide: layout reads
+// it and places nothing on it.
+@interface NSObject (DarlingFixedLayoutGuide)
+- (BOOL) _hasFixedLayoutFrame;
+@end
+
+@interface NSWindow (DarlingLayout)
+- (NSLayoutGuide *) _contentLayoutGuideIfMade;
+@end
+
+@interface NSView (DarlingLayoutSafeArea)
+- (NSLayoutGuide *) _safeAreaLayoutGuideIfMade;
+@end
+
+static BOOL hasFixedLayoutFrame(NSLayoutGuide *guide) {
+    return [guide respondsToSelector: @selector(_hasFixedLayoutFrame)] && [guide _hasFixedLayoutFrame];
+}
 
 static uint64_t layoutGeneration = 1;
 static NSView *viewBeingPlaced;
@@ -201,7 +220,13 @@ private:
         seen.insert(view);
         traversal.push_back(view);
         [constraints addObjectsFromArray:[view constraints]];
-        for (NSLayoutGuide *guide in [view layoutGuides]) {
+        NSMutableArray *viewGuides = [NSMutableArray arrayWithArray:[view layoutGuides]];
+        NSWindow *window = [view window];
+        if ([window contentView] == view && [window _contentLayoutGuideIfMade] != nil)
+            [viewGuides addObject:[window _contentLayoutGuideIfMade]];
+        if ([view _safeAreaLayoutGuideIfMade] != nil)
+            [viewGuides addObject:[view _safeAreaLayoutGuideIfMade]];
+        for (NSLayoutGuide *guide in viewGuides) {
             geometry.emplace(guide, Geometry());
             seen.insert(guide);
             guides.push_back(guide);
@@ -374,6 +399,19 @@ private:
             Geometry &g = geometry.at(guide);
             generatedOwner = guide;
             generatedOrdinal = 0;
+            NSView *owner = [guide owningView];
+            if (hasFixedLayoutFrame(guide) && owner != nil && seen.count(owner)) {
+                // Held at its current insets from the owning view, so it follows the owner's size
+                // while the owner is being fitted. y runs downwards in the solver.
+                Geometry &p = geometry.at(owner);
+                NSRect frame = [guide frame], bounds = [owner bounds];
+                double left = NSMinX(frame) - NSMinX(bounds), right = NSMaxX(bounds) - NSMaxX(frame);
+                double top = [owner isFlipped] ? NSMinY(frame) - NSMinY(bounds) : NSMaxY(bounds) - NSMaxY(frame);
+                double bottom = [owner isFlipped] ? NSMaxY(bounds) - NSMaxY(frame) : NSMinY(frame) - NSMinY(bounds);
+                add(g.x == p.x + left); add(g.width == p.width - left - right);
+                add(g.y == p.y + top); add(g.height == p.height - top - bottom);
+                continue;
+            }
             add(g.width >= 0.0); add(g.height >= 0.0);
         }
         generatedOwner = nil;

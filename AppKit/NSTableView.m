@@ -2551,21 +2551,20 @@ static CGFloat rowHeightAtIndex(NSTableView *self, NSInteger index) {
             return;
         }
 
-        if ([event modifierFlags] &
-            NSAlternateKeyMask) {                    // extend/change selection
-            if ([self isRowSelected: NS_EXTRA(NSTableView, self)->_clickedRow]) { // deselect previously
-                                                     // selected?
+        // Like macOS, Command-click toggles a row; without multiple selection it selects the row alone.
+        if ([event modifierFlags] & NSCommandKeyMask) {
+            if ([self isRowSelected: NS_EXTRA(NSTableView, self)->_clickedRow]) {
                 if ([self allowsEmptySelection] ||
-                    [self numberOfSelectedColumns] > 1) {
+                    [self numberOfSelectedRows] > 1) {
                     NSMutableIndexSet *remaining = [[[self selectedRowIndexes] mutableCopy] autorelease];
 
                     [remaining removeIndex: NS_EXTRA(NSTableView, self)->_clickedRow];
                     [self _userSelectRowIndexes: remaining byExtendingSelection: NO];
                 }
-            } else if ([self allowsMultipleSelection]) {
+            } else {
                 [self _userSelectRowIndexes: [NSIndexSet
                                                      indexSetWithIndex: NS_EXTRA(NSTableView, self)->_clickedRow]
-                        byExtendingSelection: YES]; // add to selection
+                        byExtendingSelection: [self allowsMultipleSelection]];
             }
         } else if ([event modifierFlags] & NSShiftKeyMask) {
             if ([self allowsMultipleSelection] && [self selectedRow] != -1) {

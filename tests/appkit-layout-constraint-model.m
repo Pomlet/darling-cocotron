@@ -15,6 +15,23 @@ static NSView *child(NSView *parent) {
     return v;
 }
 
+// Archives a constraint whose identifier uses the generic NSIdentifier key.
+@interface GenericIdentifierConstraint : NSObject <NSCoding> {
+@public
+    NSView *_item;
+}
+@end
+
+@implementation GenericIdentifierConstraint
+- (void)encodeWithCoder:(NSCoder *)coder {
+    [coder encodeObject:_item forKey:@"NSFirstItem"];
+    [coder encodeInteger:NSLayoutAttributeWidth forKey:@"NSFirstAttribute"];
+    [coder encodeDouble:5 forKey:@"NSConstant"];
+    [coder encodeObject:@"generic" forKey:@"NSIdentifier"];
+}
+- (instancetype)initWithCoder:(NSCoder *)coder { return [super init]; }
+@end
+
 int main(void) {
     @autoreleasepool {
         NSView *root = child(nil), *mid = child(root), *a = child(mid), *b = child(root);
@@ -28,6 +45,10 @@ int main(void) {
         CHECK(![c isActive]);
         NSLayoutConstraint *w = [[a widthAnchor] constraintGreaterThanOrEqualToConstant:30];
         CHECK([w firstItem] == a && [w secondItem] == nil && [w relation] == NSLayoutRelationGreaterThanOrEqual && [w constant] == 30);
+        NSLayoutConstraint *fixed = [NSLayoutConstraint constraintWithItem:a attribute:NSLayoutAttributeWidth
+                                                                 relatedBy:NSLayoutRelationEqual toItem:nil
+                                                                 attribute:NSLayoutAttributeWidth multiplier:1 constant:5];
+        CHECK([fixed secondItem] == nil && [fixed secondAttribute] == NSLayoutAttributeNotAnAttribute);
         NSLayoutConstraint *ratio = [[a heightAnchor] constraintEqualToAnchor:[mid heightAnchor] multiplier:2 constant:1];
         CHECK([ratio multiplier] == 2 && [ratio constant] == 1 && [ratio firstAttribute] == NSLayoutAttributeHeight);
 
@@ -45,6 +66,20 @@ int main(void) {
         [un release];
         CHECK(d != nil && [d constant] == 12 && [d firstAttribute] == NSLayoutAttributeLeft && [d relation] == NSLayoutRelationEqual);
         CHECK([d priority] == 750 && [[d identifier] isEqualToString:@"left"]);
+
+        GenericIdentifierConstraint *generic = [[[GenericIdentifierConstraint alloc] init] autorelease];
+        generic->_item = a;
+        data = [NSMutableData data];
+        ar = [[NSKeyedArchiver alloc] initForWritingWithMutableData:data];
+        [ar setClassName:@"NSLayoutConstraint" forClass:[GenericIdentifierConstraint class]];
+        [ar encodeObject:generic forKey:@"c"];
+        [ar finishEncoding];
+        [ar release];
+        un = [[NSKeyedUnarchiver alloc] initForReadingWithData:data];
+        NSLayoutConstraint *e = [un decodeObjectForKey:@"c"];
+        [un finishDecoding];
+        [un release];
+        CHECK([[e identifier] isEqualToString:@"generic"]);
 
         // Activation installs on the closest common ancestor.
         [c setActive:YES];

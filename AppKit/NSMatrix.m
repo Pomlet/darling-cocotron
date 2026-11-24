@@ -588,6 +588,10 @@ CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE SOFTWARE. */
     _numberOfRows++;
 }
 
+- (void) addRowWithCells: (NSArray *) cells {
+    [self insertRow: _numberOfRows withCells: cells];
+}
+
 - (void) insertRow: (NSInteger) row {
     NSInteger i;
 

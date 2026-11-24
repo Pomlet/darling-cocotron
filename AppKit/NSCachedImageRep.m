@@ -108,6 +108,12 @@ CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE SOFTWARE. */
     [super dealloc];
 }
 
+- copyWithZone: (NSZone *) zone {
+    NSCachedImageRep *result = [super copyWithZone: zone];
+    result->_window = [_window retain];
+    return result;
+}
+
 - (NSWindow *) window {
     return _window;
 }

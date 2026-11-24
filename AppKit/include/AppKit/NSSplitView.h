@@ -45,6 +45,7 @@ typedef NS_ENUM(NSInteger, NSSplitViewDividerStyle) {
         NSString *_autosaveName;
         NSMutableArray *_explicitArranged;
         BOOL _arrangesOnlyExplicit;
+        BOOL _adjustsOnLayout;
     NS_EXTRA_IVARS_END(NSSplitView)
 }
 
