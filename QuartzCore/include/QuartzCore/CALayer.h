@@ -297,6 +297,8 @@ CA_EXPORT CAToneMapMode const CAToneMapModeIfSupported;
 - (void) setNeedsLayout;
 - (BOOL) needsLayout;
 - (void) drawInContext: (CGContextRef) context;
+// Draws the layer and its sublayers into context, in the layer's coordinates.
+- (void) renderInContext: (CGContextRef) context;
 - (BOOL) needsDisplay;
 - (void) removeFromSuperlayer;
 - (void) setNeedsDisplay;

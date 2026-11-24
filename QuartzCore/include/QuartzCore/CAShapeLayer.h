@@ -49,6 +49,14 @@ CA_EXPORT CAShapeLayerLineCap const kCALineCapSquare NS_SWIFT_NAME(CAShapeLayerL
         NSString *_lineJoin;
         CGFloat _lineDashPhase;
         NSArray *_lineDashPattern;
+        // the image the renderers draw (see CAShapeLayer.m)
+        // and what it was drawn for.
+        CGImageRef _raster;
+        CGRect _rasterRect;
+        CGRect _rasterBounds;
+        CGFloat _rasterScale;
+        BOOL _rasterFlipped;
+        BOOL _rasterValid;
     NS_SIDE_IVARS_END(CAShapeLayer)
 }
 

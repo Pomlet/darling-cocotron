@@ -469,6 +469,19 @@ static CGRect interpolateRectInLayerKey(CALayer *layer, NSString *key,
     return CGRectMake(0, 0, 0, 0);
 }
 
+// the software layer renderer (CALayerRendering.m) samples
+// the same animated values the GL renderer draws with.
+CALayerFrameValues CARendererSampleLayer(CALayer *layer, CFTimeInterval time) {
+    CALayerFrameValues values;
+
+    values.anchorPoint = interpolatePointInLayerKey(layer, @"anchorPoint", time);
+    values.position = interpolatePointInLayerKey(layer, @"position", time);
+    values.bounds = interpolateRectInLayerKey(layer, @"bounds", time);
+    values.opacity = interpolateFloatInLayerKey(layer, @"opacity", time);
+    values.contentsRect = interpolateRectInLayerKey(layer, @"contentsRect", time);
+    return values;
+}
+
 static GLint interpolationFromName(NSString *name) {
     if (name == kCAFilterLinear)
         return GL_LINEAR;
@@ -673,6 +686,20 @@ static void roundedRectOutline(CGRect r, CGFloat radius, BOOL continuous,
     }
 }
 
+// the outline the GL renderer fills, as a path, so that
+// software-rendered corners match (continuous curves, maskedCorners).
+CGPathRef CARendererCreateRoundedRectPath(CALayer *layer, CGRect rect, CGFloat radius) {
+    GLfloat xy[2 * kRoundedRectPoints];
+    CGMutablePathRef path = CGPathCreateMutable();
+
+    roundedRectOutline(rect, radius, hasContinuousCorners(layer), layer.maskedCorners, xy);
+    CGPathMoveToPoint(path, NULL, xy[0], xy[1]);
+    for (int i = 1; i < kRoundedRectPoints; i++)
+        CGPathAddLineToPoint(path, NULL, xy[2 * i], xy[2 * i + 1]);
+    CGPathCloseSubpath(path);
+    return path;
+}
+
 - (void) _drawBackgroundOfLayer: (CALayer *) layer
                          bounds: (CGRect) bounds
                         opacity: (CGFloat) opacity
@@ -811,6 +838,10 @@ static CGRect contentsRectForGravity(NSString *gravity, CGRect rect, CGSize size
                        : top ? CGRectGetMaxY(rect) - size.height
                              : CGRectGetMidY(rect) - size.height / 2;
     return CGRectMake(x, y, size.width, size.height);
+}
+
+CGRect CARendererContentsRectForGravity(NSString *gravity, CGRect rect, CGSize size) {
+    return contentsRectForGravity(gravity, rect, size);
 }
 
 - (void) _drawContentsOfLayer: (CALayer *) layer
@@ -1571,9 +1602,13 @@ static void displayLayerTreeIfNeeded(CALayer *layer) {
     [sublayers release];
 }
 
-- (void) render {
+- (void) _prepareLayerTree {
     [NS_EXTRA(CARenderer, self)->_rootLayer layoutIfNeeded];
     displayLayerTreeIfNeeded(NS_EXTRA(CARenderer, self)->_rootLayer);
+}
+
+- (void) render {
+    [self _prepareLayerTree];
 
     glMatrixMode(GL_MODELVIEW);
     glLoadIdentity();

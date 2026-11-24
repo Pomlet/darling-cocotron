@@ -20,6 +20,7 @@
 #import <QuartzCore/CAShapeLayer.h>
 #import "CAKeyedCoding.h"
 #import "CALayerInternal.h"
+#include <math.h>
 
 NSString *const kCAFillRuleNonZero = @"non-zero";
 NSString *const kCAFillRuleEvenOdd = @"even-odd";
@@ -154,6 +155,7 @@ static void replaceColor(CGColorRef *slot, CGColorRef value) {
     [NS_EXTRA(CAShapeLayer, self)->_lineCap release];
     [NS_EXTRA(CAShapeLayer, self)->_lineJoin release];
     [NS_EXTRA(CAShapeLayer, self)->_lineDashPattern release];
+    CGImageRelease(NS_EXTRA(CAShapeLayer, self)->_raster);
     [super dealloc];
 }
 
@@ -278,6 +280,121 @@ static void replaceColor(CGColorRef *slot, CGColorRef value) {
 
 - (BOOL) _drawsOwnContent {
     return YES;
+}
+
+// a shape layer's path is not clipped to its bounds, which
+// are often empty, so the renderers do not draw bounds-sized contents for it.
+// -display marks the image -_contentsForRendering: returns stale, and that image
+// covers the bounds and the path's extent with what -drawInContext: draws.
+// QUIRK: contents set on a layer with a path are not drawn.
+#define MAX_RASTER_DIMENSION 16384
+
+static CGRect shapeExtent(CAShapeLayer *layer, CGRect bounds) {
+    CGPathRef path = NS_EXTRA(CAShapeLayer, layer)->_path;
+    CGRect extent = CGPathGetBoundingBox(path);
+
+    if (NS_EXTRA(CAShapeLayer, layer)->_strokeColor != NULL &&
+        NS_EXTRA(CAShapeLayer, layer)->_lineWidth > 0) {
+        // The control-point box plus the miter or square-cap allowance
+        // contains the stroke.
+        CGFloat width = NS_EXTRA(CAShapeLayer, layer)->_lineWidth;
+        CGFloat margin = width / 2;
+        if ([NS_EXTRA(CAShapeLayer, layer)->_lineJoin isEqualToString: kCALineJoinMiter])
+            margin *= MAX(1, NS_EXTRA(CAShapeLayer, layer)->_miterLimit);
+        if ([NS_EXTRA(CAShapeLayer, layer)->_lineCap isEqualToString: kCALineCapSquare])
+            margin = MAX(margin, width / 2 * M_SQRT2);
+        extent = CGRectInset(extent, -margin, -margin);
+    }
+
+    if (!CGRectIsEmpty(bounds))
+        extent = CGRectIsNull(extent) ? bounds : CGRectUnion(extent, bounds);
+    if ([layer masksToBounds])
+        extent = CGRectIntersection(extent, bounds);
+    return extent;
+}
+
+static CGImageRef createShapeRaster(CAShapeLayer *layer, CGRect bounds, CGFloat scale,
+                                    BOOL flipped, CGRect *rect)
+{
+    CGRect extent = shapeExtent(layer, bounds);
+
+    if (CGRectIsNull(extent) || CGRectIsEmpty(extent) || CGRectIsInfinite(extent) ||
+        !isfinite(extent.origin.x) || !isfinite(extent.origin.y) ||
+        !isfinite(extent.size.width) || !isfinite(extent.size.height))
+        return NULL;
+
+    // Whole pixels, so the image lands on the pixels the bounds-sized contents
+    // would.
+    double left = floor(extent.origin.x * scale), bottom = floor(extent.origin.y * scale);
+    double right = ceil(CGRectGetMaxX(extent) * scale), top = ceil(CGRectGetMaxY(extent) * scale);
+    double width = right - left, height = top - bottom;
+    if (!(width >= 1 && height >= 1) || width > MAX_RASTER_DIMENSION ||
+        height > MAX_RASTER_DIMENSION)
+        return NULL;
+
+    CGColorSpaceRef colorSpace = CGColorSpaceCreateDeviceRGB();
+    CGContextRef context = CGBitmapContextCreate(
+            NULL, (size_t) width, (size_t) height, 8, 0, colorSpace,
+            kCGImageAlphaPremultipliedFirst | kCGBitmapByteOrder32Host);
+    CGColorSpaceRelease(colorSpace);
+    if (context == NULL)
+        return NULL;
+
+    *rect = CGRectMake(left / scale, bottom / scale, width / scale, height / scale);
+    CGContextClearRect(context, CGRectMake(0, 0, width, height));
+    // As -[CALayer display] draws: the image edge at the bounds origin is its
+    // bottom, or its top when the layer's content is flipped.
+    if (flipped) {
+        CGContextTranslateCTM(context, 0, height);
+        CGContextScaleCTM(context, 1, -1);
+    }
+    CGContextScaleCTM(context, scale, scale);
+    CGContextTranslateCTM(context, -rect->origin.x, -rect->origin.y);
+    [layer drawInContext: context];
+
+    CGImageRef image = CGBitmapContextCreateImage(context);
+    CGContextRelease(context);
+    return image;
+}
+
+- (void) display {
+    if (NS_EXTRA(CAShapeLayer, self)->_path == NULL) {
+        [super display];
+        return;
+    }
+    NS_EXTRA(CAShapeLayer, self)->_rasterValid = NO;
+}
+
+- (id) _contentsForRendering: (CGRect *) rect {
+    if (NS_EXTRA(CAShapeLayer, self)->_path == NULL)
+        return [super _contentsForRendering: rect];
+
+    CGRect bounds = [self bounds];
+    CGFloat scale = [self contentsScale];
+    if (!isfinite(scale) || scale <= 0)
+        scale = 1;
+    BOOL flipped = [self contentsAreFlipped];
+
+    if (!NS_EXTRA(CAShapeLayer, self)->_rasterValid ||
+        !CGRectEqualToRect(bounds, NS_EXTRA(CAShapeLayer, self)->_rasterBounds) ||
+        scale != NS_EXTRA(CAShapeLayer, self)->_rasterScale ||
+        flipped != NS_EXTRA(CAShapeLayer, self)->_rasterFlipped) {
+        CGRect rasterRect = CGRectZero;
+        CGImageRef raster = createShapeRaster(self, bounds, scale, flipped, &rasterRect);
+
+        CGImageRelease(NS_EXTRA(CAShapeLayer, self)->_raster);
+        NS_EXTRA(CAShapeLayer, self)->_raster = raster;
+        NS_EXTRA(CAShapeLayer, self)->_rasterRect = rasterRect;
+        NS_EXTRA(CAShapeLayer, self)->_rasterBounds = bounds;
+        NS_EXTRA(CAShapeLayer, self)->_rasterScale = scale;
+        NS_EXTRA(CAShapeLayer, self)->_rasterFlipped = flipped;
+        NS_EXTRA(CAShapeLayer, self)->_rasterValid = YES;
+    }
+
+    // *rect is relative to the bounds corner.
+    *rect = CGRectOffset(NS_EXTRA(CAShapeLayer, self)->_rasterRect, -bounds.origin.x,
+                         -bounds.origin.y);
+    return (id) NS_EXTRA(CAShapeLayer, self)->_raster;
 }
 
 // The path is in layer coordinates. Fill first, then stroke on top.

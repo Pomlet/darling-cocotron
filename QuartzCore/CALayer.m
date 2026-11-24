@@ -68,10 +68,16 @@ NSString *const CAToneMapModeIfSupported = @"ifSupported";
         NS_EXTRA(CALayer, self)->_textureId = nil;
     }
 
+    BOOL adopted = NS_EXTRA(CALayer, self)->_context != context && context != nil;
     NS_EXTRA(CALayer, self)->_context = context;
     [NS_EXTRA(CALayer, self)->_sublayers makeObjectsPerformSelector: @selector(_setContext:)
                                 withObject: context];
     [NS_EXTRA(CALayer, self)->_mask _setContext: context];
+
+    // animations added before the layer was in a drawn tree
+    // run from when it joins one.
+    if (adopted && [NS_EXTRA(CALayer, self)->_animations count] != 0)
+        [context startTimerIfNeeded];
 }
 
 - (id) _contentsForRendering: (CGRect *) rect {
@@ -157,7 +163,11 @@ NSString *const CAToneMapModeIfSupported = @"ifSupported";
 }
 
 - (void) setAnchorPoint: (CGPoint) value {
+    BOOL changed = !CGPointEqualToPoint(NS_EXTRA(CALayer, self)->_anchorPoint, value);
     NS_EXTRA(CALayer, self)->_anchorPoint = value;
+    // the tree is drawn again only when something asks.
+    if (changed)
+        [NS_EXTRA(CALayer, self)->_context startTimerIfNeeded];
 }
 
 - (CGPoint) position {
@@ -188,7 +198,10 @@ NSString *const CAToneMapModeIfSupported = @"ifSupported";
         [action runActionForKey: @"position" object: self arguments: nil];
     }
 
+    BOOL changed = !CGPointEqualToPoint(NS_EXTRA(CALayer, self)->_position, value);
     NS_EXTRA(CALayer, self)->_position = value;
+    if (changed)
+        [NS_EXTRA(CALayer, self)->_context startTimerIfNeeded];
 }
 
 - (CGRect) bounds {
@@ -406,7 +419,10 @@ static BOOL CALayerTransformIsAffine(CATransform3D t) {
         [action runActionForKey: @"opacity" object: self arguments: nil];
     }
 
+    BOOL changed = NS_EXTRA(CALayer, self)->_opacity != value;
     NS_EXTRA(CALayer, self)->_opacity = value;
+    if (changed)
+        [NS_EXTRA(CALayer, self)->_context startTimerIfNeeded];
 }
 
 - (BOOL) isOpaque {
@@ -1420,8 +1436,8 @@ static void replaceColor(CGColorRef *slot, CGColorRef value) {
 }
 
 // Draws the layer's content with -drawInContext: (or the delegate's
-// -drawLayer:inContext:) into a bitmap the size of the bounds and makes that the
-// layer's contents, which the renderer uploads as a texture. A delegate that
+// -drawLayer:inContext:) into a bitmap of the bounds at contentsScale and makes
+// that the layer's contents, which the renderer uploads as a texture. A delegate that
 // implements -displayLayer: sets the contents itself instead.
 - (void) display {
     if (![self _drawsOwnContent] &&
@@ -1430,17 +1446,34 @@ static void replaceColor(CGColorRef *slot, CGColorRef value) {
         return;
     }
 
-    size_t width = (size_t) ceil(MAX(NS_EXTRA(CALayer, self)->_bounds.size.width, 0));
-    size_t height = (size_t) ceil(MAX(NS_EXTRA(CALayer, self)->_bounds.size.height, 0));
-    if (width == 0 || height == 0) {
+    // the bitmap has contentsScale pixels per point, which
+    // is what the renderers assume when they place the contents. Unusable
+    // geometry draws nothing rather than a bitmap of an undefined size.
+    CGRect bounds = NS_EXTRA(CALayer, self)->_bounds;
+    CGFloat scale = NS_EXTRA(CALayer, self)->_contentsScale;
+    if (!isfinite(scale) || scale <= 0)
+        scale = 1;
+    double pixelsWide = ceil(MAX(bounds.size.width, 0) * scale);
+    double pixelsHigh = ceil(MAX(bounds.size.height, 0) * scale);
+    if (!isfinite(bounds.origin.x) || !isfinite(bounds.origin.y) ||
+        !isfinite(pixelsWide) || !isfinite(pixelsHigh) || pixelsWide < 1 ||
+        pixelsHigh < 1 || pixelsWide > 32768 || pixelsHigh > 32768) {
         [self setContents: nil];
         return;
     }
+    size_t width = (size_t) pixelsWide;
+    size_t height = (size_t) pixelsHigh;
 
+    if ([NS_EXTRA(CALayer, self)->_delegate respondsToSelector: @selector(layerWillDraw:)])
+        [NS_EXTRA(CALayer, self)->_delegate layerWillDraw: self];
+
+    // An opaque layer promises to cover its bounds, so its bitmap has no alpha.
     CGColorSpaceRef colorSpace = CGColorSpaceCreateDeviceRGB();
     CGContextRef context = CGBitmapContextCreate(
             NULL, width, height, 8, 0, colorSpace,
-            kCGImageAlphaPremultipliedFirst | kCGBitmapByteOrder32Host);
+            (NS_EXTRA(CALayer, self)->_opaque ? kCGImageAlphaNoneSkipFirst
+                                               : kCGImageAlphaPremultipliedFirst) |
+                    kCGBitmapByteOrder32Host);
     CGColorSpaceRelease(colorSpace);
     if (context == NULL)
         return;
@@ -1452,7 +1485,8 @@ static void replaceColor(CGColorRef *slot, CGColorRef value) {
         CGContextTranslateCTM(context, 0, height);
         CGContextScaleCTM(context, 1, -1);
     }
-    CGContextTranslateCTM(context, -NS_EXTRA(CALayer, self)->_bounds.origin.x, -NS_EXTRA(CALayer, self)->_bounds.origin.y);
+    CGContextScaleCTM(context, scale, scale);
+    CGContextTranslateCTM(context, -bounds.origin.x, -bounds.origin.y);
     [self drawInContext: context];
 
     CGImageRef image = CGBitmapContextCreateImage(context);
@@ -1745,6 +1779,26 @@ static CFTimeInterval layerTimeFromAbsolute(CALayer *layer, CFTimeInterval time)
     NS_EXTRA(CALayer, self)->_needsDisplayOnBoundsChange = value;
 }
 
+// see CALayerRendering.m.
+- (void) renderInContext: (CGContextRef) context {
+    CALayerRenderTreeInContext(self, context, NAN, NULL, nil);
+}
+
+- (void) _darlingRenderInContext: (CGContextRef) context rootOpacity: (CGFloat) opacity {
+    CALayerRenderTreeInContext(self, context, opacity, NULL, nil);
+}
+
+- (void) _darlingRenderInContext: (CGContextRef) context
+                     rootOpacity: (CGFloat) opacity
+                 excludingLayers: (NSArray *) excludedLayers
+{
+    CALayerRenderTreeInContext(self, context, opacity, NULL, excludedLayers);
+}
+
+- (void) _darlingRenderPreparedInContext: (CGContextRef) context atTime: (CFTimeInterval) time {
+    CALayerRenderTreeInContext(self, context, NAN, &time, nil);
+}
+
 - (void) drawInContext: (CGContextRef) context {
     if ([NS_EXTRA(CALayer, self)->_delegate respondsToSelector: @selector(drawLayer:inContext:)])
         [NS_EXTRA(CALayer, self)->_delegate drawLayer: self inContext: context];
@@ -1782,12 +1836,20 @@ static CFTimeInterval layerTimeFromAbsolute(CALayer *layer, CFTimeInterval time)
     return [NS_EXTRA(CALayer, self)->_animations objectForKey: key];
 }
 
+// without the animation the layer shows its model values,
+// which need a frame.
 - (void) removeAllAnimations {
+    BOOL changed = [NS_EXTRA(CALayer, self)->_animations count] != 0;
     [NS_EXTRA(CALayer, self)->_animations removeAllObjects];
+    if (changed)
+        [NS_EXTRA(CALayer, self)->_context startTimerIfNeeded];
 }
 
 - (void) removeAnimationForKey: (NSString *) key {
+    BOOL changed = [NS_EXTRA(CALayer, self)->_animations objectForKey: key] != nil;
     [NS_EXTRA(CALayer, self)->_animations removeObjectForKey: key];
+    if (changed)
+        [NS_EXTRA(CALayer, self)->_context startTimerIfNeeded];
 }
 
 - (NSArray *) animationKeys {

@@ -1,9 +1,18 @@
+#import <CoreGraphics/CGContext.h>
 #import <CoreGraphics/CGGeometry.h>
 #import <Foundation/NSObject.h>
 #import <OpenGL/OpenGL.h>
 #import <CoreGraphics/CGSubWindow.h>
 
 @class CARenderer, CALayer, CGLPixelSurface, NSTimer, NSMutableArray, NSNumber;
+@class CALayerContext;
+
+// the view a software layer context composites into. It is
+// told when the tree needs drawing and calls -renderInContext:atTime: from its
+// own display.
+@protocol CALayerContextDisplayTarget <NSObject>
+- (void) layerContextNeedsDisplay: (CALayerContext *) context;
+@end
 
 @interface CALayerContext : NSObject {
     CGRect _frame;
@@ -25,11 +34,23 @@
     // The swap interval last set for the Metal layers in the tree, or -1.
     GLint _swapInterval;
     BOOL _renderInProgress;
+    BOOL _software;
+    // Weak.
+    id _displayTarget;
 }
 
 @property(readonly) CGLContextObj glContext;
+@property(readonly, getter=isSoftware) BOOL software;
 
 - initWithFrame: (CGRect) rect;
+// a context without a GL drawable or subwindow. The tree is
+// drawn with CoreGraphics into the target's drawing, so it is composited with
+// the window's other contents.
+- initWithDisplayTarget: (id<CALayerContextDisplayTarget>) target;
+// Draws the tree of a software context into context, as -[CALayer
+// renderInContext:] does (the caller places the root), with the values the
+// animations give at time.
+- (void) renderInContext: (CGContextRef) context atTime: (CFTimeInterval) time;
 
 - (void) setFrame: (CGRect) value;
 - (void) setLayer: (CALayer *) layer;

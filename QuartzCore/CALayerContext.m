@@ -7,6 +7,7 @@
 #import <QuartzCore/CAOpenGLLayer.h>
 #import "CALayerInternal.h"
 #import <OpenGL/CGLInternal.h>
+#import <objc/objc-internal.h>
 #include <math.h>
 
 // The methods of CAMetalLayer used here. They are implemented for every
@@ -19,6 +20,7 @@
 @implementation CALayerContext
 
 @synthesize glContext = _glContext;
+@synthesize software = _software;
 
 - initWithFrame: (CGRect) rect {
     self = [super init];
@@ -57,7 +59,22 @@
     return self;
 }
 
+- initWithDisplayTarget: (id<CALayerContextDisplayTarget>) target {
+    self = [super init];
+    if (self == nil)
+        return nil;
+
+    _software = YES;
+    _swapInterval = -1;
+    objc_initWeak(&_displayTarget, target);
+    // The renderer only samples animations and prepares the tree here.
+    _renderer = [[CARenderer rendererWithCGLContext: NULL options: nil] retain];
+    return self;
+}
+
 - (void) dealloc {
+    if (_software)
+        objc_destroyWeak(&_displayTarget);
     [_timer invalidate];
     [_timer release];
     // Layers can outlive their context. Clear the borrowed pointer while the
@@ -135,6 +152,10 @@
 
 - (void) setSubwindow: (CGSubWindow*) subwindow
 {
+    // a software context draws into its target's view.
+    if (_software)
+        return;
+
     CGSubWindow* oldSubwindow = _subwindow;
 
     if (_cglWindow && _ownsCglWindow) {
@@ -398,6 +419,9 @@ static BOOL drawableSizes(CGSubWindow *subwindow, CGSize size, GLint *width,
 
     [_deleteTextureIds removeAllObjects];
 
+    // display first. Drawing can add sublayers, which need
+    // texture names before the renderer uploads their contents.
+    [_renderer _prepareLayerTree];
     [self assignTextureIdsToLayerTree: layer];
 
     [self prepareMetalLayersInLayerTree: layer];
@@ -415,6 +439,21 @@ static BOOL drawableSizes(CGSubWindow *subwindow, CGSize size, GLint *width,
 }
 
 - (void) render {
+    // a software tree is drawn in the target's display, which
+    // calls -renderInContext:atTime:. Repaint it when the target is still there.
+    if (_software) {
+        id<CALayerContextDisplayTarget> target = objc_loadWeakRetained(&_displayTarget);
+        @try {
+            if (target != nil)
+                [target layerContextNeedsDisplay: self];
+            else
+                [self invalidate];
+        } @finally {
+            [target release];
+        }
+        return;
+    }
+
     [self updateDrawable];
     // Without a window surface, attaching would leave the context without a
     // drawable and the tree would be drawn into nothing.
@@ -445,7 +484,7 @@ static BOOL layerTreeNeedsAnotherFrame(CALayer *layer) {
 }
 
 - (BOOL) renderPendingPresents {
-    if (_renderInProgress || ![NSThread isMainThread])
+    if (_software || _renderInProgress || ![NSThread isMainThread])
         return NO;
 
     [self render];
@@ -463,6 +502,19 @@ static BOOL layerTreeNeedsAnotherFrame(CALayer *layer) {
         _timer = nil;
         return;
     }
+
+    // the target's display of a software tree consumes the
+    // requests made until then (see -renderInContext:atTime:), including the ones
+    // the display makes itself by setting its views' contents. Only a later
+    // request or a running animation needs the target to draw again; asking
+    // anyway would make every display schedule the next one.
+    if (_software && !_renderRequested && !layerTreeNeedsAnotherFrame(_layer)) {
+        [_timer invalidate];
+        [_timer release];
+        _timer = nil;
+        return;
+    }
+
     // Consume requests for this frame before callbacks can request another.
     _renderRequested = NO;
     [_renderer beginFrameAtTime: CACurrentMediaTime() timeStamp: NULL];
@@ -482,6 +534,35 @@ static BOOL layerTreeNeedsAnotherFrame(CALayer *layer) {
         [_timer invalidate];
         [_timer release];
         _timer = nil;
+    }
+}
+
+- (void) renderInContext: (CGContextRef) context atTime: (CFTimeInterval) time {
+    if (!_software || context == NULL || _layer == nil || _renderInProgress)
+        return;
+
+    _renderInProgress = YES;
+    [self retain];
+    CALayer *layer = [_layer retain];
+    @try {
+        // This pass draws what was requested so far. Changes made while the
+        // tree is laid out and displayed request another one.
+        _renderRequested = NO;
+        [_renderer _prepareLayerTree];
+        // Display code may have replaced the root.
+        if (_layer != layer)
+            return;
+
+        [_renderer beginFrameAtTime: time timeStamp: NULL];
+        @try {
+            [layer _darlingRenderPreparedInContext: context atTime: time];
+        } @finally {
+            [_renderer endFrame];
+        }
+    } @finally {
+        [layer release];
+        _renderInProgress = NO;
+        [self release];
     }
 }
 
