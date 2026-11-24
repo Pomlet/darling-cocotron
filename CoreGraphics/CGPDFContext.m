@@ -16,6 +16,9 @@ FOR A PARTICULAR PURPOSE AND NONINFRINGEMENT. IN NO EVENT SHALL THE AUTHORS OR
 COPYRIGHT HOLDERS BE LIABLE FOR ANY CLAIM, DAMAGES OR OTHER LIABILITY, WHETHER
 IN AN ACTION OF CONTRACT, TORT OR OTHERWISE, ARISING FROM, OUT OF OR IN
 CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE SOFTWARE. */
+#import <Foundation/NSArray.h>
+#import <Foundation/NSDictionary.h>
+#import <Foundation/NSValue.h>
 #import <CoreGraphics/CGPDFContext.h>
 #import <Onyx2D/O2PDFContext.h>
 
@@ -145,11 +148,42 @@ void CGPDFContextSetDestinationForRect(CGContextRef context, CFStringRef name, C
 // /Outlines then; documents made without an outline have none). Observed on macOS 26.7.3 and Mac OS X
 // 10.14.4: after setting any dictionary, even an empty one, the generated document answers
 // CGPDFDocumentGetOutline with a non-NULL dictionary of one key. Test: coregraphics-pdf-outline.
-// Limitation: only the titles and the nesting of kCGPDFOutlineChildren are written; the destinations are
-// not (the layout of a destination dictionary was not observed).
+// Onyx2D cannot read CoreGraphics dictionary representations, so every item's
+// kCGPDFOutlineDestinationRect is handed on as an array of x, y, width and height.
+static id outlineForOnyx2D(id item) {
+    if (![item isKindOfClass: [NSDictionary class]])
+        return item;
+
+    NSMutableDictionary *result = [[item mutableCopy] autorelease];
+    id rectValue = [item objectForKey: (NSString *)kCGPDFOutlineDestinationRect];
+    NSArray *children = [item objectForKey: (NSString *)kCGPDFOutlineChildren];
+    CGRect rect;
+
+    [result removeObjectForKey: (NSString *)kCGPDFOutlineDestinationRect];
+    if ([rectValue isKindOfClass: [NSDictionary class]] &&
+        CGRectMakeWithDictionaryRepresentation((CFDictionaryRef)rectValue, &rect))
+        [result setObject: [NSArray arrayWithObjects: [NSNumber numberWithDouble: rect.origin.x],
+                                                      [NSNumber numberWithDouble: rect.origin.y],
+                                                      [NSNumber numberWithDouble: rect.size.width],
+                                                      [NSNumber numberWithDouble: rect.size.height], nil]
+                   forKey: (NSString *)kCGPDFOutlineDestinationRect];
+
+    if ([children isKindOfClass: [NSArray class]]) {
+        NSMutableArray *converted = [NSMutableArray arrayWithCapacity: [children count]];
+
+        for (id child in children)
+            [converted addObject: outlineForOnyx2D(child)];
+        [result setObject: converted forKey: (NSString *)kCGPDFOutlineChildren];
+    }
+    return result;
+}
+
+// items also get a /Dest from kCGPDFOutlineDestination (a one-based page number or a
+// named destination) and kCGPDFOutlineDestinationRect; a Darling design, macOS's was not observed.
+// A NULL outline, or a context that is not a PDF context, is ignored.
 // A NULL outline, or a context that is not a PDF context, is ignored.
 void CGPDFContextSetOutline(CGContextRef context, CFDictionaryRef outline) {
     if (context == NULL || ![(id)context isKindOfClass: [O2PDFContext class]])
         return;
-    [(O2PDFContext *)context setOutline: (NSDictionary *)outline];
+    [(O2PDFContext *)context setOutline: outlineForOnyx2D((NSDictionary *)outline)];
 }

@@ -936,6 +936,41 @@ static BOOL O2PDFReadBoxes(NSDictionary *info, O2Rect *boxes, BOOL *present) {
     _outline = [outline copy];
 }
 
+// The destination of an outline item: a kCGPDFOutlineDestination page number (one-based, as in
+// CGPDFDocumentGetPage) shows that page, at the top left of kCGPDFOutlineDestinationRect when one
+// is given; a name refers to a named destination. Darling design: macOS was not observed.
+- (O2PDFObject *) outlineDestination: (NSDictionary *) item {
+    id destination = [item objectForKey: @"Destination"];
+
+    if ([destination isKindOfClass: [NSString class]])
+        return [O2PDFString pdfObjectWithString: destination];
+    if (![destination isKindOfClass: [NSNumber class]])
+        return nil;
+
+    NSInteger pageNumber = [destination integerValue];
+
+    if (pageNumber < 1 || pageNumber > (NSInteger) [_kids count])
+        return nil;
+
+    O2PDFArray *result = [O2PDFArray pdfArray];
+    // CGPDFContextSetOutline turns the rectangle into x, y, width and height.
+    NSArray *rect = [item objectForKey: @"DestinationRect"];
+
+    [result addObject: [self referenceForObject: [_kids objectAtIndex: pageNumber - 1]]];
+    if ([rect isKindOfClass: [NSArray class]] && [rect count] == 4) {
+        O2Float x = [[rect objectAtIndex: 0] doubleValue], y = [[rect objectAtIndex: 1] doubleValue];
+        O2Float width = [[rect objectAtIndex: 2] doubleValue], height = [[rect objectAtIndex: 3] doubleValue];
+
+        [result addObject: [O2PDFObject_Name pdfObjectWithCString: "XYZ"]];
+        [result addNumber: width < 0 ? x + width : x];
+        [result addNumber: height < 0 ? y : y + height];
+        [result addObject: [O2PDFObject_const pdfObjectWithNull]];
+    } else {
+        [result addObject: [O2PDFObject_Name pdfObjectWithCString: "Fit"]];
+    }
+    return result;
+}
+
 // Writes the children of an outline item as indirect items linked with /Parent, /First, /Last, /Next and
 // /Prev (PDF 32000-1 12.3.3); returns the item count of the level. `parent` is the reference of the parent
 // item or of the outline root.
@@ -954,6 +989,11 @@ static BOOL O2PDFReadBoxes(NSDictionary *info, O2Rect *boxes, BOOL *present) {
         [item setObjectForKey: "Title"
                         value: [O2PDFString pdfObjectWithString: [title isKindOfClass: [NSString class]] ? title : @""]];
         [item setObjectForKey: "Parent" value: parentRef];
+
+        O2PDFObject *destination = [self outlineDestination: child];
+
+        if (destination != nil)
+            [item setObjectForKey: "Dest" value: destination];
         [items addObject: item];
     }
     if ([items count] == 0)

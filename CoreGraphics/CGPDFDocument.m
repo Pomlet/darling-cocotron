@@ -52,6 +52,13 @@ CGPDFDictionaryRef CGPDFDocumentGetInfo(CGPDFDocumentRef self) {
     return (CGPDFDictionaryRef)[(O2PDFDocument *)self infoDictionary];
 }
 
+// the document's catalog dictionary, owned by the document.
+CGPDFDictionaryRef CGPDFDocumentGetCatalog(CGPDFDocumentRef self) {
+    if (self == NULL)
+        return NULL;
+    return (CGPDFDictionaryRef)[(O2PDFDocument *)self catalog];
+}
+
 // Reads the /Outlines tree of the catalog: NULL when the catalog has none (observed on macOS 26.7.3 and
 // Mac OS X 10.14.4, as is NULL for a NULL document), else a dictionary with one key, kCGPDFOutlineChildren,
 // an array of dictionaries with kCGPDFOutlineTitle and, for an item with sub-items, kCGPDFOutlineChildren.
