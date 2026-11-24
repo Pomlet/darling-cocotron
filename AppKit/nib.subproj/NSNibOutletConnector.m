@@ -18,6 +18,7 @@ IN AN ACTION OF CONTRACT, TORT OR OTHERWISE, ARISING FROM, OUT OF OR IN
 CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE SOFTWARE. */
 
 #import <AppKit/NSNibOutletConnector.h>
+#import <Foundation/NSKeyValueObserving.h>
 #import <objc/runtime.h>
 
 @implementation NSNibOutletConnector
@@ -37,12 +38,18 @@ CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE SOFTWARE. */
     }
 
     if (_source != nil && _label != nil) {
-        if (object_setInstanceVariable(_source, [_label UTF8String], _destination) != nil) {
-            return;
+        Class class = object_getClass(_source);
+        Ivar ivar = class_getInstanceVariable(class, [_label UTF8String]);
+        if (ivar == NULL) {
+            NSString *ivarName = [@"_" stringByAppendingString: _label];
+            ivar = class_getInstanceVariable(class, [ivarName UTF8String]);
         }
 
-        NSString *ivarName = [@"_" stringByAppendingString: _label];
-        if (object_setInstanceVariable(_source, [ivarName UTF8String], _destination) != nil) {
+        // Observers of the outlet's key see a direct instance variable assignment too.
+        if (ivar != NULL) {
+            [_source willChangeValueForKey: _label];
+            object_setIvar(_source, ivar, _destination);
+            [_source didChangeValueForKey: _label];
             return;
         }
 

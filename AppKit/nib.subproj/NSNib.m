@@ -52,6 +52,12 @@ static BOOL NSNibDataIsKeyed(NSData *data) {
 @implementation NSNib
 
 - initWithCoder: (NSCoder *) coder {
+    self = [super init];
+    if (self == nil)
+        return nil;
+
+    // Instantiation collects the decoded objects here to awaken them.
+    _allObjects = [NSMutableArray new];
     if ([coder allowsKeyedCoding]) {
         _data = [[coder decodeObjectForKey: @"NSNibFileData"] retain];
         // A nib archived inside another nib (the nib of a table's cell views, for one) is
@@ -243,6 +249,10 @@ static BOOL NSNibDataIsKeyed(NSData *data) {
 - (BOOL) _instantiateWithNameTable {
     NSIBObjectData *objectData;
     @autoreleasepool {
+        // A nib can be instantiated repeatedly (table cell nibs are); only this pass's objects
+        // are awakened.
+        [_allObjects removeAllObjects];
+
         NSCoder *unarchiver;
         int i, count;
         NSMenu *menu;

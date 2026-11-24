@@ -158,6 +158,7 @@ set(AppKit_sources
 	nib.subproj/NSNibControlConnector.m
 	nib.subproj/NSNibOutletConnector.m
 	nib.subproj/NSNib.m
+	nib.subproj/NSNibArchiveUnarchiver.m
 	nib.subproj/NSWindowTemplate.m
 	nib.subproj/NSViewTemplate.m
 	nib.subproj/NSMenuTemplate.m

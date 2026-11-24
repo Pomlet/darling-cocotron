@@ -54,6 +54,9 @@ CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE SOFTWARE. */
             // Subviews' NSNextKeyView references to this view must resolve to newView.
             [(id) coder replaceObject: self withObject: newView];
 
+            if ([coder containsValueForKey: @"NSViewClipsToBoundsKeyName"])
+                [newView setClipsToBounds: [coder decodeBoolForKey: @"NSViewClipsToBoundsKeyName"]];
+
             if ([coder containsValueForKey: @"NSvFlags"]) {
                 unsigned vFlags = [coder decodeIntForKey: @"NSvFlags"];
 
@@ -86,6 +89,8 @@ CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE SOFTWARE. */
             // The view of the custom class takes the Auto Layout state of the archive too: the
             // constraints of a view are decoded with their items resolving to newView.
             [newView _decodeAutoLayoutStateFromKeyedCoder: (NSKeyedUnarchiver *) coder];
+            if ([coder containsValueForKey: @"NSViewClipsToBoundsKeyName"])
+                [newView setClipsToBounds: [coder decodeBoolForKey: @"NSViewClipsToBoundsKeyName"]];
 
             [newView setWantsLayer: [coder decodeBoolForKey:
                                                     @"NSViewIsLayerTreeHost"]];
