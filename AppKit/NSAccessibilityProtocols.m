@@ -18,7 +18,7 @@
 */
 
 // The NSAccessibility protocol (macOS 10.10) for NSView, NSControl, NSCell and its
-// control cells, NSMenuItem, NSWindow and NSApplication, and the legacy attribute methods
+// control cells, NSMenu, NSMenuItem, NSWindow and NSApplication, and the legacy attribute methods
 // (accessibilityAttributeValue: and friends) on top of it. NSAccessibilityElement.m
 // uses the same storage and methods.
 //
@@ -623,6 +623,89 @@ ACCESSIBILITY_COMMON_METHODS
 
 - (BOOL) isAccessibilityEnabled {
     return _NSAccessibilityStoredBool(self, NSAccessibilityEnabledAttribute, NO);
+}
+
+@end
+
+// A menu is an element: it lists its shown items and belongs to the item it
+// is the submenu of. The main menu is the menu bar and belongs to the application.
+
+static BOOL isMainMenu(NSMenu *menu) {
+    return menu != nil && menu == [NSApp mainMenu];
+}
+
+@implementation NSMenu (NSAccessibility)
+
+ACCESSIBILITY_COMMON_METHODS
+
+- (BOOL) isAccessibilityElement {
+    return _NSAccessibilityStoredBool(self, _NSAccessibilityElementKey, YES);
+}
+
+- (void) setAccessibilityElement: (BOOL) value {
+    _NSAccessibilitySetStoredValue(self, _NSAccessibilityElementKey, [NSNumber numberWithBool: value]);
+}
+
+- (void) setAccessibilityFrame: (NSRect) value {
+    _NSAccessibilitySetStoredValue(self, _NSAccessibilityFrameKey, [NSValue valueWithRect: value]);
+}
+
+- (NSAccessibilityRole) accessibilityRole {
+    return _NSAccessibilityStoredObject(self, NSAccessibilityRoleAttribute,
+                                        isMainMenu(self) ? NSAccessibilityMenuBarRole : NSAccessibilityMenuRole);
+}
+
+- (NSArray *) accessibilityChildren {
+    id value;
+    if (_NSAccessibilityStoredValue(self, NSAccessibilityChildrenAttribute, &value))
+        return value;
+
+    NSMutableArray *shown = [NSMutableArray array];
+    for (NSMenuItem *item in [self itemArray]) {
+        if (![item isHidden])
+            [shown addObject: item];
+    }
+    return shown;
+}
+
+- (id) accessibilityParent {
+    id value;
+    if (_NSAccessibilityStoredValue(self, NSAccessibilityParentAttribute, &value))
+        return value;
+
+    for (NSMenuItem *item in [[self supermenu] itemArray]) {
+        if ([item submenu] == self)
+            return item;
+    }
+    return isMainMenu(self) ? NSApp : nil;
+}
+
+- (id) accessibilityWindow {
+    return _NSAccessibilityStoredObject(self, NSAccessibilityWindowAttribute, nil);
+}
+
+- (id) accessibilityTopLevelUIElement {
+    return _NSAccessibilityStoredObject(self, NSAccessibilityTopLevelUIElementAttribute, nil);
+}
+
+- (NSRect) accessibilityFrame {
+    return _NSAccessibilityStoredRect(self, _NSAccessibilityFrameKey, NSZeroRect);
+}
+
+- (NSString *) accessibilityLabel {
+    return _NSAccessibilityStoredObject(self, NSAccessibilityDescriptionAttribute, nil);
+}
+
+- (NSString *) accessibilityTitle {
+    return _NSAccessibilityStoredObject(self, NSAccessibilityTitleAttribute, [self title]);
+}
+
+- (id) accessibilityValue {
+    return _NSAccessibilityStoredObject(self, NSAccessibilityValueAttribute, nil);
+}
+
+- (BOOL) isAccessibilityEnabled {
+    return _NSAccessibilityStoredBool(self, NSAccessibilityEnabledAttribute, YES);
 }
 
 @end
