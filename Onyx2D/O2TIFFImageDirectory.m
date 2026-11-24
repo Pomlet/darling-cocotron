@@ -182,9 +182,7 @@ static void sTIFFUnmapFileProc(thandle_t userData, tdata_t data, toff_t size) {
     return 0;
 }
 
-- (void) readImage: (void *) pixelBytes directory: (int) directory {
-    const char *data = [_data bytes];
-
+- (BOOL) readImage: (void *) pixelBytes directory: (int) directory {
     // Temporary disable warnings - we're getting too many at app launch
     // and with a lot of tiff files
     TIFFErrorHandler prevHandler = TIFFSetWarningHandler(NULL);
@@ -193,11 +191,18 @@ static void sTIFFUnmapFileProc(thandle_t userData, tdata_t data, toff_t size) {
                                (TIFFReadWriteProc) sTIFFWriteProc,
                                sTIFFSeekProc, sTIFFCloseProc, sTIFFSizeProc,
                                sTIFFMapFileProc, sTIFFUnmapFileProc);
+    // report undecodable data and directories instead of
+    // returning untouched pixels as an image. Oriel 50832697.
+    if (tif == NULL) {
+        TIFFSetWarningHandler(prevHandler);
+        return NO;
+    }
 
     uint32 width = 0;
     uint32 height = 0;
-    TIFFSetDirectory(tif, directory);
-    if (O2TIFFGetUInt32Field(tif, TIFFTAG_IMAGEWIDTH, &width) != 0 &&
+    BOOL success = NO;
+    if (TIFFSetDirectory(tif, directory) != 0 &&
+        O2TIFFGetUInt32Field(tif, TIFFTAG_IMAGEWIDTH, &width) != 0 &&
         O2TIFFGetUInt32Field(tif, TIFFTAG_IMAGELENGTH, &height) != 0) {
         // The pixels as stored, row 0 at the top: asking libtiff for the file's
         // own orientation makes it convert nothing (its default, bottom-left,
@@ -209,17 +214,18 @@ static void sTIFFUnmapFileProc(thandle_t userData, tdata_t data, toff_t size) {
         O2TIFFGetDefaultedUInt16Field(tif, TIFFTAG_ORIENTATION, &storedOrientation);
         if (storedOrientation < ORIENTATION_TOPLEFT || storedOrientation > ORIENTATION_LEFTBOT)
             storedOrientation = ORIENTATION_TOPLEFT;
-        if (TIFFReadRGBAImageOriented(tif, width, height, pixelBytes,
-                                      storedOrientation, 1) == 0) {
-            NSLog(@"Couldn't not decode TIFF Image at index %d", directory);
-        }
+        success = TIFFReadRGBAImageOriented(tif, width, height, pixelBytes,
+                                            storedOrientation, 1) != 0;
+        if (!success)
+            NSLog(@"Could not decode TIFF Image at index %d", directory);
     } else {
-        NSLog(@"Couldn't not read TIFF Image dimensions at index %d",
+        NSLog(@"Could not read TIFF Image dimensions at index %d",
               directory);
     }
     TIFFClose(tif);
 
     TIFFSetWarningHandler(prevHandler);
+    return success;
 }
 @end
 
@@ -604,8 +610,9 @@ void depredict_R8G8B8A8(uint8_t *pixelBytes, unsigned bytesPerRow,
     // directory object (in order to support more image codecs than the one
     // supported natively by cocotron)
     O2TIFFReader *tiffReader = [[O2TIFFReader alloc] initWithData: data];
-    [tiffReader readImage: pixelBytes directory: _idx];
+    BOOL success = [tiffReader readImage: pixelBytes directory: _idx];
     [tiffReader release];
+    return success;
 #else
     const unsigned char *bytes = [data bytes];
     unsigned length = [data length];

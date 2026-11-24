@@ -209,6 +209,7 @@ O2ColorRef O2ContextFillColor(O2ContextRef self);
                  gState: (int) gState;
 
 - (void) clipToState: (O2ClipState *) clipState;
+- (void) restoreClipToState: (O2ClipState *) clipState;
 
 - (BOOL) supportsGlobalAlpha;
 - (NSData *) captureBitmapInRect: (NSRect) rect;

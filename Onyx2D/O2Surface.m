@@ -29,6 +29,8 @@
 #import <Onyx2D/O2ColorSpace.h>
 #import <Onyx2D/O2DataProvider.h>
 #import <Onyx2D/O2Surface.h>
+#import <Foundation/NSValue.h>
+#import <objc/runtime.h>
 #include <stdint.h>
 
 @implementation O2Surface
@@ -452,6 +454,36 @@ static void O2SurfaceWrite_argb32f_to_CMYK8888(O2Surface *self, int x, int y,
     }
 }
 
+// QUIRK: the 8-bit blend and glyph paths write through
+// _writeargb8u whatever the surface format, so a CMYK surface needs an 8-bit
+// writer too; upstream only gave it the float one and those paths called NULL.
+// The conversion matches the float writer: no colour management, no black.
+static void O2SurfaceWrite_argb8u_to_CMYK8888(O2Surface *self, int x, int y,
+                                             O2argb8u *span, int length)
+{
+    uint8_t *scanline = self->_pixelBytes + y * self->_bytesPerRow;
+    int i;
+
+    scanline += x * 4;
+    for (i = 0; i < length; i++) {
+        O2argb8u rgba = *span++;
+
+        *scanline++ = 0xFF - rgba.r;
+        *scanline++ = 0xFF - rgba.g;
+        *scanline++ = 0xFF - rgba.b;
+        *scanline++ = 0;
+    }
+}
+
+// QUIRK: formats an image can read but a surface cannot
+// write (RGB with straight alpha first, indexed colour) leave _writeargb8u
+// NULL, and the float default converts through it. Drawing into such a
+// context is dropped instead of calling NULL.
+static void O2SurfaceWrite_argb8u_to_nothing(O2Surface *self, int x, int y,
+                                             O2argb8u *span, int length)
+{
+}
+
 static void O2SurfaceWrite_argb32f_to_argb8u_to_ANY(O2Surface *self, int x,
                                                     int y, O2argb32f *span,
                                                     int length)
@@ -579,14 +611,16 @@ static BOOL initFunctionsForParameters(O2Surface *self, size_t bitsPerComponent,
                 }
             } else if ([colorSpace type] == kO2ColorSpaceModelCMYK) {
                 switch (bitmapInfo & kO2BitmapByteOrderMask) {
-                case kO2BitmapByteOrderDefault:
                 case kO2BitmapByteOrder16Little:
                 case kO2BitmapByteOrder32Little:
                     break;
 
+                // C, M, Y, K in memory, as O2Image reads the default order
+                case kO2BitmapByteOrderDefault:
                 case kO2BitmapByteOrder16Big:
                 case kO2BitmapByteOrder32Big:
                     self->_writeargb32f = O2SurfaceWrite_argb32f_to_CMYK8888;
+                    self->_writeargb8u = O2SurfaceWrite_argb8u_to_CMYK8888;
                     return YES;
                 }
             }
@@ -734,6 +768,9 @@ static int bitsPerPixelForParameters(size_t bitsPerComponent,
                                     colorSpace, bitmapInfo))
         NSLog(@"O2Surface -init error, return");
 
+    if (_writeargb8u == NULL)
+        _writeargb8u = O2SurfaceWrite_argb8u_to_nothing;
+
     _clampExternalPixels = NO; // only set to yes if premultiplied
     return self;
 }
@@ -813,6 +850,16 @@ size_t O2SurfaceGetBytesPerRow(O2Surface *surface) {
     return surface->_bytesPerRow;
 }
 
+// images this file made by copying a surface's pixels
+// into storage nobody else can write, so their contents never change.
+// Oriel 402c4d4b.
+static char O2SurfaceSnapshotKey;
+
+BOOL O2SurfaceImageIsImmutableSnapshot(O2ImageRef image) {
+    return image != NULL && O2ImageGetMask(image) == NULL &&
+           objc_getAssociatedObject(image, &O2SurfaceSnapshotKey) != nil;
+}
+
 O2ImageRef O2SurfaceCreateImage(O2Surface *self) {
     NSData *data =
             [[NSData alloc] initWithBytes: self->_pixelBytes
@@ -825,6 +872,11 @@ O2ImageRef O2SurfaceCreateImage(O2Surface *self) {
             self->_bitsPerPixel, self->_bytesPerRow, self->_colorSpace,
             self->_bitmapInfo, provider, self->_decode, self->_interpolate,
             self->_renderingIntent);
+
+    if (result != NULL)
+        objc_setAssociatedObject(result, &O2SurfaceSnapshotKey,
+                                 [NSNumber numberWithBool: YES],
+                                 OBJC_ASSOCIATION_RETAIN_NONATOMIC);
 
     O2DataProviderRelease(provider);
     [data release];

@@ -21,6 +21,7 @@ CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE SOFTWARE. */
 #import <Foundation/NSBundle.h>
 #import <Onyx2D/O2BitmapContext.h>
 #import <Onyx2D/O2ClipPhase.h>
+#import <Onyx2D/O2ClipState.h>
 #import <Onyx2D/O2Color.h>
 #import <Onyx2D/O2ColorSpace.h>
 #import <Onyx2D/O2Context.h>
@@ -267,6 +268,10 @@ O2ColorRef O2ContextFillColor(O2ContextRef self) {
 
 - (void) clipToState: (O2ClipState *) clipState {
     O2InvalidAbstractInvocation();
+}
+
+- (void) restoreClipToState: (O2ClipState *) clipState {
+    [self clipToState: clipState];
 }
 
 O2ContextRef O2ContextRetain(O2ContextRef self) {
@@ -530,7 +535,7 @@ void O2ContextRestoreGState(O2ContextRef self) {
     gState->_fontIsDirty = YES;
     gState->_fillColorIsDirty = YES;
 
-    [self clipToState: O2GStateClipState(gState)];
+    [self restoreClipToState: O2GStateClipState(gState)];
 }
 
 O2AffineTransform O2ContextGetUserSpaceToDeviceSpaceTransform(O2ContextRef self)

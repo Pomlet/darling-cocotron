@@ -263,6 +263,9 @@ void O2PathAddArc(O2MutablePathRef self, const O2AffineTransform *matrix,
                   O2Float x, O2Float y, O2Float radius, O2Float startRadian,
                   O2Float endRadian, BOOL clockwise)
 {
+    if (!isfinite(startRadian) || !isfinite(endRadian))
+        return;
+
     // A sweep of a full circle or more adds the whole circle; the angles are reduced to one turn below,
     // which would make such an arc empty.
     BOOL fullCircle = ABS(endRadian - startRadian) >= M_PI * 2;
@@ -289,6 +292,18 @@ void O2PathAddArc(O2MutablePathRef self, const O2AffineTransform *matrix,
     size_t i;
     O2Point points[4 * ((int) ceil(remainder / delta) + 1)];
     size_t pointsIndex = 0;
+
+    // An empty sweep still adds its start point, as any arc does.
+    if (remainder <= 1e-9) {
+        O2Float startX = x + cos(startRadian) * radius;
+        O2Float startY = y + sin(startRadian) * radius;
+
+        if (O2PathIsEmpty(self))
+            O2PathMoveToPoint(self, matrix, startX, startY);
+        else
+            O2PathAddLineToPoint(self, matrix, startX, startY);
+        return;
+    }
 
     // (a rounding error left over from a whole number of quarter turns is no segment)
     for (; remainder > 1e-9; startRadian += delta, remainder -= delta) {

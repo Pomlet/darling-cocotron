@@ -359,9 +359,140 @@ int VGPathCountNumCoordinates(const uint8_t *segments, int numSegments) {
     return coordinates;
 }
 
+// Filling needs only device-space edges. Keep the user-space tessellation for
+// stroking and path queries, whose tangents and dash lengths need finer sampling.
+static double VGPathDistanceToSegmentSquared(O2Point p, O2Point a, O2Point b)
+{
+    double dx = (double)b.x - a.x;
+    double dy = (double)b.y - a.y;
+    double lengthSquared = dx * dx + dy * dy;
+    double t = lengthSquared == 0 ? 0 :
+            (((double)p.x - a.x) * dx + ((double)p.y - a.y) * dy) / lengthSquared;
+    t = fmax(0, fmin(1, t));
+    dx = p.x - (a.x + t * dx);
+    dy = p.y - (a.y + t * dy);
+    return dx * dx + dy * dy;
+}
+
+static O2Point VGPathMidpoint(O2Point a, O2Point b)
+{
+    return O2PointMake(a.x * 0.5 + b.x * 0.5,
+                       a.y * 0.5 + b.y * 0.5);
+}
+
+static void VGPathFillCubic(O2Context_builtin *context, O2Point p0,
+                            O2Point p1, O2Point p2, O2Point p3, unsigned depth)
+{
+    // A Bezier lies inside its control hull. Requiring both internal controls
+    // to lie within 1/256 device pixel of the finite chord also handles loops,
+    // coincident endpoints, and collinear controls beyond the endpoints.
+    const double toleranceSquared = 1.0 / 65536.0;
+    // Eight bisections retain the old maximum of 256 intervals for extreme
+    // curves; at that limit the device-space tolerance is best effort.
+    if (depth == 8 ||
+        (VGPathDistanceToSegmentSquared(p1, p0, p3) <= toleranceSquared &&
+         VGPathDistanceToSegmentSquared(p2, p0, p3) <= toleranceSquared)) {
+        O2DContextAddEdge(context, p0, p3);
+        return;
+    }
+
+    O2Point p01 = VGPathMidpoint(p0, p1);
+    O2Point p12 = VGPathMidpoint(p1, p2);
+    O2Point p23 = VGPathMidpoint(p2, p3);
+    O2Point p012 = VGPathMidpoint(p01, p12);
+    O2Point p123 = VGPathMidpoint(p12, p23);
+    O2Point midpoint = VGPathMidpoint(p012, p123);
+
+    VGPathFillCubic(context, p0, p01, p012, midpoint, depth + 1);
+    VGPathFillCubic(context, midpoint, p123, p23, p3, depth + 1);
+}
+
+static BOOL VGPathFillAdaptive(VGPath *self, O2AffineTransform transform,
+                               O2Context_builtin *context)
+{
+    const unsigned char *elements = O2PathElements(self->_path);
+    const O2Point *points = O2PathPoints(self->_path);
+    size_t count = O2PathNumberOfElements(self->_path);
+    size_t coordinate = 0;
+
+    // Validate before emitting edges so invalid inputs retain the legacy path.
+    // The coordinate limit keeps squared distances and projections finite.
+    if (!isfinite(transform.a) || !isfinite(transform.b) ||
+        !isfinite(transform.c) || !isfinite(transform.d) ||
+        !isfinite(transform.tx) || !isfinite(transform.ty) ||
+        fabs(transform.tx) > 1e100 || fabs(transform.ty) > 1e100)
+        return NO;
+
+    size_t pointCount = O2PathNumberOfPoints(self->_path);
+    for (size_t i = 0; i < pointCount; i++) {
+        O2Point point = O2PointApplyAffineTransform(points[i], transform);
+        if (!isfinite(point.x) || !isfinite(point.y) ||
+            fabs(point.x) > 1e100 || fabs(point.y) > 1e100)
+            return NO;
+    }
+
+    O2Point current = O2PointApplyAffineTransform(O2PointMake(0, 0), transform);
+    O2Point start = current;
+    BOOL open = NO;
+    coordinate = 0;
+
+    for (size_t i = 0; i < count; i++) {
+        switch (elements[i]) {
+        case kO2PathElementMoveToPoint:
+            if (open)
+                O2DContextAddEdge(context, current, start);
+            current = O2PointApplyAffineTransform(points[coordinate++], transform);
+            start = current;
+            open = NO;
+            break;
+
+        case kO2PathElementAddLineToPoint: {
+            O2Point end = O2PointApplyAffineTransform(points[coordinate++], transform);
+            O2DContextAddEdge(context, current, end);
+            current = end;
+            open = YES;
+            break;
+        }
+
+        case kO2PathElementAddQuadCurveToPoint: {
+            O2Point control = O2PointApplyAffineTransform(points[coordinate++], transform);
+            O2Point end = O2PointApplyAffineTransform(points[coordinate++], transform);
+            O2Point c1 = O2PointMake(current.x / 3 + control.x * (2.0 / 3),
+                                    current.y / 3 + control.y * (2.0 / 3));
+            O2Point c2 = O2PointMake(end.x / 3 + control.x * (2.0 / 3),
+                                    end.y / 3 + control.y * (2.0 / 3));
+            VGPathFillCubic(context, current, c1, c2, end, 0);
+            current = end;
+            open = YES;
+            break;
+        }
+
+        case kO2PathElementAddCurveToPoint: {
+            O2Point c1 = O2PointApplyAffineTransform(points[coordinate++], transform);
+            O2Point c2 = O2PointApplyAffineTransform(points[coordinate++], transform);
+            O2Point end = O2PointApplyAffineTransform(points[coordinate++], transform);
+            VGPathFillCubic(context, current, c1, c2, end, 0);
+            current = end;
+            open = YES;
+            break;
+        }
+
+        case kO2PathElementCloseSubpath:
+            O2DContextAddEdge(context, current, start);
+            current = start;
+            open = NO;
+            break;
+        }
+    }
+
+    if (open)
+        O2DContextAddEdge(context, current, start);
+    return YES;
+}
+
 // Tessellates a path for filling and appends resulting edges to a context.
 
-void VGPathFill(VGPath *self, O2AffineTransform pathToSurface,
+static void VGPathFillLegacy(VGPath *self, O2AffineTransform pathToSurface,
                 O2Context_builtin *context)
 {
 
@@ -381,6 +512,14 @@ void VGPathFill(VGPath *self, O2AffineTransform pathToSurface,
 
         p0 = p1;
     }
+}
+
+void VGPathFill(VGPath *self, O2AffineTransform pathToSurface,
+                O2Context_builtin *context)
+{
+    if (self->_vertexCount > 0 ||
+        !VGPathFillAdaptive(self, pathToSurface, context))
+        VGPathFillLegacy(self, pathToSurface, context);
 }
 
 /* Smoothly interpolates between two StrokeVertices. Positions

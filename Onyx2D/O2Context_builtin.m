@@ -42,7 +42,68 @@
 
 void O2DContextClipAndFillEdges(O2Context_builtin *self, int fillRuleMask);
 
+// the context's global alpha (CGContextSetAlpha) scales every
+// paint except image paints, which apply it themselves. This paint wraps another
+// one and multiplies its premultiplied spans by that alpha. Oriel 29983c97.
+@interface O2Paint_globalAlpha : O2Paint {
+  @public
+    O2Paint *_source;
+    O2Float _alpha;
+}
+- initWithPaint: (O2Paint *) paint alpha: (O2Float) alpha;
+@end
+
+@implementation O2Paint_globalAlpha
+
+static int O2ReadGlobalAlpha8u(O2Paint *paint, int x, int y, O2argb8u *span,
+                               int length)
+{
+    O2Paint_globalAlpha *self = (O2Paint_globalAlpha *) paint;
+    int count = O2PaintReadSpan_argb8u_PRE(self->_source, x, y, span, length);
+    unsigned alpha = (unsigned) floor(self->_alpha * 255 + 0.5);
+
+    for (int i = 0; i < count; i++)
+        span[i] = O2argb8uMultiplyByMask8u(span[i], alpha);
+    return count;
+}
+
+static int O2ReadGlobalAlpha32f(O2Paint *paint, int x, int y, O2argb32f *span,
+                                int length)
+{
+    O2Paint_globalAlpha *self = (O2Paint_globalAlpha *) paint;
+    int count = O2PaintReadSpan_largb32f_PRE(self->_source, x, y, span, length);
+
+    for (int i = 0; i < count; i++)
+        span[i] = O2argb32fMultiplyByFloat(span[i], self->_alpha);
+    return count;
+}
+
+- initWithPaint: (O2Paint *) paint alpha: (O2Float) alpha {
+    O2PaintInitWithTransform(self, O2AffineTransformIdentity);
+    _source = O2PaintRetain(paint);
+    _alpha = isfinite(alpha) ? MIN(1, MAX(0, alpha)) : 0;
+    _paint_largb8u_PRE = O2ReadGlobalAlpha8u;
+    _paint_largb32f_PRE = O2ReadGlobalAlpha32f;
+    return self;
+}
+
+- (void) dealloc {
+    O2PaintRelease(_source);
+    [super dealloc];
+}
+
+@end
+
 @implementation O2Context_builtin
+
+// the clip realization is recomputed from the phases
+// after anything else changed the viewport or the mask.
+static void O2ContextInvalidateRealizedClip(O2Context_builtin *self) {
+    [self->_realizedClipPhases release];
+    self->_realizedClipPhases = nil;
+}
+
+static void O2ContextClearSavedClips(O2Context_builtin *self);
 
 + (BOOL) canInitBitmap {
     return YES;
@@ -64,7 +125,9 @@ void O2DContextClipAndFillEdges(O2Context_builtin *self, int fillRuleMask);
 }
 
 - initWithSurface: (O2Surface *) surface flipped: (BOOL) flipped {
-    [super initWithSurface: surface flipped: flipped];
+    self = [super initWithSurface: surface flipped: flipped];
+    if (self == nil)
+        return nil;
 
     _clipMask = nil;
 
@@ -98,6 +161,9 @@ void O2DContextClipAndFillEdges(O2Context_builtin *self, int fillRuleMask);
 
 - (void) dealloc {
     [_clipMask release];
+    [_realizedClipPhases release];
+    O2ContextClearSavedClips(self);
+    free(_savedClips);
     [_paint release];
 
     if (_edges != NULL) {
@@ -130,6 +196,17 @@ void O2DContextClipAndFillEdges(O2Context_builtin *self, int fillRuleMask);
 {
     [_surface setWidth: width height: height reallocateOnlyIfRequired: roir];
     [self reallocateForSurface];
+    // the viewport is reset below, and a clip mask of
+    // the old size would be read out of bounds.
+    O2ContextInvalidateRealizedClip(self);
+    O2ContextClearSavedClips(self);
+    if (_clipMask != nil &&
+        (O2ImageGetWidth(_clipMask) != O2ImageGetWidth(_surface) ||
+         O2ImageGetHeight(_clipMask) != O2ImageGetHeight(_surface)))
+    {
+        [_clipMask release];
+        _clipMask = nil;
+    }
     O2RasterizerSetViewport(self, 0, 0, O2ImageGetWidth(_surface),
                             O2ImageGetHeight(_surface));
     O2AffineTransform flip = {1, 0, 0, -1, 0, O2ImageGetHeight(_surface)};
@@ -154,8 +231,18 @@ void O2DContextClipAndFillEdges(O2Context_builtin *self, int fillRuleMask);
 - (O2ContextRef) createCompatibleContextWithSize: (O2Size) size
                                           unused: (NSDictionary *) unused
 {
+    // no context for an empty or non-finite size, nor
+    // when the surface cannot be allocated, instead of a context drawing
+    // into no surface. Oriel fee6a6fd.
+    if (!isfinite(size.width) || !isfinite(size.height) ||
+        size.width <= 0 || size.height <= 0)
+        return NULL;
+
     O2Surface *surface = [self createSurfaceWithWidth: ceil(size.width)
                                                height: ceil(size.height)];
+    if (surface == nil)
+        return NULL;
+
     O2ContextRef result = [[[self class] alloc] initWithSurface: surface
                                                         flipped: NO];
     [surface release];
@@ -224,6 +311,7 @@ void O2DContextClipAndFillEdges(O2Context_builtin *self, int fillRuleMask);
 }
 
 void O2ContextDeviceClipReset_builtin(O2Context_builtin *self) {
+    O2ContextInvalidateRealizedClip(self);
     O2RasterizerSetViewport(self, 0, 0, O2ImageGetWidth(self->_surface),
                             O2ImageGetHeight(self->_surface));
 }
@@ -245,71 +333,121 @@ ONYX2D_STATIC void O2ContextClipViewportToPath(O2Context_builtin *self,
     self->_vpheight = viewport.size.height;
 }
 
+// a clip that cannot be realized, for want of memory,
+// clips everything away rather than letting drawing through unclipped.
+// Oriel b6603e6d.
+static void O2ContextClipAway(O2Context_builtin *self) {
+    O2RasterizerSetViewport(self, 0, 0, 0, 0);
+}
+
+static O2Surface *O2ContextCreateClipMask(size_t width, size_t height) {
+    O2ColorSpaceRef gray = O2ColorSpaceCreateDeviceGray();
+    O2Surface *mask = [[O2Surface alloc] initWithBytes: NULL
+                                                 width: width
+                                                height: height
+                                      bitsPerComponent: 8
+                                           bytesPerRow: 0
+                                            colorSpace: gray
+                                            bitmapInfo: kO2ImageAlphaNone];
+
+    O2ColorSpaceRelease(gray);
+    if (mask != nil && O2SurfaceGetPixelBytes(mask) == NULL) {
+        [mask release];
+        mask = nil;
+    }
+    return mask;
+}
+
+static BOOL O2ContextSavedClipsShareMask(O2Context_builtin *self,
+                                         O2Surface *mask)
+{
+    for (unsigned i = 0; i < self->_savedClipCount; i++)
+        if (self->_savedClips[i].mask == mask)
+            return YES;
+
+    return NO;
+}
+
+// the clip mask a new clip is multiplied into, created
+// fully open the first time, and copied first while a saved clip shares
+// it; nil when it cannot be allocated.
+static O2Surface *O2ContextClipMaskForWriting(O2Context_builtin *self) {
+    size_t width = O2ImageGetWidth(self->_surface);
+    size_t height = O2ImageGetHeight(self->_surface);
+
+    if (self->_clipMask == nil && width != 0 && height != 0) {
+        self->_clipMask = O2ContextCreateClipMask(width, height);
+        if (self->_clipMask != nil)
+            memset(O2SurfaceGetPixelBytes(self->_clipMask), 0xFF,
+                   O2SurfaceGetBytesPerRow(self->_clipMask) * height);
+    } else if (self->_clipMask != nil &&
+               O2ContextSavedClipsShareMask(self, self->_clipMask))
+    {
+        O2Surface *copy = O2ContextCreateClipMask(width, height);
+
+        if (copy != nil)
+            memcpy(O2SurfaceGetPixelBytes(copy),
+                   O2SurfaceGetPixelBytes(self->_clipMask),
+                   O2SurfaceGetBytesPerRow(copy) * height);
+        [self->_clipMask release];
+        self->_clipMask = copy;
+    }
+    return self->_clipMask;
+}
+
 /* Clipping to a path keeps the area the path covers, with the coverage of its
    edge pixels, in the per pixel clip mask that masks and earlier paths also
    use. An axis aligned rectangle only narrows the viewport, as before, so
    the common rectangular clips need no mask. The path is in device space. */
-ONYX2D_STATIC void O2ContextClipToPathShape(O2Context_builtin *self,
+ONYX2D_STATIC BOOL O2ContextClipToPathShape(O2Context_builtin *self,
                                             O2Path *path, BOOL evenOdd)
 {
     O2Rect rect;
 
-    if (O2PathIsRect(path, &rect)) {
-        O2ContextClipViewportToPath(self, path);
-        return;
-    }
     O2ContextClipViewportToPath(self, path);
+    if (O2PathIsRect(path, &rect))
+        return YES;
 
     size_t width = O2ImageGetWidth(self->_surface);
     size_t height = O2ImageGetHeight(self->_surface);
 
-    if (width == 0 || height == 0)
-        return;
+    // the coverage is rendered only inside the viewport,
+    // which now holds the path's bounds intersected with every earlier
+    // clip; nothing is drawn outside it. Oriel 57daa1e9.
+    long x0 = MAX(0, (long) self->_vpx);
+    long y0 = MAX(0, (long) self->_vpy);
+    long x1 = MIN((long) width, (long) self->_vpx + self->_vpwidth);
+    long y1 = MIN((long) height, (long) self->_vpy + self->_vpheight);
+    long boxWidth = x1 - x0, boxHeight = y1 - y0;
 
-    if (self->_clipMask == nil) {
-        O2ColorSpaceRef gray = O2ColorSpaceCreateDeviceGray();
+    if (boxWidth <= 0 || boxHeight <= 0)
+        return YES;
 
-        self->_clipMask = [[O2Surface alloc] initWithBytes: NULL
-                                                     width: width
-                                                    height: height
-                                          bitsPerComponent: 8
-                                               bytesPerRow: 0
-                                                colorSpace: gray
-                                                bitmapInfo: kO2ImageAlphaNone];
-        O2ColorSpaceRelease(gray);
-        if (self->_clipMask == nil)
-            return;
-        memset(O2SurfaceGetPixelBytes(self->_clipMask), 0xFF,
-               O2SurfaceGetBytesPerRow(self->_clipMask) * height);
+    O2Surface *mask = O2ContextClipMaskForWriting(self);
+
+    if (mask == nil) {
+        O2ContextClipAway(self);
+        return NO;
     }
 
-    uint8_t *bytes = O2SurfaceGetPixelBytes(self->_clipMask);
-    size_t bytesPerRow = O2SurfaceGetBytesPerRow(self->_clipMask);
-
-    // The area the path can cover, in whole pixels of the surface.
-    O2Rect box = O2PathGetBoundingBox(path);
-    long x0 = MAX(0, (long) floor(box.origin.x));
-    long y0 = MAX(0, (long) floor(box.origin.y));
-    long x1 = MIN((long) width, (long) ceil(box.origin.x + box.size.width));
-    long y1 = MIN((long) height, (long) ceil(box.origin.y + box.size.height));
-    long boxWidth = x1 - x0, boxHeight = y1 - y0;
+    uint8_t *bytes = O2SurfaceGetPixelBytes(mask);
+    size_t bytesPerRow = O2SurfaceGetBytesPerRow(mask);
 
     // Everything outside the area is clipped away.
     for (long y = 0; y < (long) height; y++) {
         uint8_t *line = bytes + y * bytesPerRow;
 
-        if (y < y0 || y >= y1 || boxWidth <= 0) {
+        if (y < y0 || y >= y1) {
             memset(line, 0, width);
         } else {
             memset(line, 0, x0);
             memset(line + x1, 0, width - x1);
         }
     }
-    if (boxWidth <= 0 || boxHeight <= 0)
-        return;
 
     // Coverage of the path, rendered white on black by the context's own
-    // anti-aliasing rasterizer into a surface of the area's size.
+    // anti-aliasing rasterizer into a surface of the area's size, which
+    // O2Surface allocates zeroed (Oriel 88ecffe3).
     O2ColorSpaceRef gray = O2ColorSpaceCreateDeviceGray();
     O2Surface *coverage = [[O2Surface alloc] initWithBytes: NULL
                                                      width: boxWidth
@@ -320,16 +458,29 @@ ONYX2D_STATIC void O2ContextClipToPathShape(O2Context_builtin *self,
                                                 bitmapInfo: kO2ImageAlphaNone];
 
     O2ColorSpaceRelease(gray);
-    if (coverage == nil)
-        return;
-    memset(O2SurfaceGetPixelBytes(coverage), 0,
-           O2SurfaceGetBytesPerRow(coverage) * boxHeight);
 
     // The path is in device space, which is what the coverage surface is in as
     // well: its context must not flip it a second time.
-    O2Context_builtin *context = [[[self class] alloc] initWithSurface: coverage
-                                                               flipped: YES];
+    O2Context_builtin *context = nil;
+
+    if (coverage != nil && O2SurfaceGetPixelBytes(coverage) != NULL)
+        context = [[[self class] alloc] initWithSurface: coverage flipped: YES];
+    if (context == nil) {
+        [coverage release];
+        O2ContextClipAway(self);
+        return NO;
+    }
+
     O2MutablePathRef moved = O2PathCreateMutableCopy(path);
+
+    // the clip edge is anti-aliased only when the
+    // clipping context is, at its quality, as a fill there would be.
+    // Oriel c8f835bb.
+    O2GState *state = O2ContextCurrentGState(self);
+    O2GState *coverageState = O2ContextCurrentGState(context);
+
+    [coverageState setShouldAntialias: state->_shouldAntialias];
+    coverageState->_antialiasingQuality = state->_antialiasingQuality;
 
     O2PathApplyTransform(moved, O2AffineTransformMakeTranslation(-x0, -y0));
     O2ContextAddPath(context, moved);
@@ -352,53 +503,300 @@ ONYX2D_STATIC void O2ContextClipToPathShape(O2Context_builtin *self,
     }
     O2ContextRelease(context);
     [coverage release];
+    return YES;
 }
 
 void O2ContextDeviceClipToNonZeroPath_builtin(O2Context_builtin *self,
                                               O2Path *path)
 {
+    O2ContextInvalidateRealizedClip(self);
     O2ContextClipToPathShape(self, path, NO);
 }
 
 void O2ContextDeviceClipToEvenOddPath_builtin(O2Context_builtin *self,
                                               O2Path *path)
 {
+    O2ContextInvalidateRealizedClip(self);
     O2ContextClipToPathShape(self, path, YES);
 }
 
-static void O2ContextDeviceClipToMask_builtin(O2Context_builtin *self,
+static BOOL O2ContextDeviceClipToMask_builtin(O2Context_builtin *self,
                                               O2ClipPhase *phase);
 
+static O2ClipRealization O2ContextClipRealization(O2Context_builtin *self,
+                                                  O2GState *gState)
+{
+    O2ClipRealization result = {
+        O2ImageGetWidth(self->_surface), O2ImageGetHeight(self->_surface),
+        gState->_shouldAntialias, gState->_antialiasingQuality,
+        gState->_interpolationQuality};
+
+    return result;
+}
+
+static BOOL O2ClipRealizationEqual(O2ClipRealization a, O2ClipRealization b) {
+    return a.width == b.width && a.height == b.height &&
+           a.shouldAntialias == b.shouldAntialias &&
+           a.antialiasingQuality == b.antialiasingQuality &&
+           a.interpolationQuality == b.interpolationQuality;
+}
+
+// A rectangle only narrows the viewport; other phases write the mask.
+static BOOL O2ClipPhaseIsRect(O2ClipPhase *phase) {
+    int type = O2ClipPhasePhaseType(phase);
+    O2Rect rect;
+
+    return (type == O2ClipPhaseNonZeroPath || type == O2ClipPhaseEOPath) &&
+           O2PathIsRect(O2ClipPhaseObject(phase), &rect);
+}
+
+static BOOL O2ClipPhasesAreRects(NSArray *phases, NSUInteger start) {
+    for (NSUInteger i = start; i < [phases count]; i++)
+        if (!O2ClipPhaseIsRect([phases objectAtIndex: i]))
+            return NO;
+
+    return YES;
+}
+
+static BOOL O2ContextApplyClipPhase(O2Context_builtin *self,
+                                    O2ClipPhase *phase)
+{
+    switch (O2ClipPhasePhaseType(phase)) {
+
+    case O2ClipPhaseNonZeroPath:
+        return O2ContextClipToPathShape(self, O2ClipPhaseObject(phase), NO);
+
+    case O2ClipPhaseEOPath:
+        return O2ContextClipToPathShape(self, O2ClipPhaseObject(phase), YES);
+
+    case O2ClipPhaseMask:
+        return O2ContextDeviceClipToMask_builtin(self, phase);
+    }
+    return YES;
+}
+
+// The viewport the first count phases leave; masks do not narrow it.
+static void O2ContextClipViewportToPhases(O2Context_builtin *self,
+                                          NSArray *phases, NSUInteger count)
+{
+    O2RasterizerSetViewport(self, 0, 0, O2ImageGetWidth(self->_surface),
+                            O2ImageGetHeight(self->_surface));
+    for (NSUInteger i = 0; i < count; i++) {
+        O2ClipPhase *phase = [phases objectAtIndex: i];
+        int type = O2ClipPhasePhaseType(phase);
+
+        if (type == O2ClipPhaseNonZeroPath || type == O2ClipPhaseEOPath)
+            O2ContextClipViewportToPath(self, O2ClipPhaseObject(phase));
+    }
+}
+
+/* views clip again to new phase objects for the same
+   shapes, so phases also match when they clip to equal paths, or to the
+   same unchangeable mask image in the same place. Oriel 402c4d4b. */
+static BOOL O2ClipPhasesEquivalent(O2ClipPhase *a, O2ClipPhase *b) {
+    if (a == b)
+        return YES;
+
+    int type = O2ClipPhasePhaseType(a);
+    id object = O2ClipPhaseObject(a), other = O2ClipPhaseObject(b);
+
+    if (type != O2ClipPhasePhaseType(b))
+        return NO;
+    if (type == O2ClipPhaseNonZeroPath || type == O2ClipPhaseEOPath)
+        return object == other ||
+               (object != nil && other != nil && O2PathEqualToPath(object, other));
+    if (type != O2ClipPhaseMask || object != other ||
+        !O2SurfaceImageIsImmutableSnapshot(object))
+        return NO;
+
+    O2Rect r = O2ClipPhaseRect(a), q = O2ClipPhaseRect(b);
+    O2AffineTransform s = O2ClipPhaseTransform(a), t = O2ClipPhaseTransform(b);
+
+    return r.origin.x == q.origin.x && r.origin.y == q.origin.y &&
+           r.size.width == q.size.width && r.size.height == q.size.height &&
+           s.a == t.a && s.b == t.b && s.c == t.c && s.d == t.d &&
+           s.tx == t.tx && s.ty == t.ty;
+}
+
+static NSUInteger O2ClipPhasesCommonPrefix(NSArray *a, NSArray *b) {
+    NSUInteger count = MIN([a count], [b count]), i;
+
+    for (i = 0; i < count; i++)
+        if (!O2ClipPhasesEquivalent([a objectAtIndex: i], [b objectAtIndex: i]))
+            break;
+
+    return i;
+}
+
+/* realized clips with a mask are kept, newest last, so
+   that restoring an ancestor of a masked clip, or clipping a sibling under
+   it, does not rasterize the ancestor's paths and masks again. Masks are
+   only read once saved; a clip written into a saved mask writes a copy.
+   Bounded by count and by mask memory. Oriel 615e70e9. */
+enum {
+    O2SavedClipCapacity = 16,
+    O2SavedClipBytes = 64 * 1024 * 1024
+};
+
+static void O2SavedClipRelease(O2SavedClip *saved) {
+    [saved->phases release];
+    [saved->mask release];
+}
+
+static void O2ContextRemoveSavedClip(O2Context_builtin *self, unsigned index) {
+    O2SavedClipRelease(&self->_savedClips[index]);
+    self->_savedClipCount--;
+    memmove(self->_savedClips + index, self->_savedClips + index + 1,
+            (self->_savedClipCount - index) * sizeof(O2SavedClip));
+}
+
+static void O2ContextClearSavedClips(O2Context_builtin *self) {
+    while (self->_savedClipCount > 0)
+        O2ContextRemoveSavedClip(self, self->_savedClipCount - 1);
+}
+
+static void O2ContextSaveRealizedClip(O2Context_builtin *self) {
+    if (self->_realizedClipPhases == nil || self->_clipMask == nil)
+        return;
+
+    for (unsigned i = 0; i < self->_savedClipCount; i++) {
+        O2SavedClip *saved = &self->_savedClips[i];
+
+        if (saved->mask == self->_clipMask && saved->vpx == self->_vpx &&
+            saved->vpy == self->_vpy && saved->vpwidth == self->_vpwidth &&
+            saved->vpheight == self->_vpheight &&
+            [saved->phases count] == [self->_realizedClipPhases count])
+            return;
+    }
+
+    size_t maskBytes = O2SurfaceGetBytesPerRow(self->_clipMask) *
+                       O2ImageGetHeight(self->_clipMask);
+    unsigned limit = maskBytes > O2SavedClipBytes
+            ? 0 : MIN(O2SavedClipCapacity, O2SavedClipBytes / MAX(maskBytes, 1));
+
+    if (limit == 0)
+        return;
+    if (self->_savedClips == NULL) {
+        self->_savedClips = malloc(O2SavedClipCapacity * sizeof(O2SavedClip));
+        if (self->_savedClips == NULL)
+            return;
+    }
+    while (self->_savedClipCount >= limit)
+        O2ContextRemoveSavedClip(self, 0);
+
+    O2SavedClip *saved = &self->_savedClips[self->_savedClipCount++];
+
+    saved->phases = [self->_realizedClipPhases retain];
+    saved->mask = [self->_clipMask retain];
+    saved->vpx = self->_vpx;
+    saved->vpy = self->_vpy;
+    saved->vpwidth = self->_vpwidth;
+    saved->vpheight = self->_vpheight;
+    saved->realization = self->_realizedClip;
+}
+
+/* Restores the saved clip that has the most phases in common with phases,
+   provided the phases it has beyond those are rectangles, if that is more
+   than minimum. Returns how many phases it realized, or 0. */
+static NSUInteger O2ContextRestoreSavedClip(O2Context_builtin *self,
+                                            NSArray *phases,
+                                            O2ClipRealization realization,
+                                            NSUInteger minimum)
+{
+    unsigned best = 0;
+    NSUInteger bestCommon = minimum;
+
+    for (unsigned i = 0; i < self->_savedClipCount; i++) {
+        O2SavedClip *saved = &self->_savedClips[i];
+
+        if (!O2ClipRealizationEqual(saved->realization, realization))
+            continue;
+
+        NSUInteger common = O2ClipPhasesCommonPrefix(saved->phases, phases);
+
+        if (common > bestCommon && O2ClipPhasesAreRects(saved->phases, common)) {
+            best = i;
+            bestCommon = common;
+        }
+    }
+    if (bestCommon == minimum)
+        return 0;
+
+    O2SavedClip found = self->_savedClips[best];
+
+    // Most recently used last.
+    memmove(self->_savedClips + best, self->_savedClips + best + 1,
+            (self->_savedClipCount - best - 1) * sizeof(O2SavedClip));
+    self->_savedClips[self->_savedClipCount - 1] = found;
+
+    [found.mask retain];
+    [self->_clipMask release];
+    self->_clipMask = found.mask;
+    if (bestCommon == [found.phases count])
+        O2RasterizerSetViewport(self, found.vpx, found.vpy, found.vpwidth,
+                                found.vpheight);
+    else
+        O2ContextClipViewportToPhases(self, phases, bestCommon);
+    return bestCommon;
+}
+
+/* realizing a clip rasterizes every curved path and
+   resamples every mask of it, and restoring a graphics state realizes the
+   restored clip again. Phases are shared between a state and the states
+   saved from it, so the clip realized last is reused for the phases it has
+   in common with the new clip, as long as the phases it has beyond those
+   are rectangles, which only narrowed the viewport: restoring a state, or
+   clipping a sibling view to another rectangle, then touches no mask, and
+   adding clips applies only the added phases. Clips realized with a mask
+   are also kept to restore from. Oriel 8959e389, 7e901005, 615e70e9. */
 - (void) clipToState: (O2ClipState *) clipState {
     O2GState *gState = O2ContextCurrentGState(self);
     NSArray *phases = [O2GStateClipState(gState) clipPhases];
-    int i, count = [phases count];
+    NSUInteger count = [phases count], start = 0;
+    O2ClipRealization realization = O2ContextClipRealization(self, gState);
 
-    O2ContextDeviceClipReset_builtin(self);
-    [_clipMask release];
-    _clipMask = nil;
+    if (_realizedClipPhases != nil &&
+        O2ClipRealizationEqual(_realizedClip, realization))
+    {
+        NSUInteger realizedCount = [_realizedClipPhases count];
+        NSUInteger common = O2ClipPhasesCommonPrefix(_realizedClipPhases, phases);
 
-    for (i = 0; i < count; i++) {
-        O2ClipPhase *phase = [phases objectAtIndex: i];
-        O2Path *path;
-
-        switch (O2ClipPhasePhaseType(phase)) {
-
-        case O2ClipPhaseNonZeroPath:;
-            path = O2ClipPhaseObject(phase);
-            O2ContextDeviceClipToNonZeroPath_builtin(self, path);
-            break;
-
-        case O2ClipPhaseEOPath:;
-            path = O2ClipPhaseObject(phase);
-            O2ContextDeviceClipToEvenOddPath_builtin(self, path);
-            break;
-
-        case O2ClipPhaseMask:
-            O2ContextDeviceClipToMask_builtin(self, phase);
-            break;
-        }
+        if (common == realizedCount && common == count)
+            return;
+        if (O2ClipPhasesAreRects(_realizedClipPhases, common))
+            start = common;
     }
+
+    O2ContextSaveRealizedClip(self);
+
+    NSUInteger restored =
+            O2ContextRestoreSavedClip(self, phases, realization, start);
+
+    if (restored > 0)
+        start = restored;
+    else if (start > 0 && start < [_realizedClipPhases count])
+        O2ContextClipViewportToPhases(self, phases, start);
+
+    if (start == 0) {
+        O2ContextDeviceClipReset_builtin(self);
+        [_clipMask release];
+        _clipMask = nil;
+    }
+
+    BOOL realized = YES;
+
+    for (NSUInteger i = start; i < count; i++)
+        if (!O2ContextApplyClipPhase(self, [phases objectAtIndex: i]))
+            realized = NO;
+
+    [_realizedClipPhases release];
+    if (!realized)
+        _realizedClipPhases = nil;
+    else if (phases != nil)
+        _realizedClipPhases = [phases copy];
+    else
+        _realizedClipPhases = [[NSArray alloc] init];
+    _realizedClip = realization;
 }
 
 ONYX2D_STATIC O2Paint *paintFromColor(O2Context_builtin *self, O2ColorRef color,
@@ -438,10 +836,25 @@ ONYX2D_STATIC O2Paint *paintFromColor(O2Context_builtin *self, O2ColorRef color,
         // do save/restore? probably pointless
         [pattern drawInContext: context];
 
+        // the pattern color's alpha applies to the tile, and an
+        // uncolored (stencil) pattern is painted in the components of the color, read
+        // through the pattern space's base space. Oriel dcb24f71.
+        O2Float rgb[4] = {0, 0, 0, 1};
+        BOOL stencil = !O2PatternIsColored(pattern);
+        if (stencil) {
+            O2ColorSpaceRef base =
+                    O2ColorSpaceGetBaseColorSpace(O2ColorGetColorSpace(color));
+            if (base == NULL || !O2ColorConvertComponentsToDeviceRGB(
+                                        base, O2ColorGetComponents(color), rgb))
+                NSLog(@"Unsupported pattern base color space; using black tint");
+        }
+
         result = [[O2Paint_pattern alloc]
                           initWithImage: surface
                 surfaceToPaintTransform: surfaceToPaintMatrix
-                                  phase: O2GStatePatternPhase(gState)];
+                                  phase: O2GStatePatternPhase(gState)
+                                  alpha: O2ColorGetAlpha(color)
+                                   tint: stencil ? rgb : NULL];
 
         O2ContextRelease(context);
         [surface release];
@@ -871,11 +1284,92 @@ static uint8_t O2ClipMaskCoverage(O2Image *image, O2argb8u pixel) {
     }
 }
 
+// the coverage of up to two rows of a mask image, each
+// read and converted once, so that the device pixels sampling the same rows
+// do not decode them again. Without row storage (a rotated mask, or no
+// memory) single samples are read. Oriel 13eb4405, 815cedf8.
+typedef struct {
+    O2Image *image;
+    long width;
+    long height;
+    O2argb8u *pixels;
+    uint8_t *coverage;
+    long rowIndex[2];
+    int nextSlot;
+} O2ClipMaskRows;
+
+static uint8_t O2ClipMaskRowsAt(O2ClipMaskRows *rows, long u, long v) {
+    if (rows->coverage == NULL) {
+        O2argb8u pixel;
+        O2argb8u *direct =
+                O2Image_read_argb8u(rows->image, (int) u, (int) v, &pixel, 1);
+
+        return O2ClipMaskCoverage(rows->image,
+                                  direct != NULL ? direct[0] : pixel);
+    }
+
+    for (int slot = 0; slot < 2; slot++)
+        if (rows->rowIndex[slot] == v)
+            return rows->coverage[slot * rows->width + u];
+
+    int slot = rows->nextSlot;
+    uint8_t *line = rows->coverage + slot * rows->width;
+    O2argb8u *pixels = O2Image_read_argb8u(rows->image, 0, (int) v,
+                                           rows->pixels, (int) rows->width);
+
+    if (pixels == NULL)
+        pixels = rows->pixels;
+    for (long i = 0; i < rows->width; i++)
+        line[i] = O2ClipMaskCoverage(rows->image, pixels[i]);
+
+    rows->rowIndex[slot] = v;
+    rows->nextSlot = 1 - slot;
+    return line[u];
+}
+
+// the coverage of the mask image at a point of it. A
+// scaled mask is interpolated between the four nearest samples, as an image
+// drawn at that quality is, unless the context's interpolation quality is
+// none; a point on a sample's centre needs no interpolation. Oriel
+// ebb94038, 3014196f.
+static uint8_t O2ClipMaskSample(O2ClipMaskRows *rows, O2Point p,
+                                BOOL interpolate)
+{
+    if (!(p.x >= 0 && p.y >= 0 && p.x < rows->width && p.y < rows->height))
+        return 0;
+    if (!interpolate)
+        return O2ClipMaskRowsAt(rows, (long) p.x, (long) p.y);
+
+    O2Float u = p.x - 0.5, v = p.y - 0.5;
+    long iu = (long) floor(u), iv = (long) floor(v);
+    O2Float fx = u - iu, fy = v - iv;
+    long u0 = MAX(0, iu), u1 = MIN(rows->width - 1, iu + 1);
+    long v0 = MAX(0, iv), v1 = MIN(rows->height - 1, iv + 1);
+
+    if (fx == 0 && fy == 0)
+        return O2ClipMaskRowsAt(rows, u0, v0);
+
+    O2Float top = O2ClipMaskRowsAt(rows, u0, v0) * (1 - fx) +
+                  O2ClipMaskRowsAt(rows, u1, v0) * fx;
+    O2Float bottom = O2ClipMaskRowsAt(rows, u0, v1) * (1 - fx) +
+                     O2ClipMaskRowsAt(rows, u1, v1) * fx;
+
+    return (uint8_t) floor(top * (1 - fy) + bottom * fy + 0.5);
+}
+
+static BOOL O2AffineTransformIsUsable(O2AffineTransform t) {
+    O2Float determinant = t.a * t.d - t.b * t.c;
+
+    return isfinite(t.a) && isfinite(t.b) && isfinite(t.c) && isfinite(t.d) &&
+           isfinite(t.tx) && isfinite(t.ty) && isfinite(determinant) &&
+           determinant != 0;
+}
+
 // Clipping to a mask keeps only the area of the mask image, weighted by its
 // coverage, so the result is kept per device pixel and multiplied into what
 // earlier masks left. Where a pixel of the surface falls outside the image
 // nothing is painted.
-static void O2ContextDeviceClipToMask_builtin(O2Context_builtin *self,
+static BOOL O2ContextDeviceClipToMask_builtin(O2Context_builtin *self,
                                               O2ClipPhase *phase)
 {
     O2Image *image = O2ClipPhaseObject(phase);
@@ -884,98 +1378,142 @@ static void O2ContextDeviceClipToMask_builtin(O2Context_builtin *self,
     size_t width = O2ImageGetWidth(self->_surface);
     size_t height = O2ImageGetHeight(self->_surface);
     O2Rect rect = O2ClipPhaseRect(phase);
+    O2Surface *mask = O2ContextClipMaskForWriting(self);
 
-    if (width == 0 || height == 0)
-        return;
-
-    if (self->_clipMask == nil) {
-        O2ColorSpaceRef gray = O2ColorSpaceCreateDeviceGray();
-
-        self->_clipMask = [[O2Surface alloc] initWithBytes: NULL
-                                                     width: width
-                                                    height: height
-                                          bitsPerComponent: 8
-                                               bytesPerRow: 0
-                                                colorSpace: gray
-                                                bitmapInfo: kO2ImageAlphaNone];
-        O2ColorSpaceRelease(gray);
-        if (self->_clipMask == nil)
-            return;
-        memset(O2SurfaceGetPixelBytes(self->_clipMask), 0xFF,
-               O2SurfaceGetBytesPerRow(self->_clipMask) * height);
+    if (mask == nil) {
+        O2ContextClipAway(self);
+        return NO;
     }
 
-    uint8_t *bytes = O2SurfaceGetPixelBytes(self->_clipMask);
-    size_t bytesPerRow = O2SurfaceGetBytesPerRow(self->_clipMask);
-    O2AffineTransform imageToSurface = createImageToSurfaceTransform(
-            image, rect, O2ClipPhaseTransform(phase));
-    O2AffineTransform surfaceToImage = O2AffineTransformInvert(imageToSurface);
-
+    uint8_t *bytes = O2SurfaceGetPixelBytes(mask);
+    size_t bytesPerRow = O2SurfaceGetBytesPerRow(mask);
     BOOL degenerate = imageWidth == 0 || imageHeight == 0 ||
+                      imageWidth > INT_MAX || imageHeight > INT_MAX ||
                       rect.size.width == 0 || rect.size.height == 0;
+    O2AffineTransform imageToSurface = O2AffineTransformIdentity;
+    O2AffineTransform surfaceToImage = O2AffineTransformIdentity;
 
-    // The area of the image on the surface, in whole pixels.
-    O2Point corners[4] = {
-        O2PointMake(0, 0), O2PointMake(imageWidth, 0),
-        O2PointMake(imageWidth, imageHeight), O2PointMake(0, imageHeight)};
-    O2Float minX = 0, maxX = 0, minY = 0, maxY = 0;
-    for (int i = 0; i < 4; i++) {
-        O2Point p = O2PointApplyAffineTransform(corners[i], imageToSurface);
-        if (i == 0 || p.x < minX)
-            minX = p.x;
-        if (i == 0 || p.x > maxX)
-            maxX = p.x;
-        if (i == 0 || p.y < minY)
-            minY = p.y;
-        if (i == 0 || p.y > maxY)
-            maxY = p.y;
+    // a singular or non-finite mapping covers no pixel.
+    // Oriel 57daa1e9.
+    if (!degenerate) {
+        imageToSurface = createImageToSurfaceTransform(
+                image, rect, O2ClipPhaseTransform(phase));
+        surfaceToImage = O2AffineTransformInvert(imageToSurface);
+        degenerate = !O2AffineTransformIsUsable(imageToSurface) ||
+                     !O2AffineTransformIsUsable(surfaceToImage);
     }
-    long x0 = degenerate ? 0 : MAX(0, (long) floor(minX));
-    long x1 = degenerate ? 0 : MIN((long) width, (long) ceil(maxX));
-    long y0 = degenerate ? 0 : MAX(0, (long) floor(minY));
-    long y1 = degenerate ? 0 : MIN((long) height, (long) ceil(maxY));
 
-    O2argb8u *row = malloc(imageWidth * sizeof(O2argb8u));
-    long rowIndex = -1;
+    // The area of the image on the surface, in whole pixels, one more on
+    // each side for rounding, and only inside the
+    // viewport: nothing is drawn outside it.
+    O2Float minX = 0, maxX = 0, minY = 0, maxY = 0;
+
+    if (!degenerate) {
+        O2Point corners[4] = {
+            O2PointMake(0, 0), O2PointMake(imageWidth, 0),
+            O2PointMake(imageWidth, imageHeight), O2PointMake(0, imageHeight)};
+
+        for (int i = 0; i < 4; i++) {
+            O2Point p = O2PointApplyAffineTransform(corners[i], imageToSurface);
+
+            if (i == 0 || p.x < minX)
+                minX = p.x;
+            if (i == 0 || p.x > maxX)
+                maxX = p.x;
+            if (i == 0 || p.y < minY)
+                minY = p.y;
+            if (i == 0 || p.y > maxY)
+                maxY = p.y;
+        }
+    }
+
+    O2Float left = MAX(0, self->_vpx);
+    O2Float top = MAX(0, self->_vpy);
+    O2Float right = MIN((O2Float) width, (O2Float) self->_vpx + self->_vpwidth);
+    O2Float bottom =
+            MIN((O2Float) height, (O2Float) self->_vpy + self->_vpheight);
+    long x0 = degenerate ? 0 : (long) MAX(left, MIN(right, floor(minX) - 1));
+    long x1 = degenerate ? 0 : (long) MAX(left, MIN(right, ceil(maxX) + 1));
+    long y0 = degenerate ? 0 : (long) MAX(top, MIN(bottom, floor(minY) - 1));
+    long y1 = degenerate ? 0 : (long) MAX(top, MIN(bottom, ceil(maxY) + 1));
+
+    // an unscaled mask moved by whole pixels, perhaps
+    // flipped, maps each device pixel onto one sample, so its rows are read
+    // as spans. Oriel f3b52fc0.
+    O2AffineTransform s = surfaceToImage;
+    BOOL aligned = !degenerate && s.a == 1 && s.b == 0 && s.c == 0 &&
+                   (s.d == 1 || s.d == -1) && floor(s.tx) == s.tx &&
+                   floor(s.ty) == s.ty && fabs(s.tx) < INT_MAX / 2 &&
+                   fabs(s.ty) < INT_MAX / 2;
+
+    if (aligned) {
+        long imageTop = s.d == 1 ? (long) -s.ty : (long) s.ty - (long) imageHeight;
+
+        x0 = MAX(x0, MIN(x1, (long) -s.tx));
+        x1 = MAX(x0, MIN(x1, (long) imageWidth - (long) s.tx));
+        y0 = MAX(y0, MIN(y1, imageTop));
+        y1 = MAX(y0, MIN(y1, imageTop + (long) imageHeight));
+    }
+
+    O2ClipMaskRows rows = {
+        .image = image,
+        .width = (long) imageWidth,
+        .height = (long) imageHeight,
+        .rowIndex = {-1, -1}};
+
+    if (!degenerate && s.b == 0 && s.c == 0) {
+        rows.pixels = malloc(imageWidth * sizeof(O2argb8u));
+        rows.coverage = malloc(imageWidth * 2);
+        if (rows.pixels == NULL || rows.coverage == NULL) {
+            free(rows.pixels);
+            free(rows.coverage);
+            rows.pixels = NULL;
+            rows.coverage = NULL;
+        }
+    }
+
+    BOOL interpolate =
+            O2ContextCurrentGState(self)->_interpolationQuality !=
+            kO2InterpolationNone;
 
     for (long y = 0; y < (long) height; y++) {
         uint8_t *line = bytes + y * bytesPerRow;
 
-        if (y < y0 || y >= y1) {
+        if (y < y0 || y >= y1 || x0 >= x1) {
             memset(line, 0, width);
             continue;
         }
-        for (long x = 0; x < (long) width; x++) {
-            if (x < x0 || x >= x1) {
-                line[x] = 0;
-                continue;
-            }
+        memset(line, 0, x0);
+        memset(line + x1, 0, width - x1);
 
+        if (aligned && rows.pixels != NULL) {
+            long v = s.d == 1 ? y + (long) s.ty : (long) s.ty - y - 1;
+            long u = x0 + (long) s.tx;
+            int length = (int) (x1 - x0);
+            O2argb8u *pixels = O2Image_read_argb8u(image, (int) u, (int) v,
+                                                   rows.pixels, length);
+
+            if (pixels == NULL)
+                pixels = rows.pixels;
+            for (long x = 0; x < length; x++)
+                line[x0 + x] = (line[x0 + x] *
+                                (unsigned) O2ClipMaskCoverage(image, pixels[x]) +
+                                127) / 255;
+            continue;
+        }
+
+        for (long x = x0; x < x1; x++) {
             O2Point p = O2PointApplyAffineTransform(
                     O2PointMake(x + 0.5, y + 0.5), surfaceToImage);
-            long u = (long) floor(p.x);
-            long v = (long) floor(p.y);
 
-            if (u < 0 || v < 0 || u >= (long) imageWidth ||
-                v >= (long) imageHeight)
-            {
-                line[x] = 0;
-                continue;
-            }
-
-            if (v != rowIndex) {
-                O2argb8u *direct =
-                        O2Image_read_argb8u(image, 0, (int) v, row,
-                                            (int) imageWidth);
-                if (direct != NULL)
-                    memcpy(row, direct, imageWidth * sizeof(O2argb8u));
-                rowIndex = v;
-            }
-            line[x] = (line[x] * (unsigned) O2ClipMaskCoverage(image, row[u]) +
+            line[x] = (line[x] *
+                       (unsigned) O2ClipMaskSample(&rows, p, interpolate) +
                        127) / 255;
         }
     }
-    free(row);
+    free(rows.pixels);
+    free(rows.coverage);
+    return YES;
 }
 
 ONYX2D_STATIC void releaseConvertedBytes(void *info, const void *data, size_t size) {
@@ -1973,7 +2511,17 @@ void O2ContextSetupPaintAndBlendMode(O2Context_builtin *self, O2PaintRef paint,
     self->_blend_argb8u_PRE = NULL;
     self->_writeCoverage_argb8u_PRE = NULL;
 
-    O2ContextSetPaint(self, paint);
+    O2GState *gState = O2ContextCurrentGState(self);
+    if (gState != nil && gState->_alpha != 1 && paint != nil &&
+        ![paint isKindOfClass: [O2Paint_image class]]) {
+        O2Paint *adjusted =
+                [[O2Paint_globalAlpha alloc] initWithPaint: paint
+                                                     alpha: gState->_alpha];
+        O2ContextSetPaint(self, adjusted);
+        O2PaintRelease(adjusted);
+    } else {
+        O2ContextSetPaint(self, paint);
+    }
 
     if (O2PaintIsOpaque(self->_paint) && (blendMode == kO2BlendModeNormal))
         blendMode = kO2BlendModeCopy;

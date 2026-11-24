@@ -17,6 +17,9 @@ COPYRIGHT HOLDERS BE LIABLE FOR ANY CLAIM, DAMAGES OR OTHER LIABILITY, WHETHER
 IN AN ACTION OF CONTRACT, TORT OR OTHERWISE, ARISING FROM, OUT OF OR IN
 CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE SOFTWARE. */
 
+#import <Foundation/NSDictionary.h>
+#import <Foundation/NSSet.h>
+#import <Foundation/NSValue.h>
 #import <Onyx2D/O2ColorSpace.h>
 #import <Onyx2D/O2DataProvider.h>
 #import <Onyx2D/O2Image.h>
@@ -162,12 +165,14 @@ static uint8_t eightBitCLUT[256][3] = {
     _length = [_data length];
     _position = 0;
     _images = [NSMutableArray new];
+    _doubleDensityImages = [NSMutableSet new];
     return self;
 }
 
 - (void) dealloc {
     [_data release];
     [_images release];
+    [_doubleDensityImages release];
     [super dealloc];
 }
 
@@ -255,7 +260,21 @@ static bool isPNGElementType(uint32_t type) {
 
 // Decodes the PNG payload of an element and adds the image. Returns false when the payload is not a PNG
 // file or does not decode, which leaves the element ignored like any unknown one.
-- (bool) addPNGElementWithLength: (uint32_t) length {
+// ic10 to ic14 are the @2x forms of the 512, 16, 32, 128
+// and 256 point icons, so their pixels are at 144 DPI. Oriel e6db45a1.
+static bool isDoubleDensityElementType(uint32_t type) {
+    switch (type) {
+    case BigEndianOSType('i', 'c', '1', '0'):
+    case BigEndianOSType('i', 'c', '1', '1'):
+    case BigEndianOSType('i', 'c', '1', '2'):
+    case BigEndianOSType('i', 'c', '1', '3'):
+    case BigEndianOSType('i', 'c', '1', '4'):
+        return true;
+    }
+    return false;
+}
+
+- (bool) addPNGElementWithLength: (uint32_t) length doubleDensity: (bool) doubleDensity {
     NSData *payload = [NSData dataWithBytes: _bytes + _position length: length];
     O2DataProviderRef provider = O2DataProviderCreateWithCFData((CFDataRef) payload);
     bool added = false;
@@ -266,6 +285,8 @@ static bool isPNGElementType(uint32_t type) {
 
         if (image != nil) {
             [_images addObject: image];
+            if (doubleDensity)
+                [_doubleDensityImages addObject: [NSValue valueWithNonretainedObject: image]];
             O2ImageRelease(image);
             added = true;
         }
@@ -296,7 +317,9 @@ static bool isPNGElementType(uint32_t type) {
 
     // NSLog(@" .icns icon type=%c %c %c %c",type>>24,type>>16,type>>8,type);
 
-    if (isPNGElementType(type) && [self addPNGElementWithLength: length]) {
+    if (isPNGElementType(type) &&
+        [self addPNGElementWithLength: length
+                        doubleDensity: isDoubleDensityElementType(type)]) {
         _position += length;
         return;
     }
@@ -759,6 +782,24 @@ static bool isPNGElementType(uint32_t type) {
         return nil;
 
     return [[_images objectAtIndex: index] retain];
+}
+
+- (CFDictionaryRef) copyPropertiesAtIndex: (NSUInteger) index
+                                  options: (CFDictionaryRef) options
+{
+    [self parseIfNeeded];
+
+    if (index >= [_images count])
+        return NULL;
+
+    O2Image *image = [_images objectAtIndex: index];
+    BOOL doubleDensity = [_doubleDensityImages containsObject: [NSValue valueWithNonretainedObject: image]];
+    NSNumber *dpi = [NSNumber numberWithUnsignedInt: doubleDensity ? 144 : 72];
+
+    return (CFDictionaryRef)[[NSDictionary alloc] initWithObjectsAndKeys:
+            [NSNumber numberWithUnsignedLong: O2ImageGetWidth(image)], kO2ImagePropertyPixelWidth,
+            [NSNumber numberWithUnsignedLong: O2ImageGetHeight(image)], kO2ImagePropertyPixelHeight,
+            dpi, kO2ImagePropertyDPIWidth, dpi, kO2ImagePropertyDPIHeight, nil];
 }
 
 @end

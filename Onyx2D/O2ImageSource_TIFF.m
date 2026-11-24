@@ -54,7 +54,12 @@ CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE SOFTWARE. */
 {
     [super initWithDataProvider: provider options: options];
 
-    NSData *data = (NSData *) O2DataProviderCopyData(provider);
+    // The source retains its provider, including callback-owned buffers. The
+    // decoder copies mutable data and can retain immutable data without first
+    // duplicating the entire encoded image here.
+    NSData *data = [[provider data] retain];
+    if (data == nil)
+        data = (NSData *) O2DataProviderCopyData(provider);
     _reader = [[O2Decoder_TIFF alloc] initWithData: data];
     [data release];
 

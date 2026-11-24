@@ -1,5 +1,20 @@
 #import <Onyx2D/O2argb8u.h>
 
+// Divide the weighted sum once so complementary coverage preserves constants.
+static inline O2argb8u O2CoverageWeightedSum8u(O2argb8u source,
+                                               O2argb8u destination,
+                                               uint32_t coverage) {
+    uint32_t inverse = inverseCoverage(coverage);
+    O2argb8u result;
+
+    result.r = (source.r * coverage + destination.r * inverse + 128) / 256;
+    result.g = (source.g * coverage + destination.g * inverse + 128) / 256;
+    result.b = (source.b * coverage + destination.b * inverse + 128) / 256;
+    result.a = (source.a * coverage + destination.a * inverse + 128) / 256;
+
+    return result;
+}
+
 void O2ApplyCoverageAndMaskToSpan_largb8u_PRE(O2argb8u *dst, uint32_t icoverage,
                                               uint8_t *mask, O2argb8u *src,
                                               int length)
@@ -10,10 +25,8 @@ void O2ApplyCoverageAndMaskToSpan_largb8u_PRE(O2argb8u *dst, uint32_t icoverage,
         O2argb8u r = src[i];
         O2argb8u d = dst[i];
         uint32_t cov = O2Image_16u_mul_8u_div_255(icoverage, mask[i]);
-        uint32_t oneMinusCov = inverseCoverage(cov);
 
-        dst[i] = O2argb8uAdd(O2argb8uMultiplyByCoverage(r, cov),
-                             O2argb8uMultiplyByCoverage(d, oneMinusCov));
+        dst[i] = O2CoverageWeightedSum8u(r, d, cov);
     }
 }
 
@@ -27,15 +40,11 @@ void O2ApplyCoverageToSpan_largb8u_PRE(O2argb8u *dst, int coverage,
             *dst = *src;
         }
     } else {
-        int oneMinusCoverage = inverseCoverage(coverage);
-
         for (i = 0; i < length; i++, src++, dst++) {
             O2argb8u r = *src;
             O2argb8u d = *dst;
 
-            *dst = O2argb8uAdd(
-                    O2argb8uMultiplyByCoverageNoBypass(r, coverage),
-                    O2argb8uMultiplyByCoverageNoBypass(d, oneMinusCoverage));
+            *dst = O2CoverageWeightedSum8u(r, d, coverage);
         }
     }
 }

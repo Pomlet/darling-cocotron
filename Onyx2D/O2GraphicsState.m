@@ -30,6 +30,26 @@ CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE SOFTWARE. */
 #import <Onyx2D/O2MutablePath.h>
 #import <Onyx2D/O2Surface.h>
 
+static O2Rect O2TransformRect(O2Rect rect, O2AffineTransform transform) {
+    O2Point corners[] = {
+        rect.origin,
+        O2PointMake(NSMaxX(rect), NSMinY(rect)),
+        O2PointMake(NSMinX(rect), NSMaxY(rect)),
+        O2PointMake(NSMaxX(rect), NSMaxY(rect)),
+    };
+    O2Point first = O2PointApplyAffineTransform(corners[0], transform);
+    O2Float minX = first.x, maxX = first.x;
+    O2Float minY = first.y, maxY = first.y;
+    for (int index = 1; index < 4; index++) {
+        O2Point point = O2PointApplyAffineTransform(corners[index], transform);
+        minX = MIN(minX, point.x);
+        maxX = MAX(maxX, point.x);
+        minY = MIN(minY, point.y);
+        maxY = MAX(maxY, point.y);
+    }
+    return O2RectMake(minX, minY, maxX - minX, maxY - minY);
+}
+
 @implementation O2GState
 
 - initWithDeviceTransform: (O2AffineTransform) deviceTransform {
@@ -257,13 +277,11 @@ O2AffineTransform O2GStateUserSpaceTransform(O2GState *self) {
 }
 
 - (O2Rect) convertRectToDeviceSpace: (O2Rect) rect {
-    O2UnimplementedMethod();
-    return O2RectZero;
+    return O2TransformRect(rect, _deviceSpaceTransform);
 }
 
 - (O2Rect) convertRectToUserSpace: (O2Rect) rect {
-    O2UnimplementedMethod();
-    return O2RectZero;
+    return O2TransformRect(rect, O2AffineTransformInvert(_deviceSpaceTransform));
 }
 
 void O2GStateSetDeviceSpaceCTM(O2GState *self, O2AffineTransform transform) {
@@ -568,7 +586,7 @@ void O2GStateSetAlpha(O2GState *self, O2Float alpha) {
     O2GaussianKernelRelease(_shadowKernel);
     _shadowKernel = (_shadowColor == nil)
                             ? NULL
-                            : O2CreateGaussianKernelWithDeviation(blur);
+                            : O2CreateGaussianKernelWithDeviation(blur / 2);
 }
 
 - (void) setShadowOffset: (O2Size) offset blur: (O2Float) blur {

@@ -67,8 +67,10 @@ ONYX2D_STATIC_INLINE void CMYKAToRGBA(O2Float *input, O2Float32 *output) {
     _extendEnd = [shading extendEnd];
 
     O2Function *function = [shading function];
+    _function = [function retain];
     O2ColorSpace *colorSpace = O2ShadingColorSpace(shading);
     O2ColorSpaceModel colorSpaceType = [colorSpace type];
+    _colorSpaceModel = colorSpaceType;
     O2Float output[O2ColorSpaceGetNumberOfComponents(colorSpace) + 1];
     void (*outputToRGBA)(O2Float *, O2Float32 *);
     O2Float32 rgba[4];
@@ -122,6 +124,7 @@ ONYX2D_STATIC_INLINE void CMYKAToRGBA(O2Float *input, O2Float32 *output) {
 }
 
 - (void) dealloc {
+    [_function release];
     if (_colorStops != NULL)
         NSZoneFree(NULL, _colorStops);
 
@@ -214,6 +217,27 @@ O2argb32f O2PaintIntegrateColorRamp(O2Paint_ramp *self, O2Float gmin,
     }
 
     return c;
+}
+
+// Evaluate before premultiplication to preserve transparent colors and hard stops.
+O2argb32f O2PaintEvaluateColorRamp(O2Paint_ramp *self, O2Float gradient, int *skip) {
+    if (RI_ISNAN(gradient) || (!self->_extendStart && gradient < 0) ||
+        (!self->_extendEnd && gradient > 1)) {
+        *skip = 1;
+        return O2argb32fInit(0, 0, 0, 0);
+    }
+
+    *skip = 0;
+    O2Float output[5];
+    O2Float32 rgba[4];
+    O2FunctionEvaluate(self->_function, RI_CLAMP(gradient, 0, 1), output);
+    switch (self->_colorSpaceModel) {
+    case kO2ColorSpaceModelMonochrome: GrayAToRGBA(output, rgba); break;
+    case kO2ColorSpaceModelRGB: RGBAToRGBA(output, rgba); break;
+    case kO2ColorSpaceModelCMYK: CMYKAToRGBA(output, rgba); break;
+    default: *skip = 1; return O2argb32fInit(0, 0, 0, 0);
+    }
+    return O2argb32fPremultiply(O2argb32fInit(rgba[0], rgba[1], rgba[2], rgba[3]));
 }
 
 // We already sample a lot, this is excessive

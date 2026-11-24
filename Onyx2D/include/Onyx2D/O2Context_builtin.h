@@ -72,12 +72,38 @@ typedef void (*O2WriteCoverage_argb8u)(O2Surface *surface, O2Surface *mask,
 
 @class O2Surface, O2Context_builtin;
 
+// what realizing clip phases into the clip mask and the
+// viewport depends on besides the phases.
+typedef struct {
+    size_t width;
+    size_t height;
+    BOOL shouldAntialias;
+    int antialiasingQuality;
+    O2InterpolationQuality interpolationQuality;
+} O2ClipRealization;
+
+// a clip realized earlier, kept so that restoring a
+// state with a masked clip need not rasterize it again.
+typedef struct {
+    NSArray *phases;
+    O2Surface *mask;
+    int vpx, vpy, vpwidth, vpheight;
+    O2ClipRealization realization;
+} O2SavedClip;
+
 @interface O2Context_builtin : O2BitmapContext {
 
     O2Paint *_paint;
     // Coverage (8-bit gray, one byte per device pixel) left by clipping to masks;
     // nil while no mask clips the context.
     O2Surface *_clipMask;
+    // the clip phases _clipMask and the viewport were
+    // last realized from, and under what; nil when they must be realized
+    // again.
+    NSArray *_realizedClipPhases;
+    O2ClipRealization _realizedClip;
+    O2SavedClip *_savedClips;
+    unsigned _savedClipCount;
 
     O2BlendSpan_argb8u _blend_argb8u_PRE;
     O2BlendSpan_argb32f _blend_argb32f_PRE;

@@ -121,6 +121,26 @@ ONYX2D_STATIC BOOL initFunctionsForRGBColorSpace(O2Image *self,
         }
         break;
 
+    case 16:
+        // QUIRK: 16-bit RGB samples, as 16-bit
+        // NSBitmapImageReps and TIFFs make them, had no reader, so creating
+        // their images failed. Three samples are opaque; four carry alpha.
+        if ((bitsPerPixel == 48 && (bitmapInfo & kO2BitmapAlphaInfoMask) == kO2ImageAlphaNone) ||
+            (bitsPerPixel == 64 && (bitmapInfo & kO2BitmapAlphaInfoMask) != kO2ImageAlphaNone)) {
+            switch (bitmapInfo & kO2BitmapByteOrderMask) {
+            case kO2BitmapByteOrder16Little:
+            case kO2BitmapByteOrder32Little:
+                self->_read_argb8u = O2ImageRead_RGB16Little_to_argb8u;
+                return YES;
+
+            case kO2BitmapByteOrder16Big:
+            case kO2BitmapByteOrder32Big:
+                self->_read_argb8u = O2ImageRead_RGB16Big_to_argb8u;
+                return YES;
+            }
+        }
+        break;
+
     case 8:
         switch (bitsPerPixel) {
 
@@ -181,6 +201,14 @@ ONYX2D_STATIC BOOL initFunctionsForRGBColorSpace(O2Image *self,
                 break;
 
             case kO2ImageAlphaFirst:
+                // straight A, R, G, B bytes; the XRGB
+                // reader premultiplies them. Oriel 2ee70080.
+                switch (bitmapInfo & kO2BitmapByteOrderMask) {
+                case kO2BitmapByteOrder16Big:
+                case kO2BitmapByteOrder32Big:
+                    self->_read_argb8u = O2ImageRead_XRGB8888_to_argb8u;
+                    return YES;
+                }
                 break;
 
             case kO2ImageAlphaNoneSkipLast:
@@ -332,6 +360,17 @@ ONYX2D_STATIC BOOL initFunctionsForParameters(O2Image *self,
     self->_read_a32f = O2ImageRead_ANY_to_A8_to_Af;
     self->_read_argb32f = O2ImageRead_ANY_to_argb8u_to_argb32f;
 
+    if ((bitmapInfo & kO2BitmapByteOrderMask) == kO2BitmapByteOrderDefault &&
+        bitsPerComponent == 16) {
+        // 16-bit samples in host order, as NSBitmapImageReps without a
+        // byte-order format hold them, whatever the alpha position.
+#ifdef __LITTLE_ENDIAN__
+        bitmapInfo |= kO2BitmapByteOrder16Little;
+#else
+        bitmapInfo |= kO2BitmapByteOrder16Big;
+#endif
+    }
+
     if ((bitmapInfo & kO2BitmapByteOrderMask) == kO2BitmapByteOrderDefault) {
         switch (bitmapInfo & kO2BitmapAlphaInfoMask) {
         case kO2ImageAlphaLast:
@@ -348,6 +387,18 @@ ONYX2D_STATIC BOOL initFunctionsForParameters(O2Image *self,
             // for a bitmap context with the same flags. Callers that hold
             // BGRA data say so with the little-endian byte order.
             if (bitsPerComponent == 8 && bitsPerPixel == 32) {
+                bitmapInfo |= kO2BitmapByteOrder32Big;
+                break;
+            }
+            // fall through
+
+        case kO2ImageAlphaNone:
+            // QUIRK: 8-bit CMYK is C, M, Y, K in memory
+            // with the default byte order, as CMYK bitmap contexts, PDF
+            // DeviceCMYK images and CMYK NSBitmapImageReps lay it out; reading
+            // it as little-endian refused every such image.
+            if ([colorSpace type] == kO2ColorSpaceModelCMYK &&
+                bitsPerComponent == 8) {
                 bitmapInfo |= kO2BitmapByteOrder32Big;
                 break;
             }
@@ -625,6 +676,10 @@ O2ImageCreateWithPNGDataProvider(O2DataProviderRef pngProvider,
 }
 
 O2ImageRef O2ImageCreateWithImageInRect(O2ImageRef self, O2Rect rect) {
+    // CGImageCreateWithImageInRect(NULL, ...) is NULL. Oriel e4cad87d.
+    if (self == NULL)
+        return NULL;
+
     if (!isfinite(rect.origin.x) || !isfinite(rect.origin.y) ||
         !isfinite(rect.size.width) || !isfinite(rect.size.height))
         return NULL;
@@ -1034,6 +1089,13 @@ O2argb8u *O2ImageRead_G8_to_argb8u(O2Image *self, int x, int y, O2argb8u *span,
     return NULL;
 }
 
+// The alpha byte of a NoneSkip pixel is padding, not coverage: such pixels are opaque.
+static inline BOOL imageSkipsAlpha(O2Image *self) {
+    O2BitmapInfo alpha = self->_bitmapInfo & kO2BitmapAlphaInfoMask;
+    return alpha == kO2ImageAlphaNoneSkipLast ||
+           alpha == kO2ImageAlphaNoneSkipFirst;
+}
+
 O2argb8u *O2ImageRead_GA88_to_argb8u(O2Image *self, int x, int y,
                                      O2argb8u *span, int length)
 {
@@ -1048,19 +1110,18 @@ O2argb8u *O2ImageRead_GA88_to_argb8u(O2Image *self, int x, int y,
         O2argb8u result;
 
         result.r = *scanline++;
+        result.a = *scanline++;
+        // skipped alpha is padding and straight gray is
+        // premultiplied, as for RGBA. Oriel 2ba15262.
+        if (imageSkipsAlpha(self))
+            result.a = 255;
+        else if ((self->_bitmapInfo & kO2BitmapAlphaInfoMask) == kO2ImageAlphaLast)
+            result.r = (result.r * result.a + 127) / 255;
         result.g = result.r;
         result.b = result.r;
-        result.a = *scanline++;
         *span++ = result;
     }
     return NULL;
-}
-
-// The alpha byte of a NoneSkip pixel is padding, not coverage: such pixels are opaque.
-static inline BOOL imageSkipsAlpha(O2Image *self) {
-    O2BitmapInfo alpha = self->_bitmapInfo & kO2BitmapAlphaInfoMask;
-    return alpha == kO2ImageAlphaNoneSkipLast ||
-           alpha == kO2ImageAlphaNoneSkipFirst;
 }
 
 O2argb8u *O2ImageRead_RGBA8888_to_argb8u(O2Image *self, int x, int y,
@@ -1169,6 +1230,64 @@ O2argb8u *O2ImageRead_RGB888_to_argb8u(O2Image *self, int x, int y,
     return NULL;
 }
 
+// Reads 16-bit R, G, B samples with an optional alpha sample before or after
+// them, keeping the 8 most significant bits rounded.
+static O2argb8u *readRGB16(O2Image *self, int x, int y, O2argb8u *span, int length, BOOL big)
+{
+    const uint8_t *scanline = scanlineAtY(self, y);
+    O2BitmapInfo alpha = self->_bitmapInfo & kO2BitmapAlphaInfoMask;
+    int samples = self->_bitsPerPixel / 16;
+    BOOL first = alpha == kO2ImageAlphaFirst || alpha == kO2ImageAlphaPremultipliedFirst ||
+                 alpha == kO2ImageAlphaNoneSkipFirst;
+    BOOL straight = alpha == kO2ImageAlphaFirst || alpha == kO2ImageAlphaLast;
+    BOOL opaque = samples < 4 || imageSkipsAlpha(self);
+    int color = (samples == 4 && first) ? 1 : 0;
+    int alphaSample = first ? 0 : 3;
+    int i;
+
+    if (scanline == NULL)
+        return NULL;
+
+    scanline += x * samples * 2;
+    for (i = 0; i < length; i++) {
+        uint8_t value[4];
+        O2argb8u result;
+        int s;
+
+        for (s = 0; s < samples; s++) {
+            unsigned sample = big ? (scanline[2 * s] << 8) | scanline[2 * s + 1]
+                                  : (scanline[2 * s + 1] << 8) | scanline[2 * s];
+
+            value[s] = (sample * 255 + 32767) / 65535;
+        }
+
+        result.r = value[color];
+        result.g = value[color + 1];
+        result.b = value[color + 2];
+        result.a = opaque ? 255 : value[alphaSample];
+        if (straight && !opaque) {
+            result.r = (result.r * result.a + 127) / 255;
+            result.g = (result.g * result.a + 127) / 255;
+            result.b = (result.b * result.a + 127) / 255;
+        }
+        *span++ = result;
+        scanline += samples * 2;
+    }
+    return NULL;
+}
+
+O2argb8u *O2ImageRead_RGB16Big_to_argb8u(O2Image *self, int x, int y,
+                                         O2argb8u *span, int length)
+{
+    return readRGB16(self, x, y, span, length, YES);
+}
+
+O2argb8u *O2ImageRead_RGB16Little_to_argb8u(O2Image *self, int x, int y,
+                                            O2argb8u *span, int length)
+{
+    return readRGB16(self, x, y, span, length, NO);
+}
+
 O2argb8u *O2ImageRead_BGRX8888_to_argb8u(O2Image *self, int x, int y,
                                          O2argb8u *span, int length)
 {
@@ -1213,6 +1332,11 @@ O2argb8u *O2ImageRead_XRGB8888_to_argb8u(O2Image *self, int x, int y,
         result.r = *scanline++;
         result.g = *scanline++;
         result.b = *scanline++;
+        if ((self->_bitmapInfo & kO2BitmapAlphaInfoMask) == kO2ImageAlphaFirst) {
+            result.r = (result.r * result.a + 127) / 255;
+            result.g = (result.g * result.a + 127) / 255;
+            result.b = (result.b * result.a + 127) / 255;
+        }
         *span++ = result;
     }
     return NULL;
@@ -1316,10 +1440,13 @@ O2argb8u *O2ImageRead_RGBA2222_to_argb8u(O2Image *self, int x, int y,
     return NULL;
 }
 
+// QUIRK: C, M, Y, K bytes, no ink at 0, converted as
+// O2Color converts a device CMYK colour: r = (1 - c)(1 - k). Upstream read the
+// second byte as yellow and the third as magenta, used min(1, c + k) and left
+// the alpha at 1 instead of 255. No colour management.
 O2argb8u *O2ImageRead_CMYK8888_to_argb8u(O2Image *self, int x, int y,
                                          O2argb8u *span, int length)
 {
-    // poor results
     const uint8_t *scanline = scanlineAtY(self, y);
     int i;
 
@@ -1329,16 +1456,15 @@ O2argb8u *O2ImageRead_CMYK8888_to_argb8u(O2Image *self, int x, int y,
     scanline += x * 4;
     for (i = 0; i < length; i++) {
         O2argb8u result;
-        unsigned char c = *scanline++;
-        unsigned char y = *scanline++;
-        unsigned char m = *scanline++;
-        unsigned char k = *scanline++;
-        unsigned char w = 0xff - k;
+        unsigned c = *scanline++;
+        unsigned m = *scanline++;
+        unsigned y = *scanline++;
+        unsigned w = 0xFF - *scanline++;
 
-        result.r = c > w ? 0 : w - c;
-        result.g = m > w ? 0 : w - m;
-        result.b = y > w ? 0 : w - y;
-        result.a = 1;
+        result.r = ((0xFF - c) * w + 127) / 255;
+        result.g = ((0xFF - m) * w + 127) / 255;
+        result.b = ((0xFF - y) * w + 127) / 255;
+        result.a = 0xFF;
         *span++ = result;
     }
     return NULL;

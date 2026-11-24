@@ -40,6 +40,14 @@ ONYX2D_STATIC int o2pattern_largb8u_PRE(O2Paint *selfX, int x, int y,
                                        self->m_surfaceToPaintMatrix,
                                        kO2PatternTilingNoDistortion);
 
+    O2argb8u tint = O2argb8uFromO2argb32f(self->_tint);
+    unsigned alpha = floor(self->_alpha * 255 + 0.5);
+    for (int i = 0; i < length; i++) {
+        if (self->_isStencil)
+            span[i] = O2argb8uMultiplyByMask8u(tint, span[i].a);
+        else
+            span[i] = O2argb8uMultiplyByMask8u(span[i], alpha);
+    }
     return length;
 }
 
@@ -47,28 +55,38 @@ ONYX2D_STATIC int o2pattern_largb32f_PRE(O2Paint *selfX, int x, int y,
                                          O2argb32f *span, int length)
 {
     O2Paint_pattern *self = (O2Paint_pattern *) selfX;
-    int i;
-
-    for (i = 0; i < length; i++)
-        span[i] = O2argb32fInit(1, 0, 0, 1);
+    O2ImageReadPatternSpan_largb32f_PRE(self->_image, x, y, span, length,
+                                      self->m_surfaceToPaintMatrix,
+                                      kO2PatternTilingNoDistortion);
+    for (int i = 0; i < length; i++)
+        span[i] = self->_isStencil
+                ? O2argb32fMultiplyByFloat(self->_tint, span[i].a)
+                : O2argb32fMultiplyByFloat(span[i], self->_alpha);
 
     return length;
 }
-
-#if 0
-static int O2PaintReadPremultipliedPatternSpan(O2Paint *selfX,int x,int y,O2argb32f *span,int length){
-   O2Paint_pattern *self=(O2Paint_pattern *)selfX;
-   
-   O2ImageReadPatternSpan_largb32f_PRE(self->_image,x, y,span,length, self->m_surfaceToPaintMatrix, kO2PatternTilingConstantSpacing);
-   return length;
-}
-#endif
 
 - initWithImage: (O2Image *) image
         surfaceToPaintTransform: (O2AffineTransform) xform
                           phase: (O2Size) phase
 {
-    //   O2PaintInitWithTransform(self,O2AffineTransformMakeTranslation(phase.width,phase.height));
+    return [self initWithImage: image surfaceToPaintTransform: xform
+                        phase: phase alpha: 1 tint: NULL];
+}
+
+- initWithImage: (O2Image *) image
+        surfaceToPaintTransform: (O2AffineTransform) xform
+                          phase: (O2Size) phase
+                          alpha: (O2Float) alpha
+                           tint: (const O2Float *) rgb
+{
+    _alpha = isfinite(alpha) ? MIN(1, MAX(0, alpha)) : 0;
+    _isStencil = rgb != NULL;
+    if (_isStencil) {
+        _tint = O2argb32fInit(rgb[0], rgb[1], rgb[2], _alpha);
+        _tint = O2argb32fPremultiply(O2argb32fClamp(_tint));
+    }
+
     O2PaintInitWithTransform(self, O2AffineTransformIdentity);
     _paint_largb8u_PRE = o2pattern_largb8u_PRE;
     _paint_largb32f_PRE = o2pattern_largb32f_PRE;

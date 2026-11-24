@@ -31,10 +31,20 @@
 @interface O2Paint_pattern : O2Paint {
     O2Image *_image;
     O2Size _phase;
+  @private
+    O2Float _alpha;
+    O2argb32f _tint;
+    BOOL _isStencil;
 }
 
 - initWithImage: (O2Image *) image
         surfaceToPaintTransform: (O2AffineTransform) xform
                           phase: (O2Size) phase;
+
+- initWithImage: (O2Image *) image
+        surfaceToPaintTransform: (O2AffineTransform) xform
+                          phase: (O2Size) phase
+                          alpha: (O2Float) alpha
+                           tint: (const O2Float *) rgb;
 
 @end

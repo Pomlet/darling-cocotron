@@ -141,6 +141,17 @@ static void renderFreeTypeBitmap(O2Context_builtin_FT *self, O2Surface *surface,
         return;
     }
 
+    // blend modes without a byte implementation blend in
+    // float. Oriel 72fdf114.
+    O2argb32f *floatBuffer = NULL;
+    if (self->_blend_argb8u_PRE == NULL && self->_blend_argb32f_PRE != NULL) {
+        if ((size_t) renderWidth > SIZE_MAX / (2 * sizeof(O2argb32f)))
+            return;
+        floatBuffer = malloc(2 * (size_t) renderWidth * sizeof(O2argb32f));
+        if (floatBuffer == NULL)
+            return;
+    }
+
     O2argb8u *dstBuffer = __builtin_alloca(renderWidth * sizeof(O2argb8u));
     O2argb8u *srcBuffer = __builtin_alloca(renderWidth * sizeof(O2argb8u));
 
@@ -177,8 +188,22 @@ static void renderFreeTypeBitmap(O2Context_builtin_FT *self, O2Surface *surface,
             } else {
                 if (self->_blend_argb8u_PRE != NULL) {
                     self->_blend_argb8u_PRE(src, dst, chunk);
-                } else {
+                } else if (floatBuffer == NULL) {
                     O2BlendSpanNormal_8888(src, dst, chunk);
+                } else {
+                    O2argb32f *floatSrc = floatBuffer;
+                    O2argb32f *floatDst = floatBuffer + renderWidth;
+                    for (int index = 0; index < chunk; index++) {
+                        floatSrc[index] = O2argb32fInit(
+                                O2Float32FromByte(src[index].r), O2Float32FromByte(src[index].g),
+                                O2Float32FromByte(src[index].b), O2Float32FromByte(src[index].a));
+                        floatDst[index] = O2argb32fInit(
+                                O2Float32FromByte(dst[index].r), O2Float32FromByte(dst[index].g),
+                                O2Float32FromByte(dst[index].b), O2Float32FromByte(dst[index].a));
+                    }
+                    self->_blend_argb32f_PRE(floatSrc, floatDst, chunk);
+                    for (int index = 0; index < chunk; index++)
+                        src[index] = O2argb8uFromO2argb32f(floatSrc[index]);
                 }
 
                 applyCoverageToSpan_lRGBA8888_PRE(dst, coverage, src, chunk);
@@ -199,6 +224,8 @@ static void renderFreeTypeBitmap(O2Context_builtin_FT *self, O2Surface *surface,
             dst += chunk;
         }
     }
+
+    free(floatBuffer);
 }
 
 - (void) showGlyphs: (const O2Glyph *) glyphs
@@ -208,7 +235,14 @@ static void renderFreeTypeBitmap(O2Context_builtin_FT *self, O2Surface *surface,
     if (count == 0 || glyphs == NULL)
         return;
 
-    if (_surface == NULL)
+    // glyphs go into the active transparency layer, and
+    // use the paint and blend function of the current fill and blend mode
+    // (global alpha included) rather than those left by the last fill.
+    // Oriel 5a0a4687, 72fdf114.
+    O2Surface *surface = _surface;
+    if ([_layerStack count] > 0)
+        surface = O2LayerGetSurface([_layerStack lastObject]);
+    if (surface == NULL)
         return;
 
     O2Size *defaultAdvances = NULL;
@@ -220,10 +254,11 @@ static void renderFreeTypeBitmap(O2Context_builtin_FT *self, O2Surface *surface,
             return;
     }
 
-    O2SurfaceLock(_surface);
+    O2SurfaceLock(surface);
 
     O2GState *gState = O2ContextCurrentGState(self);
     O2Paint *paint = paintFromColor(gState->_fillColor);
+    O2ContextSetupPaintAndBlendMode(self, paint, gState->_blendMode);
     O2AffineTransform Trm = O2ContextGetTextRenderingMatrix(self);
 
     NSPoint point = O2PointApplyAffineTransform(NSMakePoint(0, 0), Trm);
@@ -250,7 +285,7 @@ static void renderFreeTypeBitmap(O2Context_builtin_FT *self, O2Surface *surface,
         if (face == NULL) {
             NSLog(@"face is NULL");
             O2PaintRelease(paint);
-            O2SurfaceUnlock(_surface);
+            O2SurfaceUnlock(surface);
             free(defaultAdvances);
             return;
         }
@@ -259,7 +294,7 @@ static void renderFreeTypeBitmap(O2Context_builtin_FT *self, O2Surface *surface,
                      FT_Set_Char_Size(face, 0, fontSize.height * 64, 72.0, 72.0))) {
             NSLog(@"FT_Set_Char_Size returned %d", ftError);
             O2PaintRelease(paint);
-            O2SurfaceUnlock(_surface);
+            O2SurfaceUnlock(surface);
             free(defaultAdvances);
             return;
         }
@@ -277,19 +312,26 @@ static void renderFreeTypeBitmap(O2Context_builtin_FT *self, O2Surface *surface,
         BOOL quantize = _allowsFontSubpixelQuantization && _shouldSubpixelQuantizeFonts;
         NSUInteger steps = O2FreeTypeSubpixelSteps(quantize);
 
-        // Rotation and shear of the text rendering matrix are applied to the
-        // glyph outlines; plain scaling is already folded into the size.
+        // Rotation, shear and reflection of the text rendering matrix are
+        // applied to the glyph outlines; plain scaling is already folded into
+        // the size. Device y points down while FreeType's y points up, so the
+        // upright rendering corresponds to a positive a and a negative d.
+        // QUIRK: macOS transforms the outlines by the
+        // whole matrix, so a flipped CTM under the identity text matrix draws
+        // glyphs upside down and a half turn turns them over; upstream kept
+        // them upright. Oriel c7141dc9; needs a check in Word.
         O2FreeTypeGlyphMatrix glyphMatrix = { 0x10000, 0, 0, 0x10000 };
         const O2FreeTypeGlyphMatrix *matrix = NULL;
         O2Float scale = scaleY;
         if (scale > 0 && (fabs(Trm.b) > 1e-6 || fabs(Trm.c) > 1e-6)) {
-            // Device y points down while FreeType's y points up; the upright
-            // rendering corresponds to a negative d.
-            O2Float flip = Trm.d < 0 || (Trm.d == 0 && Trm.b > 0) ? 1 : -1;
             glyphMatrix.xx = (FT_Fixed) lround(Trm.a / scale * 0x10000);
             glyphMatrix.xy = (FT_Fixed) lround(Trm.c / scale * 0x10000);
-            glyphMatrix.yx = (FT_Fixed) lround(flip * -Trm.b / scale * 0x10000);
-            glyphMatrix.yy = (FT_Fixed) lround(flip * -Trm.d / scale * 0x10000);
+            glyphMatrix.yx = (FT_Fixed) lround(-Trm.b / scale * 0x10000);
+            glyphMatrix.yy = (FT_Fixed) lround(-Trm.d / scale * 0x10000);
+            matrix = &glyphMatrix;
+        } else if (Trm.a < 0 || Trm.d > 0) {
+            glyphMatrix.xx = Trm.a < 0 ? -0x10000 : 0x10000;
+            glyphMatrix.yy = Trm.d > 0 ? -0x10000 : 0x10000;
             matrix = &glyphMatrix;
         }
 
@@ -322,9 +364,9 @@ static void renderFreeTypeBitmap(O2Context_builtin_FT *self, O2Surface *surface,
                            subpixelSteps: (unsigned) steps];
 
             if (cached != nil)
-                renderFreeTypeBitmap(self, _surface, &cached->bitmap,
+                renderFreeTypeBitmap(self, surface, &cached->bitmap,
                                      originX + cached->left,
-                                     originY - cached->top, paint);
+                                     originY - cached->top, self->_paint);
 
             if (advances != NULL) {
                 // Advances are in text space, so only the linear part of Trm
@@ -345,11 +387,12 @@ static void renderFreeTypeBitmap(O2Context_builtin_FT *self, O2Surface *surface,
 
         O2ContextSetPaint(self, nil);
         O2PaintRelease(paint);
+        O2ContextSetPaint(self, nil);
         O2ContextConcatAdvancesToTextMatrix(self, useAdvances, count);
         free(defaultAdvances);
 
     } /* font lock */
-    O2SurfaceUnlock(_surface);
+    O2SurfaceUnlock(surface);
 }
 
 @end

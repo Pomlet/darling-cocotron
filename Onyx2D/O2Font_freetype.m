@@ -15,6 +15,7 @@
 #include <stdint.h>
 #include <stdlib.h>
 #include <dispatch/dispatch.h>
+#include <pthread.h>
 #import FT_TRUETYPE_TABLES_H
 #import FT_OUTLINE_H
 #import FT_MULTIPLE_MASTERS_H
@@ -26,6 +27,49 @@
 #include <math.h>
 
 @implementation O2Font_freetype
+
+FT_Library O2FontSharedFreeTypeLibrary() {
+    static FT_Library library = NULL;
+    static dispatch_once_t once;
+
+    dispatch_once(&once, ^{
+        if (FT_Init_FreeType(&library) != 0) {
+            NSLog(@"FT_Init_FreeType failed");
+        }
+    });
+
+    return library;
+}
+
+// FreeType keeps the faces of a library in one list, so creating and
+// destroying faces of the shared library must not overlap on different threads (FreeType's
+// library setup reference, "Multi-threading"). Word destroys fonts on several threads at once.
+static pthread_mutex_t faceLifecycleLock = PTHREAD_MUTEX_INITIALIZER;
+
+static FT_Error O2FontNewFace(const char *path, FT_Long faceIndex, FT_Face *face) {
+    FT_Library library = O2FontSharedFreeTypeLibrary();
+
+    pthread_mutex_lock(&faceLifecycleLock);
+    FT_Error error = FT_New_Face(library, path, faceIndex, face);
+    pthread_mutex_unlock(&faceLifecycleLock);
+    return error;
+}
+
+static FT_Error O2FontNewMemoryFace(const void *bytes, size_t length, FT_Long faceIndex,
+                                    FT_Face *face) {
+    FT_Library library = O2FontSharedFreeTypeLibrary();
+
+    pthread_mutex_lock(&faceLifecycleLock);
+    FT_Error error = FT_New_Memory_Face(library, bytes, length, faceIndex, face);
+    pthread_mutex_unlock(&faceLifecycleLock);
+    return error;
+}
+
+static void O2FontDoneFace(FT_Face face) {
+    pthread_mutex_lock(&faceLifecycleLock);
+    FT_Done_Face(face);
+    pthread_mutex_unlock(&faceLifecycleLock);
+}
 
 #ifdef DARLING
 
@@ -44,26 +88,15 @@ O2FontRef O2FontCreateWithDataProviderAndFaceIndex(O2DataProviderRef provider, i
 long O2FontFaceCountOfData(const void *bytes, size_t length) {
     FT_Face face = NULL;
     if (bytes == NULL || length == 0 ||
-        FT_New_Memory_Face(O2FontSharedFreeTypeLibrary(), bytes, length, -1, &face) != 0)
+        O2FontNewMemoryFace(bytes, length, -1, &face) != 0)
         return 0;
     long count = face->num_faces;
-    FT_Done_Face(face);
+    O2FontDoneFace(face);
     return count;
 }
 
 #endif
 
-FT_Library O2FontSharedFreeTypeLibrary() {
-    static FT_Library library = NULL;
-
-    if (library == NULL) {
-        if (FT_Init_FreeType(&library) != 0) {
-            NSLog(@"FT_Init_FreeType failed");
-        }
-    }
-
-    return library;
-}
 
 #ifdef DARLING
 // FreeType and fontconfig are host libraries: they take and report host
@@ -178,17 +211,23 @@ static void addPrefixCacheDirectory(FcConfig *config) {
 }
 #endif
 
-// The fonts of the prefix itself, found by fontconfig as the system fonts of macOS are in
-// /System/Library/Fonts; fontconfig only knows the host's directories. The directory is absent
-// when the prefix has no fonts.
-static void addSystemFontDirectory(FcConfig *config) {
+// The fonts of the prefix itself, found by fontconfig as macOS finds its fonts in the system,
+// local and user Fonts folders; fontconfig only knows the host's directories. A directory is
+// absent when the prefix has no fonts there. Office installs its fonts
+// (Calibri, Cambria, ...) in /Library/Fonts and names them without registering them (Oriel 54ed72b7).
+static void addFontDirectory(FcConfig *config, NSString *guestPath) {
     // stat() takes a guest path, fontconfig a host path.
-    const char *guestPath = "/System/Library/Fonts";
     struct stat info;
-    if (stat(guestPath, &info) != 0 || !S_ISDIR(info.st_mode))
+    if (stat([guestPath fileSystemRepresentation], &info) != 0 || !S_ISDIR(info.st_mode))
         return;
-    NSString *hostPath = hostPathFromGuestPath([NSString stringWithUTF8String: guestPath]);
+    NSString *hostPath = hostPathFromGuestPath(guestPath);
     FcConfigAppFontAddDir(config, (const FcChar8 *) [hostPath UTF8String]);
+}
+
+static void addSystemFontDirectories(FcConfig *config) {
+    addFontDirectory(config, @"/System/Library/Fonts");
+    addFontDirectory(config, @"/Library/Fonts");
+    addFontDirectory(config, [NSHomeDirectory() stringByAppendingPathComponent: @"Library/Fonts"]);
 }
 
 FcConfig *O2FontSharedFontConfig() {
@@ -200,7 +239,7 @@ FcConfig *O2FontSharedFontConfig() {
         if (fontConfig != NULL) {
             addPrefixCacheDirectory(fontConfig);
             FcConfigBuildFonts(fontConfig);
-            addSystemFontDirectory(fontConfig);
+            addSystemFontDirectories(fontConfig);
         }
 #else
         fontConfig = FcInitLoadConfigAndFonts();
@@ -262,11 +301,11 @@ static double normalizedSlantOfFace(const char *hostFile, int faceIndex) {
     double slant = 0;
     FT_Face face = NULL;
     // Bits 16 and up of the index of a fontconfig face select a variation instance.
-    if (FT_New_Face(O2FontSharedFreeTypeLibrary(), hostFile, faceIndex & 0xFFFF, &face) == 0) {
+    if (O2FontNewFace(hostFile, faceIndex & 0xFFFF, &face) == 0) {
         TT_Postscript *post = FT_Get_Sfnt_Table(face, FT_SFNT_POST);
         if (post != NULL)
             slant = -(post->italicAngle / 65536.0) / 30.0;
-        FT_Done_Face(face);
+        O2FontDoneFace(face);
     }
     if (slant > 1)
         slant = 1;
@@ -677,8 +716,7 @@ O2FontRef O2FontCreateWithCodePointCoverage(const uint32_t *codePoints,
     // FC_FILE is a host path and FreeType is a host library: no guest-to-host
     // path mapping applies here (that is for paths guest code supplies).
     FT_Face face = NULL;
-    FT_Error error = FT_New_Face(O2FontSharedFreeTypeLibrary(),
-                                 (const char *)filename, faceIndex, &face);
+    FT_Error error = O2FontNewFace((const char *)filename, faceIndex, &face);
     NSString *sourcePath = [[NSString alloc] initWithUTF8String: (const char *)filename];
     FcPatternDestroy(match);
     if (error != 0) {
@@ -686,13 +724,13 @@ O2FontRef O2FontCreateWithCodePointCoverage(const uint32_t *codePoints,
         return nil;
     }
     if (FT_Select_Charmap(face, FT_ENCODING_UNICODE) != 0) {
-        FT_Done_Face(face);
+        O2FontDoneFace(face);
         [sourcePath release];
         return nil;
     }
     for (size_t index = 0; index < count; ++index) {
         if (FT_Get_Char_Index(face, codePoints[index]) == 0) {
-            FT_Done_Face(face);
+            O2FontDoneFace(face);
             [sourcePath release];
             return nil;
         }
@@ -791,8 +829,7 @@ O2FontRef O2FontCreateWithCodePointCoverage(const uint32_t *codePoints,
     }
 
     FT_Face face;
-    int error = FT_New_Memory_Face(O2FontSharedFreeTypeLibrary(), bytes, length,
-                                   faceIndex, &face);
+    int error = O2FontNewMemoryFace(bytes, length, faceIndex, &face);
 
     if (error != 0) {
         NSLog(@"FT_New_Memory_Face() = %d", error);
@@ -854,8 +891,7 @@ static NSString *resolveFontFile(Class cls, NSString *name, int *faceIndex) {
     }
 
     FT_Face face;
-    FT_Error error = FT_New_Face(O2FontSharedFreeTypeLibrary(),
-                                 [filename fileSystemRepresentation], faceIndex, &face);
+    FT_Error error = O2FontNewFace([filename fileSystemRepresentation], faceIndex, &face);
 
     if (error != 0) {
         NSLog(@"FT_New_Face() = %d", error);
@@ -945,7 +981,7 @@ static NSString *resolveFontFile(Class cls, NSString *name, int *faceIndex) {
 }
 
 - (void) dealloc {
-    FT_Done_Face(_face);
+    O2FontDoneFace(_face);
     [_faceData release];
     [_sourcePath release];
     [_variation release];
@@ -1064,12 +1100,11 @@ static NSString *variationAxisName(FT_Face face, FT_UInt nameID) {
     const void *bytes = _faceData != nil ? [_faceData bytes] : [_provider bytes];
     size_t length = _faceData != nil ? [_faceData length] : [_provider length];
     if (_sourcePath == nil && bytes != NULL) {
-        if (FT_New_Memory_Face(O2FontSharedFreeTypeLibrary(), bytes, length,
-                               _sourceFaceIndex, &face) != 0)
+        if (O2FontNewMemoryFace(bytes, length, _sourceFaceIndex, &face) != 0)
             face = NULL;
     } else if (_sourcePath != nil) {
-        if (FT_New_Face(O2FontSharedFreeTypeLibrary(), [_sourcePath fileSystemRepresentation],
-                        _sourceFaceIndex, &face) != 0)
+        if (O2FontNewFace([_sourcePath fileSystemRepresentation], _sourceFaceIndex,
+                          &face) != 0)
             face = NULL;
     }
     if (face == NULL) {
@@ -1094,7 +1129,7 @@ static NSString *variationAxisName(FT_Face face, FT_UInt nameID) {
     free(coordinates);
     [axes release];
     if (error != 0) {
-        FT_Done_Face(face);
+        O2FontDoneFace(face);
         [settings release];
         return nil;
     }
@@ -1474,7 +1509,12 @@ NSUInteger O2FreeTypeSubpixelSteps(BOOL quantized) {
         FT_Vector delta = { (FT_Pos)(subpixelIndex * 64 / subpixelSteps), 0 };
         FT_Set_Transform(_face, &ftMatrix, &delta);
 
-        FT_Error error = FT_Load_Glyph(_face, glyph, O2FONT_GLYPH_LOAD_FLAGS);
+        // embedded bitmap strikes of scalable fonts ignore the
+        // transform and subpixel offset, and macOS draws the outlines. Oriel f5c6826c.
+        FT_Int32 loadFlags = O2FONT_GLYPH_LOAD_FLAGS;
+        if (FT_IS_SCALABLE(_face))
+            loadFlags |= FT_LOAD_NO_BITMAP;
+        FT_Error error = FT_Load_Glyph(_face, glyph, loadFlags);
         if (error == 0 && smoothing > 0 &&
             _face->glyph->format == FT_GLYPH_FORMAT_OUTLINE) {
             // Widen the outline, keeping it centred on the original.

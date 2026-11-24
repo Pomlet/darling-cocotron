@@ -1,6 +1,8 @@
 #import <Onyx2D/O2Decoder_TIFF.h>
 #import <Onyx2D/O2Encoder_TIFF.h>
 #import <Onyx2D/O2ImageSource.h>
+#include <stdint.h>
+#include <string.h>
 
 O2TIFFEncoderRef O2TIFFEncoderCreate(O2DataConsumerRef consumer) {
     O2TIFFEncoderRef self = NSZoneCalloc(NULL, 1, sizeof(struct O2TIFFEncoder));
@@ -60,13 +62,12 @@ static void ensureByteCount(O2TIFFEncoderRef self, size_t count) {
     }
 }
 
-static void putBytes(O2TIFFEncoderRef self, uint8_t *values, uint32_t count) {
-    uint32_t i;
-
+static void putBytes(O2TIFFEncoderRef self, const uint8_t *values, uint32_t count) {
     ensureByteCount(self, count);
 
-    for (i = 0; i < count; i++, self->_bufferCount++, self->_consumerPosition++)
-        self->_mutableBytes[self->_bufferCount] = values[i];
+    memcpy(self->_mutableBytes + self->_bufferCount, values, count);
+    self->_bufferCount += count;
+    self->_consumerPosition += count;
 }
 
 static void putUnsigned8(O2TIFFEncoderRef self, uint8_t value) {
@@ -153,7 +154,7 @@ static void encodeRationalAtPosition(O2TIFFEncoderRef self, double value,
 
 static void encodeUnsigned16OrUnsigned32(O2TIFFEncoderRef self, uint32_t value)
 {
-    if ((value & 0xFFFF) == 0)
+    if (value <= UINT16_MAX)
         encodeUnsigned16(self, value);
     else
         encodeUnsigned32(self, value);
@@ -314,6 +315,17 @@ void O2TIFFEncoderWriteImage(O2TIFFEncoderRef self, O2ImageRef image,
 
     size_t tiffPixelByteCount = imageHeight * tiffBytesPerRow;
 
+    // RGBA source bytes already match TIFF's layout. Avoid converting every
+    // pixel to the internal span format and then immediately converting back.
+    const uint8_t *rgbaBytes = NULL;
+    size_t sourceBytesPerRow = O2ImageGetBytesPerRow(image);
+    if (imageHasAlpha && image->_read_argb8u == O2ImageRead_RGBA8888_to_argb8u &&
+        sourceBytesPerRow >= (size_t)tiffBytesPerRow && sourceBytesPerRow != 0) {
+        NSData *data = [image directData];
+        if (imageHeight <= [data length] / sourceBytesPerRow)
+            rgbaBytes = [data bytes];
+    }
+
     uint32_t idealStripSize =
             MAX(8192, tiffBytesPerRow); // 8k recommended by spec.
     uint32_t rowsPerStrip = (idealStripSize / tiffBytesPerRow);
@@ -325,12 +337,9 @@ void O2TIFFEncoderWriteImage(O2TIFFEncoderRef self, O2ImageRef image,
     uint32_t stripByteCounts[stripCount];
     O2argb8u imageRowBuffer[imageWidth];
     O2argb8u *imageRow;
-    uint8_t tiffRowBuffer[tiffBytesPerRow];
+    uint8_t tiffStripBuffer[stripSize];
 
     int strip, y = 0;
-
-    for (strip = 0; strip < stripCount; strip++)
-        stripOffsets[strip] = stripByteCounts[strip] = 0;
 
     beginBuffering(self);
 
@@ -373,30 +382,17 @@ void O2TIFFEncoderWriteImage(O2TIFFEncoderRef self, O2ImageRef image,
     uint32_t nextEntryOffsetPosition = currentPosition(self);
     putUnsigned32(self, 0);
 
+    // All directory sizes are known before the pixels are encoded. Keep only
+    // this metadata buffered so pixel strips can go straight to the consumer.
+    // BitsPerSample SHORTs and two resolution rationals follow the arrays.
+    size_t pixelPosition = currentPosition(self) + tiffSamplesPerPixel * 2 + 16;
+    if (stripCount > 1)
+        pixelPosition += (size_t)stripCount * 8;
+
     for (strip = 0; strip < stripCount; strip++) {
-        int row, rowCount = MIN(rowsPerStrip,
-                                imageHeight - (strip * rowsPerStrip));
-
-        stripOffsets[strip] = currentPosition(self);
-
-        uint32_t compressedSize = rowCount * tiffBytesPerRow;
-
-        for (row = 0; row < rowCount; row++, y++) {
-
-            imageRow = image->_read_argb8u(image, 0, y, imageRowBuffer,
-                                           imageWidth);
-            if (imageRow == NULL)
-                imageRow = imageRowBuffer;
-
-            if (imageHasAlpha)
-                pack_argb8u_as_rgba8u(imageRow, imageWidth, tiffRowBuffer);
-            else
-                pack_argb8u_as_rgb8u(imageRow, imageWidth, tiffRowBuffer);
-
-            putBytes(self, tiffRowBuffer, tiffBytesPerRow);
-        };
-
-        stripByteCounts[strip] = compressedSize;
+        size_t pixelOffset = (size_t)strip * stripSize;
+        stripOffsets[strip] = pixelPosition + pixelOffset;
+        stripByteCounts[strip] = MIN(stripSize, tiffPixelByteCount - pixelOffset);
     }
 
     encodeArrayOfUnsigned32AtPosition(self, stripOffsets, stripCount,
@@ -419,11 +415,47 @@ void O2TIFFEncoderWriteImage(O2TIFFEncoderRef self, O2ImageRef image,
     encodeRationalAtPosition(self, xResolution, xResolutionPosition);
     encodeRationalAtPosition(self, yResolution, yResolutionPosition);
 
+    // only the first image writes an offset word, so the
+    // following image's directory starts right after these pixels.
     if (!lastImage)
-        putUnsigned32AtPosition(self, currentPosition(self),
+        putUnsigned32AtPosition(self, pixelPosition + tiffPixelByteCount,
                                 nextEntryOffsetPosition);
 
     endBuffering(self);
+
+    for (strip = 0; strip < stripCount; strip++) {
+        size_t rowCount = MIN(rowsPerStrip, imageHeight - (size_t)y);
+        const uint8_t *bytes = tiffStripBuffer;
+
+        if (rgbaBytes != NULL && sourceBytesPerRow == (size_t)tiffBytesPerRow) {
+            bytes = rgbaBytes + (size_t)y * sourceBytesPerRow;
+            y += rowCount;
+        } else {
+            for (size_t row = 0; row < rowCount; row++, y++) {
+                uint8_t *tiffRow = tiffStripBuffer + row * tiffBytesPerRow;
+                if (rgbaBytes != NULL) {
+                    memcpy(tiffRow, rgbaBytes + (size_t)y * sourceBytesPerRow,
+                           tiffBytesPerRow);
+                    continue;
+                }
+
+                imageRow = image->_read_argb8u(image, 0, y, imageRowBuffer,
+                                               imageWidth);
+                if (imageRow == NULL)
+                    imageRow = imageRowBuffer;
+
+                if (imageHasAlpha)
+                    pack_argb8u_as_rgba8u(imageRow, imageWidth, tiffRow);
+                else
+                    pack_argb8u_as_rgb8u(imageRow, imageWidth, tiffRow);
+            }
+        }
+
+        size_t count = stripByteCounts[strip];
+        O2DataConsumerPutBytes(self->_consumer, bytes, count);
+        self->_consumerPosition += count;
+        self->_consumerOffset += count;
+    }
 }
 
 void O2TIFFEncoderEnd(O2TIFFEncoderRef self) {

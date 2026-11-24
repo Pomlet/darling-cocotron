@@ -28,6 +28,7 @@
 #import <Onyx2D/O2Paint.h>
 
 @class O2Shading;
+@class O2Function;
 
 typedef struct {
     O2Float offset;
@@ -43,7 +44,11 @@ typedef struct {
 
     size_t _numberOfColorStops;
     GradientStop *_colorStops;
+    O2Function *_function;
+    int _colorSpaceModel;
 }
+
+O2argb32f O2PaintEvaluateColorRamp(O2Paint_ramp *self, O2Float gradient, int *skip);
 
 O2argb32f O2PaintIntegrateColorRamp(O2Paint_ramp *self, O2Float gmin,
                                     O2Float gmax);

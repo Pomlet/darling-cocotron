@@ -170,8 +170,9 @@ O2ColorRef O2ColorCreateCopyWithAlpha(O2ColorRef self, O2Float alpha) {
         components[i] = self->_components[i];
     components[i] = alpha;
 
-    return O2ColorInitWithColorSpace([[self class] alloc], self->_colorSpace,
-                                     components);
+    return [[[self class] alloc] initWithColorSpace: self->_colorSpace
+                                           pattern: self->_pattern
+                                        components: components];
 }
 
 O2ColorRef O2ColorRetain(O2ColorRef self) {

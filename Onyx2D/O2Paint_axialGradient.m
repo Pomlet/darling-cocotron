@@ -38,20 +38,7 @@ ONYX2D_STATIC_INLINE O2argb8u O2PaintFastAxialRamp(O2Paint_ramp *self,
                                                    O2Float gradient,
                                                    O2Float rho, int *skip)
 {
-    if (!self->_extendStart && gradient < 0.0) {
-        *skip = 1;
-    }
-    if (!self->_extendEnd && gradient > 1.0) {
-        *skip = 1;
-    }
-    if (gradient <= 0.0)
-        return self->_colorStops[0].color8u;
-    else if (gradient >= 1.0)
-        return self->_colorStops[self->_numberOfColorStops - 1].color8u;
-    else {
-        int i = RI_FLOOR_TO_INT(gradient * (self->_numberOfColorStops - 1));
-        return self->_colorStops[i].color8u;
-    }
+    return O2argb8uFromO2argb32f(O2PaintEvaluateColorRamp(self, gradient, skip));
 }
 
 ONYX2D_STATIC int linear_span_largb8u_PRE(O2Paint *selfX, int x, int y,
@@ -68,7 +55,7 @@ ONYX2D_STATIC int linear_span_largb8u_PRE(O2Paint *selfX, int x, int y,
     delta = O2SizeApplyAffineTransform(delta, self->m_surfaceToPaintMatrix);
 
     if (self->_rho == 0.0f) { // points are equal, gradient is always 1.0f
-        for (i = 0; i < length; i++, x++, point.x += delta.width) {
+        for (i = 0; i < length; i++, x++, point.x += delta.width, point.y += delta.height) {
             int skip = 0;
             O2argb8u value =
                     O2PaintFastAxialRamp(self, 1.0f, self->_rho, &skip);
@@ -84,7 +71,7 @@ ONYX2D_STATIC int linear_span_largb8u_PRE(O2Paint *selfX, int x, int y,
         }
     } else {
         O2Float gx = point.x * self->_u.x * self->_oou;
-        O2Float dx = delta.width * self->_u.x * self->_oou;
+        O2Float dx = (delta.width * self->_u.x + delta.height * self->_u.y) * self->_oou;
         O2Float gy = point.y * self->_u.y * self->_oou;
 
         for (i = 0; i < length; i++, x++, gx += dx) {
@@ -120,7 +107,7 @@ ONYX2D_STATIC int linear_span_largb32f_PRE(O2Paint *selfX, int x, int y,
     point = Vector2Subtract(point, self->_startPoint);
     delta = O2SizeApplyAffineTransform(delta, self->m_surfaceToPaintMatrix);
 
-    for (i = 0; i < length; i++, x++, point.x += delta.width) {
+    for (i = 0; i < length; i++, x++, point.x += delta.width, point.y += delta.height) {
         O2Float g;
 
         if (self->_rho == 0.0f) // points are equal, gradient is always 1.0f

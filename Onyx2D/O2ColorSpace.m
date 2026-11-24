@@ -137,7 +137,8 @@ O2ColorSpaceRef O2ColorSpaceCreatePattern(O2ColorSpaceRef baseSpace) {
 }
 
 O2ColorSpaceRef O2ColorSpaceCreateIndexed(O2ColorSpaceRef baseSpace, size_t lastIndex, const unsigned char *colorTable) {
-    if (baseSpace == NULL || colorTable == NULL)
+    // An indexed table holds at most 256 entries.
+    if (baseSpace == NULL || colorTable == NULL || lastIndex > 255)
         return NULL;
     return [[O2ColorSpace_indexed alloc] initWithColorSpace: baseSpace
                                                       hival: lastIndex
@@ -455,7 +456,8 @@ O2ColorSpaceModel O2ColorSpaceGetModel(O2ColorSpaceRef self) {
 }
 
 - (BOOL) isEqualToColorSpace: (O2ColorSpaceRef) other {
-    if (self->_type != other->_type)
+    // no space equals NULL. Oriel 2ba15262.
+    if (other == nil || self->_type != other->_type)
         return NO;
     return YES;
 }

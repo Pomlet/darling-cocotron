@@ -18,7 +18,7 @@ IN AN ACTION OF CONTRACT, TORT OR OTHERWISE, ARISING FROM, OUT OF OR IN
 CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE SOFTWARE. */
 #import <Onyx2D/O2ImageSource.h>
 
-@class O2DataProvider;
+@class O2DataProvider, NSMutableSet;
 
 @interface O2ImageSource_ICNS : O2ImageSource {
     NSData *_data;
@@ -27,6 +27,7 @@ CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE SOFTWARE. */
     struct O2ICNSNode *_iconNodes;
     struct O2ICNSNode *_maskNodes;
     NSMutableArray *_images;
+    NSMutableSet *_doubleDensityImages;
     bool _parsed;
 }
 
