@@ -35,9 +35,6 @@ CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE SOFTWARE. */
 #import <Foundation/NSUserDefaults.h>
 #include <math.h>
 
-NSString *const NSBrowserColumnConfigurationDidChangeNotification =
-        @"NSBrowserColumnConfigurationDidChangeNotification";
-
 static NSString *columnWidthsKey(NSString *name) {
     return [@"NSBrowser ColumnWidths " stringByAppendingString: name];
 }

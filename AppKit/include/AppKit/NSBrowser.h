@@ -35,8 +35,6 @@ typedef NS_ENUM(NSUInteger, NSBrowserDropOperation) {
     NSBrowserDropAbove,
 };
 
-APPKIT_EXPORT NSString *const NSBrowserColumnConfigurationDidChangeNotification;
-
 // Legacy ObjC ABI (i386): instance size must stay 0xa0, Apple's; the ivars
 // before the extras sit at Apple's offsets. Add new state to the extra
 // struct, never as an ivar.
