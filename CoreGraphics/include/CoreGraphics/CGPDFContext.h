@@ -60,6 +60,14 @@ CGPDFContextCreate(CGDataConsumerRef consumer, const CGRect *mediaBox,
 COREGRAPHICS_EXPORT CGContextRef
 CGPDFContextCreateWithURL(CFURLRef url, const CGRect *mediaBox,
                           CFDictionaryRef auxiliaryInfo);
+COREGRAPHICS_EXPORT void CGPDFContextAddDestinationAtPoint(CGContextRef context,
+                                                           CFStringRef name,
+                                                           CGPoint point);
+COREGRAPHICS_EXPORT void CGPDFContextSetDestinationForRect(CGContextRef context,
+                                                           CFStringRef name,
+                                                           CGRect rect);
+COREGRAPHICS_EXPORT void CGPDFContextSetURLForRect(CGContextRef context,
+                                                   CFURLRef url, CGRect rect);
 COREGRAPHICS_EXPORT void CGPDFContextClose(CGContextRef self);
 COREGRAPHICS_EXPORT void CGPDFContextBeginPage(CGContextRef self,
                                              CFDictionaryRef pageInfo);

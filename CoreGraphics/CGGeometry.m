@@ -46,8 +46,8 @@ const CGRect CGRectZero = {{0, 0}, {0, 0}};
 const CGRect CGRectNull = {{INFINITY, INFINITY}, {0, 0}};
 const CGPoint CGPointZero = {0, 0};
 const CGSize CGSizeZero = {0, 0};
-// Is this value the same as Apple CG?
-const CGRect CGRectInfinite = {{0, 0}, {INFINITY, INFINITY}};
+const CGRect CGRectInfinite = {{-CGFLOAT_MAX / 2, -CGFLOAT_MAX / 2},
+                               {CGFLOAT_MAX, CGFLOAT_MAX}};
 
 CGRect CGRectIntersection(CGRect rect0, CGRect rect1) {
     CGRect result;
@@ -300,17 +300,21 @@ bool CGRectIntersectsRect(CGRect a, CGRect b) {
 }
 
 bool CGRectEqualToRect(CGRect a, CGRect b) {
+    if (CGRectIsNull(a) || CGRectIsNull(b))
+        return CGRectIsNull(a) && CGRectIsNull(b);
+
+    a = CGRectStandardize(a);
+    b = CGRectStandardize(b);
     return CGPointEqualToPoint(a.origin, b.origin) &&
            CGSizeEqualToSize(a.size, b.size);
 }
 
 bool CGRectIsInfinite(CGRect rect) {
-    return (isinf(rect.origin.x) || isinf(rect.origin.y) ||
-            isinf(rect.size.width) || isinf(rect.size.height));
+    return CGRectEqualToRect(rect, CGRectInfinite);
 }
 
 bool CGRectIsNull(CGRect rect) {
-    return CGRectEqualToRect(rect, CGRectNull);
+    return rect.origin.x == INFINITY || rect.origin.y == INFINITY;
 }
 
 bool CGRectContainsRect(CGRect a, CGRect b) {

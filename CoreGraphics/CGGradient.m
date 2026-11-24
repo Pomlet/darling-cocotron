@@ -164,73 +164,81 @@ CGGradientRef CGGradientCreateWithColorComponents(CGColorSpaceRef colorSpace,
                                            count, numberOfComponents);
 }
 
+// per CGGradient.h, a NULL space means Generic RGB and
+// each colour is converted to the gradient's space. Oriel e949cc0d.
 CGGradientRef CGGradientCreateWithColors(CGColorSpaceRef colorSpace,
                                          CFArrayRef colors,
                                          const CGFloat locations[]) {
     CFIndex i, count;
     size_t numberOfComponents;
     CGFloat *components;
-    CGGradientRef gradient;
+    CGGradientRef gradient = NULL;
+    CGColorSpaceRef genericRGB = NULL;
 
-    if (colorSpace == NULL || colors == NULL)
+    if (colors == NULL)
         return NULL;
 
     count = CFArrayGetCount(colors);
     if (count == 0)
         return NULL;
 
+    if (colorSpace == NULL) {
+        genericRGB = CGColorSpaceCreateWithName(kCGColorSpaceGenericRGB);
+        colorSpace = genericRGB;
+        if (colorSpace == NULL)
+            return NULL;
+    }
+
     numberOfComponents = CGColorSpaceGetNumberOfComponents(colorSpace) + 1;
-    if (numberOfComponents > CGGradientMaximumComponents)
-        return NULL;
-    if ((size_t)count > SIZE_MAX / numberOfComponents)
-        return NULL;
+    if (numberOfComponents > CGGradientMaximumComponents ||
+        (size_t)count > SIZE_MAX / numberOfComponents)
+        goto done;
 
     components = (CGFloat *)calloc((size_t)count * numberOfComponents,
                                    sizeof(CGFloat));
     if (components == NULL)
-        return NULL;
+        goto done;
 
     for (i = 0; i < count; i++) {
         CGColorRef color = (CGColorRef)CFArrayGetValueAtIndex(colors, i);
-        size_t checkNumberOfComponents, j;
+        CGColorRef converted;
+        size_t j;
 
         /* Colours are O2Color NSObjects, not CF objects, so the class is the check. */
-        if (color == NULL || ![(id) color isKindOfClass: [O2Color class]]) {
-            NSLog(@"CGGradientCreateWithColors, colour %ld is not a CGColor",
-                  (long)i);
+        if (color == NULL || ![(id) color isKindOfClass: [O2Color class]] ||
+            CGColorGetColorSpace(color) == NULL) {
+            NSLog(@"CGGradientCreateWithColors, colour %ld is not a CGColor "
+                  @"with a colour space", (long)i);
             free(components);
-            return NULL;
+            goto done;
         }
 
-        if (CGColorGetColorSpace(color) == NULL) {
-            NSLog(@"CGGradientCreateWithColors, colour %ld has no colour space",
-                  (long)i);
+        converted = CGColorCreateCopyByMatchingToColorSpace(
+                colorSpace, kCGRenderingIntentDefault, color, NULL);
+        if (converted == NULL ||
+            CGColorGetNumberOfComponents(converted) != numberOfComponents) {
+            NSLog(@"CGGradientCreateWithColors, colour %ld does not convert "
+                  @"to the gradient's colour space", (long)i);
+            CGColorRelease(converted);
             free(components);
-            return NULL;
-        }
-
-        checkNumberOfComponents = CGColorGetNumberOfComponents(color);
-        if (checkNumberOfComponents != numberOfComponents) {
-            /* Only the component count is compared; a different count is refused, as nothing converts colours. */
-            NSLog(@"CGGradientCreateWithColors, colour %ld has %zu components "
-                  @"but the gradient's space has %zu, and colour conversion is "
-                  @"not implemented", (long)i, checkNumberOfComponents,
-                  numberOfComponents);
-            free(components);
-            return NULL;
+            goto done;
         }
 
         {
-            const CGFloat *copy = CGColorGetComponents(color);
+            const CGFloat *copy = CGColorGetComponents(converted);
             for (j = 0; j < numberOfComponents; j++)
                 components[(size_t)i * numberOfComponents + j] = copy[j];
         }
+        CGColorRelease(converted);
     }
 
     gradient = (CGGradientRef)CGGradientCreate(colorSpace, components, locations,
                                                (size_t)count,
                                                numberOfComponents);
     free(components);
+
+done:
+    CGColorSpaceRelease(genericRGB);
     return gradient;
 }
 
