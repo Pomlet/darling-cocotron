@@ -7,20 +7,10 @@
 #import "WaylandAppMenu.h"
 #import "WaylandDisplay.h"
 #import "../private-include/AppKit/NSDBusMenu.h"
+#import <AppKit/NSMainMenuView.h>
 #import <AppKit/NSMenu.h>
 
 @implementation WaylandAppMenu
-
-static NSString *applicationName(void) {
-    NSBundle *bundle = [NSBundle mainBundle];
-    NSString *name = [bundle objectForInfoDictionaryKey: @"CFBundleDisplayName"];
-
-    if ([name length] == 0)
-        name = [bundle objectForInfoDictionaryKey: @"CFBundleName"];
-    if ([name length] == 0)
-        name = [[NSProcessInfo processInfo] processName];
-    return name;
-}
 
 - (instancetype) initWithDisplay: (WaylandDisplay *) display exporting: (BOOL) exporting {
     if ((self = [super init]) == nil)
@@ -31,7 +21,7 @@ static NSString *applicationName(void) {
 
     if (exporting) {
         _exporter = [[NSDBusMenu alloc] initWithSessionBus];
-        [_exporter setApplicationName: applicationName()];
+        [_exporter setApplicationName: [NSMainMenuView defaultApplicationName]];
     }
 
     NSNotificationCenter *center = [NSNotificationCenter defaultCenter];

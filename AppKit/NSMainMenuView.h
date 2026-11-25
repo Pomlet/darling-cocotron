@@ -30,7 +30,11 @@ CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE SOFTWARE. */
 
 - (void) sizeToFit;
 
-// When set, the first visible item is shown with this name, in bold.
+// The name of the application menu: the bundle's name or display name, or the process name.
++ (NSString *) defaultApplicationName;
+
+// When set, the first visible item is shown with this name, in bold. A new
+// strip starts with +defaultApplicationName.
 - (NSString *) applicationName;
 - (void) setApplicationName: (NSString *) name;
 

@@ -102,17 +102,6 @@
 
 @implementation NSMenuBarController
 
-static NSString *applicationName(void) {
-    NSBundle *bundle = [NSBundle mainBundle];
-    NSString *name = [bundle objectForInfoDictionaryKey: @"CFBundleDisplayName"];
-
-    if ([name length] == 0)
-        name = [bundle objectForInfoDictionaryKey: @"CFBundleName"];
-    if ([name length] == 0)
-        name = [[NSProcessInfo processInfo] processName];
-    return name;
-}
-
 - (instancetype) initWithDelegate: (id<NSMenuBarControllerDelegate>) delegate {
     if ((self = [super init]) == nil)
         return nil;
@@ -309,7 +298,7 @@ static const NSTimeInterval barHideDelay = 0.5;
     [self cancelHide];
     if (_bar == nil)
         _bar = [[NSMenuBarWindow alloc] initWithMenu: _menu
-                                     applicationName: applicationName()];
+                                     applicationName: [NSMainMenuView defaultApplicationName]];
     [_bar placeAtTopOfScreen];
     // The bar is updated on every pass of the run loop that finds its state
     // changed; a bar that is already shown stays where it is.

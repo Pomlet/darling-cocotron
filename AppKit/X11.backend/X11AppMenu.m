@@ -20,6 +20,7 @@
 #import "X11AppMenu.h"
 #import "../private-include/AppKit/NSDBusMenu.h"
 #import <AppKit/NSApplication.h>
+#import <AppKit/NSMainMenuView.h>
 #import <AppKit/NSMenu.h>
 #import <X11/Xatom.h>
 
@@ -28,17 +29,6 @@
 #define OBJECT_PATH_PROPERTY "_KDE_NET_WM_APPMENU_OBJECT_PATH"
 
 @implementation X11AppMenu
-
-static NSString *applicationName(void) {
-    NSBundle *bundle = [NSBundle mainBundle];
-    NSString *name = [bundle objectForInfoDictionaryKey: @"CFBundleDisplayName"];
-
-    if ([name length] == 0)
-        name = [bundle objectForInfoDictionaryKey: @"CFBundleName"];
-    if ([name length] == 0)
-        name = [[NSProcessInfo processInfo] processName];
-    return name;
-}
 
 - (instancetype) initWithDisplay: (Display *) display exporting: (BOOL) exporting {
     if ((self = [super init]) == nil)
@@ -69,7 +59,7 @@ static NSString *applicationName(void) {
 
     _exporter = [[NSDBusMenu alloc] initWithSessionBus];
     [_exporter setDelegate: self];
-    [_exporter setApplicationName: applicationName()];
+    [_exporter setApplicationName: [NSMainMenuView defaultApplicationName]];
 }
 
 - (BOOL) globalMenuPresent {

@@ -55,6 +55,7 @@ CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE SOFTWARE. */
     NS_EXTRA(NSView, self)->_menu = [menu retain];
     _font = [[[self class] menuFont] retain];
     _selectedItemIndex = NSNotFound;
+    _applicationName = [[[self class] defaultApplicationName] copy];
     [self sizeToFit];
 
     return self;
@@ -89,6 +90,18 @@ CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE SOFTWARE. */
 // A snapshot, because -visibleItemArray rebuilds one shared array on each call.
 - (NSArray *) visibleItems {
     return [NSArray arrayWithArray: [self visibleItemArray]];
+}
+
++ (NSString *) defaultApplicationName {
+    NSBundle *bundle = [NSBundle mainBundle];
+    // As on macOS, the short name first: the Dock shows the display name, the menu the bundle name.
+    NSString *name = [bundle objectForInfoDictionaryKey: @"CFBundleName"];
+
+    if ([name length] == 0)
+        name = [bundle objectForInfoDictionaryKey: @"CFBundleDisplayName"];
+    if ([name length] == 0)
+        name = [[NSProcessInfo processInfo] processName];
+    return name;
 }
 
 - (NSString *) applicationName {
