@@ -25,6 +25,7 @@
 
 @interface NSWindow (DarlingLayout)
 - (NSLayoutGuide *) _contentLayoutGuideIfMade;
+- (uint64_t *) _layoutGenerationStorage;
 @end
 
 @interface NSView (DarlingLayoutSafeArea)
@@ -35,15 +36,31 @@ static BOOL hasFixedLayoutFrame(NSLayoutGuide *guide) {
     return [guide respondsToSelector: @selector(_hasFixedLayoutFrame)] && [guide _hasFixedLayoutFrame];
 }
 
-static uint64_t layoutGeneration = 1;
+static uint64_t layoutGeneration = 1;   // advanced by every change
+static uint64_t sharedGeneration = 1;   // of the last change that concerns every layout
 static NSView *viewBeingPlaced;
 
 void DarlingLayoutInputsChanged(void) {
-    __atomic_add_fetch(&layoutGeneration, 1, __ATOMIC_RELAXED);
+    __atomic_store_n(&sharedGeneration, __atomic_add_fetch(&layoutGeneration, 1, __ATOMIC_RELAXED), __ATOMIC_RELAXED);
 }
 
-uint64_t DarlingLayoutGeneration(void) {
-    return __atomic_load_n(&layoutGeneration, __ATOMIC_RELAXED);
+// a window records its own changes, so that an animation in one window does not
+// lay out the others again.
+void DarlingLayoutWindowInputsChanged(NSWindow *window) {
+    if (window == nil) {
+        DarlingLayoutInputsChanged();
+        return;
+    }
+    __atomic_store_n([window _layoutGenerationStorage], __atomic_add_fetch(&layoutGeneration, 1, __ATOMIC_RELAXED),
+                     __ATOMIC_RELAXED);
+}
+
+uint64_t DarlingLayoutGeneration(NSView *root) {
+    NSWindow *window = [root window];
+    if (window == nil)
+        return __atomic_load_n(&layoutGeneration, __ATOMIC_RELAXED);
+    return MAX(__atomic_load_n(&sharedGeneration, __ATOMIC_RELAXED),
+               __atomic_load_n([window _layoutGenerationStorage], __ATOMIC_RELAXED));
 }
 
 BOOL DarlingLayoutIsPlacing(NSView *view) {
@@ -175,6 +192,7 @@ private:
     std::vector<NSView *> traversal;
     std::vector<NSLayoutGuide *> guides;
     std::set<id> seen;
+    std::set<NSView *> relevant;
     NSMutableArray *constraints = nil;
     std::vector<Item> required, soft;
     std::vector<kiwi::Constraint> rootSize;
@@ -205,6 +223,7 @@ private:
         root = view;
         constraints = [[NSMutableArray alloc] init];
         collect(root);
+        findRelevant();
     }
 
     void end() {
@@ -218,7 +237,7 @@ private:
         [constraints release];
         constraints = nil;
         root = nil;
-        traversal.clear(); guides.clear(); seen.clear();
+        traversal.clear(); guides.clear(); seen.clear(); relevant.clear();
         required.clear(); soft.clear(); rootSize.clear(); optional.clear();
     }
 
@@ -246,6 +265,29 @@ private:
             guides.push_back(guide);
         }
         for (NSView *child in [view subviews]) collect(child);
+    }
+
+    // the views whose geometry can matter to the pass: the root, views laid out with
+    // constraints, the items of active constraints, the owners of layout guides, and their ancestors, which
+    // hold them in place. Any other view only follows its superview by autoresizing, and nothing the pass
+    // reads or sets depends on it, so it gets no constraints (a subtree of plain autoresizing views, such as
+    // an animation, costs nothing).
+    void findRelevant() {
+        auto mark = [&](id item) {
+            NSView *view = [item isKindOfClass:[NSLayoutGuide class]] ? [item owningView] : item;
+            for (; view != nil && seen.count(view) && relevant.insert(view).second && view != root;
+                 view = [view superview]) {}
+        };
+        relevant.insert(root);
+        for (NSView *view : traversal) {
+            if (![view translatesAutoresizingMaskIntoConstraints]) mark(view);
+        }
+        for (NSLayoutGuide *guide : guides) mark(guide);
+        for (NSLayoutConstraint *constraint in constraints) {
+            if (![constraint isActive]) continue;
+            mark([constraint firstItem]);
+            mark([constraint secondItem]);
+        }
     }
 
     // Maps a rectangle in the root's coordinates to the solver's.
@@ -383,6 +425,7 @@ private:
 
     void build() {
         for (NSView *view : traversal) {
+            if (!relevant.count(view)) continue;
             Geometry &g = geometry.at(view);
             generatedOwner = view;
             generatedOrdinal = 0;

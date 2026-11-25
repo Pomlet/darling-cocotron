@@ -17,8 +17,12 @@ NSSize DarlingLayoutPreferredSize(NSView *root, NSSize currentSize);
 // Every change that can change a layout result (constraints, frames, intrinsic sizes, the view
 // tree, layout flags) advances a generation count. A pass remembers the generation it was made
 // at, so a display cycle can skip layout when nothing changed since.
+// A change in a window's views concerns the layouts in that window; a change outside any window
+// (or nil) concerns every layout.
 void DarlingLayoutInputsChanged(void);
-uint64_t DarlingLayoutGeneration(void);
+void DarlingLayoutWindowInputsChanged(NSWindow *window);
+// The generation of the last change that concerns the layout of root's subtree.
+uint64_t DarlingLayoutGeneration(NSView *root);
 typedef enum { DarlingLayoutKindLayout = 0, DarlingLayoutKindWindowFit = 1 } DarlingLayoutKind;
 uint64_t DarlingLayoutLastGeneration(NSView *root, DarlingLayoutKind kind);
 void DarlingLayoutSetLastGeneration(NSView *root, DarlingLayoutKind kind, uint64_t generation);

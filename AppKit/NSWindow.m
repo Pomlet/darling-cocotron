@@ -3188,12 +3188,12 @@ static NSRect constrainRectToScreen(NSRect rect, NSScreen *screen) {
 - (void) _fitContentSizeToConstraints {
     if (_contentView == nil || [self isMiniaturized])
         return;
-    if (DarlingLayoutLastGeneration(_contentView, DarlingLayoutKindWindowFit) == DarlingLayoutGeneration())
+    if (DarlingLayoutLastGeneration(_contentView, DarlingLayoutKindWindowFit) == DarlingLayoutGeneration(_contentView))
         return;
 
     [self updateConstraintsIfNeeded];
 
-    uint64_t generation = DarlingLayoutGeneration();
+    uint64_t generation = DarlingLayoutGeneration(_contentView);
     NSRect content = [self contentRectForFrameRect: _frame];
     NSSize size = DarlingLayoutPreferredSize(_contentView, content.size);
 
@@ -3215,7 +3215,7 @@ static NSRect constrainRectToScreen(NSRect rect, NSScreen *screen) {
     [self setFrame: frame display: YES];
     // The window now has the size the constraints ask for, so the frame changes that follow
     // from it do not call for another fit; they are still new input for the layout pass.
-    DarlingLayoutSetLastGeneration(_contentView, DarlingLayoutKindWindowFit, DarlingLayoutGeneration());
+    DarlingLayoutSetLastGeneration(_contentView, DarlingLayoutKindWindowFit, DarlingLayoutGeneration(_contentView));
 }
 
 // A display cycle of the window: the constraints and the layout of a window on screen are brought up to date before
@@ -5698,6 +5698,10 @@ static const NSTimeInterval FullScreenConfirmationTimeout = 3.0;
 
 - (NSLayoutGuide *) _contentLayoutGuideIfMade {
     return NS_EXTRA(NSWindow, self)->_contentLayoutGuide;
+}
+
+- (uint64_t *) _layoutGenerationStorage {
+    return &NS_EXTRA(NSWindow, self)->_layoutGeneration;
 }
 
 // The rect, in screen coordinates, with its edges moved onto whole backing

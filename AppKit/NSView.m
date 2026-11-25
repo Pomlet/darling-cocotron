@@ -1791,7 +1791,7 @@ static void linkResponders(NSView *self) {
 // Something a layout pass reads changed (a frame, a constraint, an intrinsic size, the view tree): the
 // next display cycle lays the window out again.
 static void layoutInputsChanged(NSView *self) {
-    DarlingLayoutInputsChanged();
+    DarlingLayoutWindowInputsChanged(self->_window);
     [self->_window setViewsNeedDisplay: YES];
 }
 
@@ -2004,6 +2004,9 @@ static int setWindowDepth;
         [NSViewController _willPerformAppearanceTransitions: appearance];
         [self viewWillMoveToWindow: window];
 
+        // Both windows lay out again, and a layout recorded in the old one is out of date in the new one.
+        DarlingLayoutWindowInputsChanged(_window);
+        DarlingLayoutWindowInputsChanged(window);
         _window = window;
 
         if (NS_EXTRA(NSView, self)->_layerContext && _window == nil) {
@@ -4921,7 +4924,7 @@ static NSMutableArray *installedViewLayoutGuides(NSView *view, BOOL create) {
 // the layout flags) changed since the last pass over this subtree, so display cycles of an idle
 // window do not lay it out again.
 - (void) layoutSubtreeIfNeeded {
-    if (DarlingLayoutLastGeneration(self, DarlingLayoutKindLayout) == DarlingLayoutGeneration() &&
+    if (DarlingLayoutLastGeneration(self, DarlingLayoutKindLayout) == DarlingLayoutGeneration(self) &&
         !NS_EXTRA(NSView, self)->_needsLayout)
         return;
     uint64_t generation = 0;
@@ -4930,7 +4933,7 @@ static NSMutableArray *installedViewLayoutGuides(NSView *view, BOOL create) {
         [self updateConstraintsForSubtreeIfNeeded];
         // Changes made while the pass runs (by -layout, by observers of the new frames) are
         // laid out by the next one.
-        generation = DarlingLayoutGeneration();
+        generation = DarlingLayoutGeneration(self);
         DarlingLayoutSubtree(self);
         [self _layoutSubtreeAfterUpdatingConstraints];
         if (![self _subtreeNeedsUpdateConstraints])
