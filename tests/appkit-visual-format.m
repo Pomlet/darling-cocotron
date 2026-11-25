@@ -78,8 +78,11 @@ int main(void) {
         PassView *child = [[[PassView alloc] initWithFrame: NSMakeRect(0, 0, 10, 10)] autorelease];
         parent->log = child->log = log; parent->name = @"parent"; child->name = @"child";
         [parent addSubview: child];
+        // A constraint update request does not mark a view for layout (macOS, tests/appkit-view-pending-flags.m).
         [parent setNeedsUpdateConstraints: YES];
         [child setNeedsUpdateConstraints: YES];
+        [parent setNeedsLayout: YES];
+        [child setNeedsLayout: YES];
         [parent layoutSubtreeIfNeeded];
         NSArray *expected = @[@"child update", @"parent update", @"parent layout", @"child layout"];
         CHECK([log isEqualToArray: expected]);

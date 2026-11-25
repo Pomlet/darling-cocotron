@@ -4556,6 +4556,11 @@ static CGFloat backingScaleFactor(NSView *view) {
     return NS_EXTRA(NSView, self)->_constraints ? [[NS_EXTRA(NSView, self)->_constraints copy] autorelease] : [NSArray array];
 }
 
+// installing or removing a constraint changes the layout, not the view's own
+// constraints, so it does not mark the view for a constraint update. An -updateConstraints that
+// installs constraints after calling super would otherwise run again on every pass. Evidence:
+// such an override (Office's message bar) does not repeat on macOS.
+// Test: tests/appkit-view-constraint-install-update-flag.m
 - (void) addConstraint: (NSLayoutConstraint *) constraint {
     if ([NS_EXTRA(NSView, self)->_constraints containsObject: constraint])
         return;
@@ -4563,7 +4568,7 @@ static CGFloat backingScaleFactor(NSView *view) {
         NS_EXTRA(NSView, self)->_constraints = [[NSMutableArray alloc] init];
     [NS_EXTRA(NSView, self)->_constraints addObject: constraint];
     [constraint _attachToOwner: self];
-    [self setNeedsUpdateConstraints: YES];
+    layoutInputsChanged(self);
 }
 
 - (void) addConstraints: (NSArray *) constraints {
@@ -4578,7 +4583,7 @@ static CGFloat backingScaleFactor(NSView *view) {
     [[constraint retain] autorelease];
     [NS_EXTRA(NSView, self)->_constraints removeObject: constraint];
     [constraint _detachFromOwner: self];
-    [self setNeedsUpdateConstraints: YES];
+    layoutInputsChanged(self);
 }
 
 // Sent by an installed constraint whose constant or priority changed.
