@@ -3153,6 +3153,10 @@ static NSRect constrainRectToScreen(NSRect rect, NSScreen *screen) {
         return;
     }
 
+    // cleared before the pass, so views marked for display while it runs
+    // schedule another one. Test: tests/appkit-window-invalidation-during-display.m
+    [self setViewsNeedDisplay: NO];
+
     @autoreleasepool {
         if ([NSGraphicsContext quartzDebuggingIsEnabled]) {
             // Show all the views getting redrawn.
@@ -3168,7 +3172,6 @@ static NSRect constrainRectToScreen(NSRect rect, NSScreen *screen) {
         [_backgroundView displayIfNeeded];
         [self enableFlushWindow];
         [self flushWindowIfNeeded];
-        [self setViewsNeedDisplay: NO];
     }
 }
 
