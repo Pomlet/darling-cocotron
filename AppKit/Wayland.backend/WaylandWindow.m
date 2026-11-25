@@ -594,6 +594,7 @@ static void sendRequest(struct wl_proxy *proxy, uint32_t opcode, uint32_t flags)
             [self updateToplevelIcon];
             // The session request has to precede the initial commit on the surface.
             [self joinSessionBeforeCommit];
+            [self updateExport];
         }
 
     }
@@ -618,6 +619,7 @@ static void sendRequest(struct wl_proxy *proxy, uint32_t opcode, uint32_t flags)
         if ([_subwindows count] > 0) [self scheduleSubwindowRedraw];
     }
     [_display flush];
+    [self toplevelHandleChanged];
 }
 
 // A toplevel that is not an application window (see DarlingWindowPresentation.h) is left out of the
@@ -809,6 +811,7 @@ static void sendRequest(struct wl_proxy *proxy, uint32_t opcode, uint32_t flags)
         sendRequest(_plasmaSurface, WP_PLASMA_SURFACE_DESTROY, WL_MARSHAL_FLAG_DESTROY);
         _plasmaSurface = NULL;
     }
+    [self destroyExport];
     if (_toplevel != NULL)
         sendRequest(_toplevel, WP_TOPLEVEL_DESTROY, WL_MARSHAL_FLAG_DESTROY);
     if (_layerSurface != NULL) {
@@ -856,6 +859,42 @@ static void sendRequest(struct wl_proxy *proxy, uint32_t opcode, uint32_t flags)
     _fullscreenSettling = NO;
     [_display windowUnmapped: self];
     [_display flush];
+    [self toplevelHandleChanged];
+}
+
+#pragma mark - Foreign handle
+
+- (NSString *) exportedHandle {
+    return _exportedHandle;
+}
+
+- (void) destroyExport {
+    if (_exported != NULL)
+        sendRequest(_exported, WP_EXPORTED_DESTROY, WL_MARSHAL_FLAG_DESTROY);
+    _exported = NULL;
+    [_exportedHandle release];
+    _exportedHandle = nil;
+}
+
+// A handle is only valid while its surface is a toplevel, so it is exported again for every map.
+- (void) updateExport {
+    BOOL wanted = NO;
+    for (NSValue *value in _subwindows)
+        wanted = wanted || [(WaylandSubWindow *) [value pointerValue] wantsToplevelHandle];
+
+    if (!wanted || _toplevel == NULL) {
+        [self destroyExport];
+    } else if (_exported == NULL && _display->_foreignExporter != NULL) {
+        union wl_argument args[] = {{.o = NULL}, {.o = (struct wl_object *) _surface}};
+        _exported = WaylandCreateObject(_display->_foreignExporter, WP_EXPORTER_EXPORT_TOPLEVEL,
+                                        &zxdg_exported_v2_interface, args, WaylandObjectExported, self);
+        [_display flush];
+    }
+}
+
+- (void) toplevelHandleChanged {
+    for (NSValue *value in [[_subwindows copy] autorelease])
+        [(WaylandSubWindow *) [value pointerValue] parentToplevelChanged];
 }
 
 - (void) showWindowWithoutActivation {
@@ -1816,6 +1855,13 @@ static int32_t WaylandToplevelLimit(CGFloat limit, CGFloat decoration) {
            arguments: (union wl_argument *) args
 {
     switch (kind) {
+    case WaylandObjectExported:
+        if (opcode == WP_EXPORTED_EV_HANDLE && proxy == _exported && args[0].s != NULL) {
+            [_exportedHandle release];
+            _exportedHandle = [[NSString alloc] initWithUTF8String: args[0].s];
+            [self toplevelHandleChanged];
+        }
+        break;
     case WaylandObjectSurface:
         if (opcode == WP_SURFACE_EV_ENTER) {
             [_surfaceOutputs addObject: [NSValue valueWithPointer: args[0].o]];

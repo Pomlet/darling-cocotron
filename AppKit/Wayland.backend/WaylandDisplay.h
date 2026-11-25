@@ -72,6 +72,7 @@ typedef enum {
     WaylandObjectActivationToken,
     WaylandObjectLayerSurface,
     WaylandObjectIconManager,
+    WaylandObjectExported,
     // The session protocol's objects. These are above the color manager's range so the two sets
     // can each be recognized with one comparison in the dispatcher.
     WaylandObjectSessionManager = 1100,
@@ -103,6 +104,8 @@ struct wl_proxy *WaylandCreateObject(struct wl_proxy *proxy, uint32_t opcode,
     // -requestActivation). The token object and the window it is for exist only
     // while a request waits for the compositor's token.
     struct wl_proxy *_activation, *_activationToken;
+    // zxdg_exporter_v2: lets other clients make their windows transient for one of ours.
+    struct wl_proxy *_foreignExporter;
     uint32_t _activationName;
     WaylandWindow *_activationWindow;
     // Windows of an inactive application that were not mapped are being mapped for an activation.

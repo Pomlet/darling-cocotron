@@ -149,6 +149,9 @@ typedef enum {
     WaylandWindow *_levelParent;
     BOOL _configureUpdatePending;
     NSUInteger _surfaceGeneration;
+    // zxdg_exported_v2 of the toplevel while a subwindow wants its handle, and the handle once known.
+    struct wl_proxy *_exported;
+    NSString *_exportedHandle;
 }
 
 - (instancetype) initWithDelegate: (NSWindow *) delegate;
@@ -198,6 +201,10 @@ typedef enum {
 - (uint32_t) popupGrabSerial;
 - (struct wl_proxy *) xdgSurface;
 - (void) unmap;
+// The xdg-foreign handle of the mapped toplevel, exported while a subwindow wants it (nil until the
+// compositor answers, or without zxdg_exporter_v2); see -[WaylandSubWindow setToplevelHandler:].
+- (NSString *) exportedHandle;
+- (void) updateExport;
 // Tells the compositor where the application's main menu is (KDE's appmenu
 // protocol), or takes the address back when there is no menu or no toplevel.
 - (void) updateApplicationMenu;

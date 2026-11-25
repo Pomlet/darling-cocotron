@@ -27,8 +27,8 @@
 // xdg-shell, xdg-decoration, xdg-output, viewporter, fractional-scale, xdg-activation,
 // pointer-gestures,
 // relative-pointer, pointer-constraints, text-input-v3, wlr-output-management, KDE appmenu,
-// xdg-toplevel-icon, color-management, color-representation and xdg-session-management XML. The
-// scanner's client headers are not used: their inline request stubs call the variadic
+// xdg-toplevel-icon, color-management, color-representation, xdg-session-management and xdg-foreign
+// XML. The scanner's client headers are not used: their inline request stubs call the variadic
 // wl_proxy_marshal_flags().
 extern const struct wl_interface wl_display_interface;
 extern const struct wl_interface wl_registry_interface;
@@ -111,6 +111,8 @@ extern const struct wl_interface wp_alpha_modifier_surface_v1_interface;
 extern const struct wl_interface xdg_toplevel_tag_manager_v1_interface;
 extern const struct wl_interface zwp_idle_inhibit_manager_v1_interface;
 extern const struct wl_interface zwp_idle_inhibitor_v1_interface;
+extern const struct wl_interface zxdg_exporter_v2_interface;
+extern const struct wl_interface zxdg_exported_v2_interface;
 
 // Opcodes are the zero-based positions of <request> and <event> elements in the
 // protocol XML. WaylandCheckOpcodes() verifies each one against the generated tables.
@@ -381,6 +383,10 @@ enum {
     WP_ICON_MANAGER_SET_ICON = 2,
     WP_ICON_MANAGER_EV_ICON_SIZE = 0,
     WP_ICON_MANAGER_EV_DONE = 1,
+    WP_EXPORTER_DESTROY = 0,
+    WP_EXPORTER_EXPORT_TOPLEVEL = 1,
+    WP_EXPORTED_DESTROY = 0,
+    WP_EXPORTED_EV_HANDLE = 0,
     WP_ICON_DESTROY = 0,
     WP_ICON_SET_NAME = 1,
     WP_ICON_ADD_BUFFER = 2,

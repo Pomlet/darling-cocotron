@@ -36,6 +36,7 @@ struct wl_egl_window;
     int _flushPending; // a flush hop to the main thread is queued (atomic)
     // The surfaces Metal layers present to, by layer (not retained): WaylandMetalSurface objects.
     NSMapTable *_metalSurfaces;
+    void (^_toplevelHandler)(NSString *handle, BOOL mapped);
 }
 - (id) initWithParentWindow: (WaylandWindow *) parent frame: (CGRect) frame;
 - (void) updateGeometry;
@@ -50,4 +51,10 @@ struct wl_egl_window;
 // subsurfaces made for the old one go first, and the new one gets them when it has its role.
 - (void) parentSurfaceWillBeReplaced;
 - (void) parentSurfaceReplaced;
+// For a client that shows its own window in place of this one (another process cannot draw into it):
+// the handler is called now and whenever the parent toplevel is mapped, unmapped or gets its
+// xdg-foreign handle (nil while it has none). A nil handler stops the reports.
+- (void) setToplevelHandler: (void (^)(NSString *handle, BOOL mapped)) handler;
+- (BOOL) wantsToplevelHandle;
+- (void) parentToplevelChanged;
 @end

@@ -106,6 +106,7 @@ int WaylandDispatch(const void *kind, void *proxy, uint32_t opcode,
             case WaylandObjectBuffer:
             case WaylandObjectLayerSurface:
             case WaylandObjectToplevelSession:
+            case WaylandObjectExported:
                 [(WaylandWindow *) object handleEvent: opcode
                                                  kind: objectKind
                                                 proxy: proxy
@@ -315,7 +316,7 @@ struct wl_proxy *WaylandCreateObject(struct wl_proxy *proxy, uint32_t opcode,
                                       _alphaModifierManager, _toplevelTagManager, _idleInhibitManager,
                                       _textInput, _textInputManager,
                                       _seat, _decorationManager, _dataDeviceManager, _wmBase,
-                                      _shm, _viewporter, _fractionalScaleManager, _activationToken, _activation, _appMenuManager, _subcompositor, _compositor, _registry};
+                                      _shm, _viewporter, _fractionalScaleManager, _foreignExporter, _activationToken, _activation, _appMenuManager, _subcompositor, _compositor, _registry};
         for (size_t i = 0; i < sizeof(proxies) / sizeof(proxies[0]); i++)
             if (proxies[i] != NULL)
                 WL.wl_proxy_destroy(proxies[i]);
@@ -685,6 +686,9 @@ struct wl_proxy *WaylandCreateObject(struct wl_proxy *proxy, uint32_t opcode,
         [_toplevelIcons setManager: [self bindGlobal: name interface: &xdg_toplevel_icon_manager_v1_interface
                                              version: 1 kind: WaylandObjectIconManager object: _toplevelIcons]
                               name: name];
+    } else if (strcmp(interface, "zxdg_exporter_v2") == 0 && _foreignExporter == NULL) {
+        _foreignExporter = [self bindGlobal: name interface: &zxdg_exporter_v2_interface
+                                    version: 1 kind: 0 object: nil];
     } else if (strcmp(interface, "org_kde_plasma_shell") == 0 && _plasmaShell == NULL) {
         // Version 2 adds set_skip_taskbar, version 5 set_skip_switcher.
         _plasmaShellName = name;

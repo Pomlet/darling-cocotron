@@ -103,7 +103,10 @@ static BOOL validFrame(CGRect frame) {
     for (CAMetalLayer *layer in [[_metalSurfaces keyEnumerator] allObjects])
         [self destroyMetalSurfaceForLayer: layer];
     [_metalSurfaces release];
+    [_toplevelHandler release];
+    _toplevelHandler = nil;
     [_parent removeSubwindow: self];
+    [_parent updateExport];
     if (_eglWindow) WL.wl_egl_window_destroy(_eglWindow);
     [self removeRole];
     if (_fractionalScale) request(_fractionalScale, WP_FRACTIONAL_DESTROY, WL_MARSHAL_FLAG_DESTROY);
@@ -114,6 +117,17 @@ static BOOL validFrame(CGRect frame) {
     [super dealloc];
 }
 - (void *) nativeWindow { return _eglWindow; }
+- (void) setToplevelHandler: (void (^)(NSString *, BOOL)) handler {
+    [_toplevelHandler release];
+    _toplevelHandler = [handler copy];
+    [_parent updateExport];
+    [self parentToplevelChanged];
+}
+- (BOOL) wantsToplevelHandle { return _toplevelHandler != nil; }
+- (void) parentToplevelChanged {
+    if (_toplevelHandler)
+        _toplevelHandler([_parent exportedHandle], [_parent isMapped]);
+}
 - (uint32_t) renderScale120 {
     return _fractionalScale ? (_preferredScale120 ? WaylandIntegralScale120(_preferredScale120) : [_parent renderScale120])
         : (uint32_t)MIN((uint64_t)[_parent bufferScale] * 120, UINT32_MAX);
