@@ -395,6 +395,87 @@ static O2Surface *O2ContextClipMaskForWriting(O2Context_builtin *self) {
     return self->_clipMask;
 }
 
+/* a path made only of closed axis-aligned rectangles with
+   whole-pixel corners, such as the rectangles a view redraws, covers each pixel
+   fully or not at all, so it is applied to the mask row by row without
+   rasterizing it: a pixel stays when the windings of the rectangles over it add
+   up to nonzero (odd, with the even-odd rule), and is cleared otherwise.
+   Returns NO, with the mask untouched, for any other path.
+   Test: tests/onyx2d-clip-to-rects.m */
+static BOOL O2ClipMaskToDeviceRects(uint8_t *bytes, size_t bytesPerRow, long x0,
+                                    long y0, long x1, long y1, O2Path *path,
+                                    BOOL evenOdd)
+{
+    size_t elementCount = O2PathNumberOfElements(path);
+    const unsigned char *elements = O2PathElements(path);
+    const O2Point *points = O2PathPoints(path);
+    size_t count = elementCount / 5;
+
+    if (count == 0 || count * 5 != elementCount ||
+        O2PathNumberOfPoints(path) != count * 4 || count > 256)
+        return NO;
+
+    struct {
+        long minX, minY, maxX, maxY;
+        int winding;
+    } rects[count];
+
+    for (size_t i = 0; i < count; i++) {
+        const unsigned char *e = elements + i * 5;
+        const O2Point *p = points + i * 4;
+
+        if (e[0] != kO2PathElementMoveToPoint ||
+            e[1] != kO2PathElementAddLineToPoint ||
+            e[2] != kO2PathElementAddLineToPoint ||
+            e[3] != kO2PathElementAddLineToPoint ||
+            e[4] != kO2PathElementCloseSubpath)
+            return NO;
+
+        BOOL horizontalFirst = p[0].y == p[1].y && p[1].x == p[2].x &&
+                               p[2].y == p[3].y && p[3].x == p[0].x;
+        BOOL verticalFirst = p[0].x == p[1].x && p[1].y == p[2].y &&
+                             p[2].x == p[3].x && p[3].y == p[0].y;
+
+        if (!horizontalFirst && !verticalFirst)
+            return NO;
+        for (int j = 0; j < 4; j += 2) {
+            if (!(fabs(p[j].x) < 1e7 && fabs(p[j].y) < 1e7) ||
+                p[j].x != floor(p[j].x) || p[j].y != floor(p[j].y))
+                return NO;
+        }
+
+        O2Float turn = (p[1].x - p[0].x) * (p[2].y - p[1].y) -
+                       (p[1].y - p[0].y) * (p[2].x - p[1].x);
+
+        rects[i].minX = MAX(x0, (long) MIN(p[0].x, p[2].x));
+        rects[i].maxX = MIN(x1, (long) MAX(p[0].x, p[2].x));
+        rects[i].minY = MAX(y0, (long) MIN(p[0].y, p[2].y));
+        rects[i].maxY = MIN(y1, (long) MAX(p[0].y, p[2].y));
+        rects[i].winding = turn > 0 ? 1 : turn < 0 ? -1 : 0;
+    }
+
+    int16_t winding[x1 - x0];
+
+    for (long y = y0; y < y1; y++) {
+        uint8_t *line = bytes + y * bytesPerRow;
+
+        memset(winding, 0, sizeof(winding));
+        for (size_t i = 0; i < count; i++) {
+            if (rects[i].winding == 0 || y < rects[i].minY || y >= rects[i].maxY)
+                continue;
+            for (long x = rects[i].minX; x < rects[i].maxX; x++)
+                winding[x - x0] += rects[i].winding;
+        }
+        for (long x = x0; x < x1; x++) {
+            int16_t w = winding[x - x0];
+
+            if (evenOdd ? (w & 1) == 0 : w == 0)
+                line[x] = 0;
+        }
+    }
+    return YES;
+}
+
 /* Clipping to a path keeps the area the path covers, with the coverage of its
    edge pixels, in the per pixel clip mask that masks and earlier paths also
    use. An axis aligned rectangle only narrows the viewport, as before, so
@@ -445,6 +526,9 @@ ONYX2D_STATIC BOOL O2ContextClipToPathShape(O2Context_builtin *self,
         }
     }
 
+    if (O2ClipMaskToDeviceRects(bytes, bytesPerRow, x0, y0, x1, y1, path, evenOdd))
+        return YES;
+
     // Coverage of the path, rendered white on black by the context's own
     // anti-aliasing rasterizer into a surface of the area's size, which
     // O2Surface allocates zeroed (Oriel 88ecffe3).
@@ -494,9 +578,12 @@ ONYX2D_STATIC BOOL O2ContextClipToPathShape(O2Context_builtin *self,
     uint8_t *source = O2SurfaceGetPixelBytes(coverage);
     size_t sourceBytesPerRow = O2SurfaceGetBytesPerRow(coverage);
 
+    // the unflipped coverage context keeps device row y in
+    // its row boxHeight - 1 - y; copied row for row, asymmetric clips came out
+    // upside down within their bounds. Test: tests/onyx2d-clip-to-rects.m
     for (long y = 0; y < boxHeight; y++) {
         uint8_t *line = bytes + (y0 + y) * bytesPerRow + x0;
-        uint8_t *from = source + y * sourceBytesPerRow;
+        uint8_t *from = source + (boxHeight - 1 - y) * sourceBytesPerRow;
 
         for (long x = 0; x < boxWidth; x++)
             line[x] = (line[x] * (unsigned) from[x] + 127) / 255;
