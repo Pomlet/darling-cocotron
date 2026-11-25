@@ -87,6 +87,17 @@ static BOOL buttonDeallocated;
 }
 @end
 
+// Sets the flag whenever its tracking areas are updated, as some application buttons do.
+@interface SelfConfiguringButton : NSButton
+@end
+
+@implementation SelfConfiguringButton
+- (void) updateTrackingAreas {
+    [self setShowsBorderOnlyWhileMouseInside: YES];
+    [super updateTrackingAreas];
+}
+@end
+
 int main(void)
 {
     @autoreleasepool {
@@ -202,6 +213,15 @@ int main(void)
         [watched release];
     }
     CHECK(buttonDeallocated);
+
+    // Setting the flag does not send -updateTrackingAreas, so such a button does not recurse.
+    @autoreleasepool {
+        SelfConfiguringButton *configuring = [[[SelfConfiguringButton alloc] initWithFrame: NSMakeRect(0, 0, 100, 30)] autorelease];
+        [configuring setShowsBorderOnlyWhileMouseInside: NO];
+        [configuring updateTrackingAreas];
+        CHECK([configuring showsBorderOnlyWhileMouseInside]);
+        CHECK(watchesPointer(configuring));
+    }
     if (g_failures) { printf("%d failure(s)\n", g_failures); return 1; }
     printf("ok\n");
     return 0;

@@ -47,6 +47,10 @@ CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE SOFTWARE. */
 
 static NSString *const NSButtonBorderTrackingKey = @"NSButtonBorderTracking";
 
+@interface NSButton (NSButtonBorderTrackingArea)
+- (void) _updateBorderTrackingArea;
+@end
+
 @implementation NSButton
 
 // Operated at once: the click that activates the window is delivered to it
@@ -377,12 +381,11 @@ static NSString *const NSButtonBorderTrackingKey = @"NSButtonBorderTracking";
 
 - (void) setCell: (id) cell {
     [super setCell: cell];
-    [self updateTrackingAreas];
+    [self _updateBorderTrackingArea];
 }
 
 - (void) setShowsBorderOnlyWhileMouseInside: (BOOL) value {
     [_cell setShowsBorderOnlyWhileMouseInside: value];
-    [self updateTrackingAreas];
     [self setNeedsDisplay: YES];
 }
 
@@ -397,7 +400,7 @@ static NSString *const NSButtonBorderTrackingKey = @"NSButtonBorderTracking";
 
 - (void) setBordered: (BOOL) flag {
     [super setBordered: flag];
-    [self updateTrackingAreas];
+    [self _updateBorderTrackingArea];
 }
 
 // Called when the flag, the cell or the border changes, and by the view whenever it moved or resized (itself or
@@ -412,8 +415,14 @@ static NSString *const NSButtonBorderTrackingKey = @"NSButtonBorderTracking";
 // Not reproduced: macOS makes the area only at the next tracking area update, so right after the flag is set the
 // border stays hidden there even with the pointer over the button.
 // Test: appkit-button-border-only-while-mouse-inside.
+// Property setters call -_updateBorderTrackingArea, not the overridable -updateTrackingAreas: subclasses that
+// set the flag from -updateTrackingAreas would otherwise recurse.
 - (void) updateTrackingAreas {
     [super updateTrackingAreas];
+    [self _updateBorderTrackingArea];
+}
+
+- (void) _updateBorderTrackingArea {
     [self _removeBorderTrackingAreas];
     if (![_cell isKindOfClass: [NSButtonCell class]] || ![_cell showsBorderOnlyWhileMouseInside] || ![_cell isBordered])
         return;

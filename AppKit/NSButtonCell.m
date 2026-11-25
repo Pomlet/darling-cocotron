@@ -42,6 +42,10 @@ CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE SOFTWARE. */
 #import <AppKit/NSWindow.h>
 #import <Foundation/NSKeyedArchiver.h>
 
+@interface NSButton (NSButtonBorderTrackingArea)
+- (void) _updateBorderTrackingArea;
+@end
+
 @implementation NSButtonCell
 
 // Margin between an image and the Button interior borders
@@ -918,7 +922,7 @@ static const CGFloat kImageMargin = 2.;
     // when the cell it draws changes; a cell the button does not draw is not watched at all.
     NSView *control = [self controlView];
     if ([control isKindOfClass: [NSButton class]] && [(NSButton *) control cell] == self)
-        [control updateTrackingAreas];
+        [(NSButton *) control _updateBorderTrackingArea];
 }
 
 - (void) setSound: (NSSound *) sound {
