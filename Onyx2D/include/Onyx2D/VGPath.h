@@ -43,6 +43,10 @@
     O2Float m_userMiny;
     O2Float m_userMaxx;
     O2Float m_userMaxy;
+
+    // device units per user unit, which sets how finely curves are
+    // tessellated; 0 when unknown.
+    O2Float _tessellationScale;
 }
 
 - initWithKGPath: (O2Path *) path;

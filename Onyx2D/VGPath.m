@@ -522,12 +522,6 @@ void VGPathFill(VGPath *self, O2AffineTransform pathToSurface,
         VGPathFillLegacy(self, pathToSurface, context);
 }
 
-/* Smoothly interpolates between two StrokeVertices. Positions
-   are interpolated linearly, while tangents are interpolated
-   on a unit circle. Stroking is implemented so that overlapping
-   geometry doesnt cancel itself when filled with nonzero rule.
-   The resulting polygons are closed. */
-
 static inline O2Point
 O2PointApplyAffineTransformNoTranslate(O2Point point, O2AffineTransform xform)
 {
@@ -539,150 +533,81 @@ O2PointApplyAffineTransformNoTranslate(O2Point point, O2AffineTransform xform)
     return result;
 }
 
+// The largest factor by which the transform stretches a user-space length.
+static double VGPathTransformScale(O2AffineTransform t)
+{
+    double sum = (double) t.a * t.a + (double) t.b * t.b + (double) t.c * t.c + (double) t.d * t.d;
+    double determinant = (double) t.a * t.d - (double) t.b * t.c;
+
+    return sqrt((sum + sqrt(fmax(0, sum * sum - 4 * determinant * determinant))) / 2);
+}
+
+static void VGPathAddQuad(O2Context_builtin *context, O2Point a, O2Point b, O2Point c, O2Point d)
+{
+    O2DContextAddEdge(context, a, b);
+    O2DContextAddEdge(context, b, c);
+    O2DContextAddEdge(context, c, d);
+    O2DContextAddEdge(context, d, a);
+}
+
+/* Smoothly interpolates between two StrokeVertices. Positions
+   are interpolated linearly, while tangents are interpolated
+   on a unit circle. Stroking is implemented so that overlapping
+   geometry doesnt cancel itself when filled with nonzero rule.
+   The resulting polygons are closed. */
+// each step is one quad between the offsets at its ends, so neighbouring quads
+// share their edges and leave no wedges. Steps keep the outer offset within 1/16 device pixel of
+// the arc through both vertices. Where a step's offsets run backwards (the curve is tighter than half
+// the width), its quad would cross itself and cancel its neighbours, so that step is a box and a
+// quad joining it to the previous offsets.
 void VGPathInterpolateStroke(O2AffineTransform pathToSurface,
                              O2Context_builtin *context, StrokeVertex v0,
                              StrokeVertex v1, O2Float strokeWidth)
 {
-    O2Point ppccw = O2PointApplyAffineTransform(v0.ccw, pathToSurface);
-    O2Point ppcw = O2PointApplyAffineTransform(v0.cw, pathToSurface);
-    O2Point endccw = O2PointApplyAffineTransform(v1.ccw, pathToSurface);
-    O2Point endcw = O2PointApplyAffineTransform(v1.cw, pathToSurface);
+    O2Point p0 = O2PointApplyAffineTransform(v0.p, pathToSurface);
+    O2Point p1 = O2PointApplyAffineTransform(v1.p, pathToSurface);
+    double angle = acos(RI_CLAMP(Vector2Dot(v0.t, v1.t), -1.0f, 1.0f));
+    double outerRadius = hypot(p1.x - p0.x, p1.y - p0.y) / fmax(angle, 1e-9) +
+            strokeWidth * VGPathTransformScale(pathToSurface) / 2;
+    double step = 2 * acos(fmax(-1, 1 - 1.0 / 16 / fmax(outerRadius, 1e-9)));
+    double steps = ceil(angle / step);
+    int samples = steps >= 1 ? (int) fmin(steps, 256) : 1;
 
-    const O2Float tessellationAngle = 5.0f;
+    O2Point previous = v0.p;
+    O2Point previousTangent = v0.t;
+    O2Point pccw = O2PointApplyAffineTransform(v0.ccw, pathToSurface);
+    O2Point pcw = O2PointApplyAffineTransform(v0.cw, pathToSurface);
+    int j;
 
-    O2Float angle = RI_RAD_TO_DEG((O2Float) acos(
-                            RI_CLAMP(Vector2Dot(v0.t, v1.t), -1.0f, 1.0f))) /
-                    tessellationAngle;
-    int samples = RI_INT_MAX((int) ceil(angle), 1);
+    for (j = 1; j <= samples; j++) {
+        O2Float t = (O2Float) j / (O2Float) samples;
+        O2Point position = j == samples ? v1.p :
+                Vector2Add(Vector2MultiplyByFloat(v0.p, 1.0f - t), Vector2MultiplyByFloat(v1.p, t));
+        O2Point tangent = j == samples ? v1.t : circularLerp(v0.t, v1.t, t);
+        O2Point n = Vector2MultiplyByFloat(Vector2Normalize(Vector2PerpendicularCCW(tangent)), strokeWidth * 0.5f);
+        O2Point nccw = O2PointApplyAffineTransform(Vector2Add(position, n), pathToSurface);
+        O2Point ncw = O2PointApplyAffineTransform(Vector2Subtract(position, n), pathToSurface);
+        O2Point forward = Vector2Subtract(O2PointApplyAffineTransform(position, pathToSurface),
+                                          O2PointApplyAffineTransform(previous, pathToSurface));
 
-    O2Point pnccw = ppccw;
-    O2Point pncw = ppcw;
-
-    if (samples == 1) {
-        /* If there is only one sample then the line is close to straight, we
-           use the tangent of one of the vertices instead of interpolating and
-           just make a box.
-         */
-
-        //	O2Float t = 1;
-        //	O2Point tangent = circularLerp(v0.t, v1.t, t);
-        O2Point v0p = O2PointApplyAffineTransform(v0.p, pathToSurface);
-        O2Point v1p = O2PointApplyAffineTransform(v1.p, pathToSurface);
-        O2Point n = O2PointApplyAffineTransformNoTranslate(
-                Vector2MultiplyByFloat(
-                        Vector2Normalize(Vector2PerpendicularCCW(v1.t)),
-                        strokeWidth * 0.5f),
-                pathToSurface);
-
-        O2Point npccw = Vector2Add(v0p, n);
-        O2Point npcw = Vector2Subtract(v0p, n);
-        O2Point nnccw = Vector2Add(v1p, n);
-        O2Point nncw = Vector2Subtract(v1p, n);
-
-        O2DContextAddEdge(context, npccw, nnccw);
-        O2DContextAddEdge(context, nnccw, nncw);
-        O2DContextAddEdge(context, nncw, npcw);
-        O2DContextAddEdge(context, npcw, npccw);
-#if 0
-		if(Vector2Dot(n,v0.t) <= 0.0f){
-			O2DContextAddEdge(context,pnccw, npcw);
-			O2DContextAddEdge(context,npcw, pncw);	
-			O2DContextAddEdge(context,pncw, npccw);
-			O2DContextAddEdge(context,npccw, pnccw);
-		}
-		else {
-			O2DContextAddEdge(context,pnccw, npccw);
-			O2DContextAddEdge(context,npccw, pncw);
-			O2DContextAddEdge(context,pncw, npcw);	
-			O2DContextAddEdge(context,npcw, pnccw);
-		}
-
-		ppccw = npccw;
-		ppcw = npcw;
-		pnccw = nnccw;
-		pncw = nncw;
-
-	//connect the last segment to the end coordinates
-	 n = Vector2PerpendicularCCW(v1.t);
-    
-     if(Vector2Dot(n,tangent) <= 0.0f){
-      O2DContextAddEdge(context,pnccw, endcw);
-      O2DContextAddEdge(context,endcw, pncw);
-      O2DContextAddEdge(context,pncw, endccw);
-      O2DContextAddEdge(context,endccw, pnccw);
-     }
-     else {
-      O2DContextAddEdge(context,pnccw, endccw);
-      O2DContextAddEdge(context,endccw, pncw);
-      O2DContextAddEdge(context,pncw, endcw);
-      O2DContextAddEdge(context,endcw, pnccw);
-     }
-#endif
-    } else {
-        O2Point prev = v0.p;
-        O2Point prevt = v0.t;
-        int j;
-
-        for (j = 0; j < samples; j++) {
-            O2Float t = (O2Float)(j + 1) / (O2Float) samples;
-            O2Point position =
-                    Vector2Add(Vector2MultiplyByFloat(v0.p, (1.0f - t)),
-                               Vector2MultiplyByFloat(v1.p, t));
-            O2Point tangent = circularLerp(v0.t, v1.t, t);
-            O2Point n = Vector2MultiplyByFloat(
-                    Vector2Normalize(Vector2PerpendicularCCW(tangent)),
-                    strokeWidth * 0.5f);
-
-            if (j == samples - 1)
-                position = v1.p;
-
-            O2Point npccw = O2PointApplyAffineTransform(Vector2Add(prev, n),
-                                                        pathToSurface);
-            O2Point npcw = O2PointApplyAffineTransform(Vector2Subtract(prev, n),
-                                                       pathToSurface);
-            O2Point nnccw = O2PointApplyAffineTransform(Vector2Add(position, n),
-                                                        pathToSurface);
-            O2Point nncw = O2PointApplyAffineTransform(
-                    Vector2Subtract(position, n), pathToSurface);
-
-            O2DContextAddEdge(context, npccw, nnccw);
-            O2DContextAddEdge(context, nnccw, nncw);
-            O2DContextAddEdge(context, nncw, npcw);
-            O2DContextAddEdge(context, npcw, npccw);
-
-            if (Vector2Dot(n, prevt) <= 0.0f) {
-                O2DContextAddEdge(context, pnccw, npcw);
-                O2DContextAddEdge(context, npcw, pncw);
-                O2DContextAddEdge(context, pncw, npccw);
-                O2DContextAddEdge(context, npccw, pnccw);
-            } else {
-                O2DContextAddEdge(context, pnccw, npccw);
-                O2DContextAddEdge(context, npccw, pncw);
-                O2DContextAddEdge(context, pncw, npcw);
-                O2DContextAddEdge(context, npcw, pnccw);
-            }
-
-            ppccw = npccw;
-            ppcw = npcw;
-            pnccw = nnccw;
-            pncw = nncw;
-            prev = position;
-            prevt = tangent;
-        }
-        // connect the last segment to the end coordinates
-        O2Point n = Vector2PerpendicularCCW(v1.t);
-
-        if (Vector2Dot(n, prevt) <= 0.0f) {
-            O2DContextAddEdge(context, pnccw, endcw);
-            O2DContextAddEdge(context, endcw, pncw);
-            O2DContextAddEdge(context, pncw, endccw);
-            O2DContextAddEdge(context, endccw, pnccw);
+        if (Vector2Dot(Vector2Subtract(nccw, pccw), forward) > 0 &&
+            Vector2Dot(Vector2Subtract(ncw, pcw), forward) > 0) {
+            VGPathAddQuad(context, pccw, nccw, ncw, pcw);
         } else {
-            O2DContextAddEdge(context, pnccw, endccw);
-            O2DContextAddEdge(context, endccw, pncw);
-            O2DContextAddEdge(context, pncw, endcw);
-            O2DContextAddEdge(context, endcw, pnccw);
+            O2Point bccw = O2PointApplyAffineTransform(Vector2Add(previous, n), pathToSurface);
+            O2Point bcw = O2PointApplyAffineTransform(Vector2Subtract(previous, n), pathToSurface);
+
+            VGPathAddQuad(context, bccw, nccw, ncw, bcw);
+            if (Vector2Dot(n, previousTangent) <= 0.0f)
+                VGPathAddQuad(context, pccw, bcw, pcw, bccw);
+            else
+                VGPathAddQuad(context, pccw, bccw, pcw, bcw);
         }
+
+        pccw = nccw;
+        pcw = ncw;
+        previous = position;
+        previousTangent = tangent;
     }
 }
 
@@ -874,6 +799,8 @@ void VGPathStroke(VGPath *self, O2AffineTransform pathToSurface,
     RI_ASSERT(strokeWidth >= 0.0f);
     RI_ASSERT(miterLimit >= 1.0f);
 
+    if (self->_vertexCount == 0)
+        self->_tessellationScale = VGPathTransformScale(pathToSurface);
     VGPathTessellateIfNeeded(self);
 
     if (!self->_vertexCount)
@@ -1458,6 +1385,25 @@ BOOL VGPathAddLineTo(VGPath *self, O2Point p0, O2Point p1,
     return YES;
 }
 
+// the number of chords that keeps a Bezier curve within 1/16 device pixel
+// (Wang's formula: degreeFactor is d(d-1)/8 for degree d, secondDifference the largest
+// |p[i] - 2p[i+1] + p[i+2]|). The stroker interpolates tangents between vertices, so stroke
+// edges stay smooth. Without a known scale, or for non-finite curves, keep the fixed 256 chords.
+static int VGPathCurveSegments(VGPath *self, double degreeFactor, double secondDifference)
+{
+    const int maximum = 256;
+    double segments = ceil(sqrt(degreeFactor * secondDifference * self->_tessellationScale * 16));
+
+    if (!(self->_tessellationScale > 0) || !isfinite(segments))
+        return maximum;
+    return (int) fmin(fmax(segments, 1), maximum);
+}
+
+static double VGPathSecondDifference(O2Point p0, O2Point p1, O2Point p2)
+{
+    return hypot((double) p0.x - 2.0 * p1.x + p2.x, (double) p0.y - 2.0 * p1.y + p2.y);
+}
+
 // Tessellates a quad-to segment.
 
 /*
@@ -1489,7 +1435,7 @@ BOOL VGPathAddQuadTo(VGPath *self, O2Point p0, O2Point p1, O2Point p2,
     if (!subpathHasGeometry)
         startFlags |= START_SUBPATH;
 
-    const int segments = 256;
+    const int segments = VGPathCurveSegments(self, 2.0 / 8, VGPathSecondDifference(p0, p1, p2));
     O2Point pp = p0;
     O2Point tp = incomingTangent;
     unsigned int prevFlags = startFlags;
@@ -1600,7 +1546,8 @@ BOOL VGPathAddCubicTo(VGPath *self, O2Point p0, O2Point p1, O2Point p2,
     bezier(self,p0.x,p0.y,p1.x,p1.y,p2.x,p2.y,p3.x,p3.y,&prevFlags,&pp,&tp);
 	VGPathAddEdge(self,pp, p3, tp, outgoingTangent, prevFlags, END_SEGMENT);
 #else
-    const int segments = 256;
+    const int segments = VGPathCurveSegments(self, 6.0 / 8,
+            fmax(VGPathSecondDifference(p0, p1, p2), VGPathSecondDifference(p1, p2, p3)));
     O2Point pp = p0;
     O2Point tp = incomingTangent;
     unsigned int prevFlags = startFlags;
