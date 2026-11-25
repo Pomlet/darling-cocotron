@@ -101,7 +101,10 @@ bool satisfied(const kiwi::Constraint &constraint) {
 // a higher one. The kept solver weighs them by their priority instead, which gives the same
 // result whenever it leaves only constraints of the lowest priority unmet (every higher priority
 // is then met completely, and the lowest one is unmet as little as possible). Otherwise the pass
-// is solved again from scratch one priority after the other.
+// is solved again from scratch one priority after the other, in a second solver. When both give
+// the same layout, the kept solver is trusted while the same constraints stay unmet by the same
+// amounts, and checked again from time to time: a layout with a higher priority that can never be
+// met (common) then does not pay for a solve from scratch on every pass.
 //
 // The vertical axis runs downwards from the root's top edge whatever the root's flippedness,
 // so that a change of the root's height leaves the constraints of its subtree as they are.
@@ -120,7 +123,6 @@ public:
         if ([constraints count] == 0) { pass.done = true; return; }
         solve();
         applyResults();
-        removeFrozen();
         pass.done = true;
     }
 
@@ -135,23 +137,27 @@ public:
         solve();
         Geometry &g = geometry.at(root);
         *result = NSMakeSize(g.width.value(), g.height.value());
-        removeFrozen();
         pass.done = true;
         return true;
     }
 
 private:
     Mode mode;
-    kiwi::Solver solver;
+    kiwi::Solver solver;       // kept from pass to pass, optional constraints weighed by priority
+    kiwi::Solver scratch;      // made again for each solve from scratch, by priority
     // The views and layout guides of the subtree, each a rectangle in the solver's coordinates.
     std::map<id, Geometry> geometry;
     // The constraints in the solver.
     std::map<Key, kiwi::Constraint> installed;
     int passesFromScratch = 0; // after a pass that needed it, the next ones start from scratch
     bool editing = false;     // the root's size edit variables are in the solver
-    bool rebuilt = false;     // the solver holds a full rebuild, not the incremental state
+    bool stale = false;       // the kept solver was left in an unknown state
     bool conflicted = false;  // the last pass had to break a required constraint
     size_t retired = 0;       // items dropped since the solver was made
+    // The higher-priority constraints the kept solver left unmet, and by how much, when its layout
+    // was last found to be the one by priority; empty when it was not.
+    std::vector<std::pair<Key, double>> verifiedUnmet;
+    int passesSinceVerified = 0;
 
     // Per pass.
     NSView *root = nil;
@@ -163,7 +169,6 @@ private:
     std::vector<Item> required, soft;
     std::vector<kiwi::Constraint> rootSize;
     std::map<double, std::vector<kiwi::Constraint>, std::greater<double>> optional;
-    std::vector<kiwi::Constraint> frozen;
     id generatedOwner = nil;
     int generatedOrdinal = 0;
     NSSize target = NSZeroSize;
@@ -210,9 +215,8 @@ private:
     void reset() {
         solver.reset();
         installed.clear();
-        frozen.clear();
         editing = false;
-        rebuilt = false;
+        stale = false;
     }
 
     void collect(NSView *view) {
@@ -448,17 +452,37 @@ private:
         if (conflicted || passesFromScratch > 0) {
             if (passesFromScratch > 0) --passesFromScratch;
             solveFromScratch();
-        } else if (!solveIncrementally()) {
-            solveFromScratch();
+            return;
         }
+        switch (solveIncrementally()) {
+        case Solved:
+            return;
+        case Failed:
+            solveFromScratch();
+            return;
+        case HigherPriorityUnmet:
+            break;
+        }
+        std::vector<std::pair<Key, double>> unmet = higherPriorityUnmet();
+        if (!verifiedUnmet.empty() && ++passesSinceVerified < 64 && sameUnmet(unmet, verifiedUnmet))
+            return;
+        std::vector<double> weighted = values();
+        solveFromScratch();
+        verifiedUnmet.clear();
+        passesSinceVerified = 0;
+        if (!conflicted && sameValues(weighted, values()))
+            verifiedUnmet = std::move(unmet);
+        else
+            passesFromScratch = 8;
     }
 
-    // Brings the solver's required constraints and root size up to date with this pass's and
-    // solves. Returns false, with the solver in an unknown state, when the required
-    // constraints conflict.
-    bool solveIncrementally() {
+    enum Outcome { Solved, HigherPriorityUnmet, Failed };
+
+    // Brings the kept solver's constraints and root size up to date with this pass's and solves.
+    // Fails when the required constraints conflict (the solver is then made again) or move the root.
+    Outcome solveIncrementally() {
         // Variables of dropped items stay in the solver; make it again once they add up.
-        if (rebuilt || retired > 256 + geometry.size()) {
+        if (stale || retired > 256 + geometry.size()) {
             reset();
             retired = 0;
         }
@@ -483,7 +507,8 @@ private:
                 }
             }
         } catch (const kiwi::UnsatisfiableConstraint &) {
-            return false;
+            stale = true;
+            return Failed;
         }
         if (mode == LayoutMode) {
             Geometry &g = geometry.at(root);
@@ -497,24 +522,60 @@ private:
             solver.suggestValue(g.height, size.height);
         }
         solver.updateVariables();
-        if (!optional.empty()) {
-            double lowest = optional.rbegin()->first;
-            for (const auto &tier : optional) {
-                if (tier.first == lowest) break;
-                for (const auto &constraint : tier.second) {
-                    if (!satisfied(constraint)) {
-                        passesFromScratch = 8;
-                        return false;
-                    }
-                }
-            }
-        }
         if (mode == LayoutMode) {
             Geometry &g = geometry.at(root);
             NSSize size = [root bounds].size;
-            if (std::fabs(g.width.value() - size.width) > 1e-6 * std::fmax(1.0, std::fabs(size.width)) ||
-                std::fabs(g.height.value() - size.height) > 1e-6 * std::fmax(1.0, std::fabs(size.height)))
+            if (!near(g.width.value(), size.width) || !near(g.height.value(), size.height))
+                return Failed;
+        }
+        return higherPriorityUnmet().empty() ? Solved : HigherPriorityUnmet;
+    }
+
+    static bool near(double a, double b) {
+        return std::fabs(a - b) <= 1e-6 * std::fmax(1.0, std::fmax(std::fabs(a), std::fabs(b)));
+    }
+
+    // The optional constraints above the lowest priority of the pass that the current values leave
+    // unmet, with their residuals.
+    std::vector<std::pair<Key, double>> higherPriorityUnmet() {
+        std::vector<std::pair<Key, double>> unmet;
+        if (optional.empty()) return unmet;
+        double lowest = optional.rbegin()->first;
+        for (const Item &item : soft) {
+            if (item.constraint.strength() != lowest && !satisfied(item.constraint))
+                unmet.emplace_back(item.key, item.constraint.expression().value());
+        }
+        return unmet;
+    }
+
+    static bool sameUnmet(const std::vector<std::pair<Key, double>> &a, const std::vector<std::pair<Key, double>> &b) {
+        if (a.size() != b.size()) return false;
+        for (size_t i = 0; i < a.size(); ++i) {
+            if (a[i].first < b[i].first || b[i].first < a[i].first || !near(a[i].second, b[i].second))
                 return false;
+        }
+        return true;
+    }
+
+    // The values the pass yields: every frame when laying out, the root's size when fitting.
+    std::vector<double> values() {
+        std::vector<double> result;
+        if (mode == FitMode) {
+            Geometry &g = geometry.at(root);
+            return {g.width.value(), g.height.value()};
+        }
+        result.reserve(geometry.size() * 4);
+        for (const auto &entry : geometry) {
+            const Geometry &g = entry.second;
+            for (const kiwi::Variable *v : {&g.x, &g.y, &g.width, &g.height}) result.push_back(v->value());
+        }
+        return result;
+    }
+
+    static bool sameValues(const std::vector<double> &a, const std::vector<double> &b) {
+        if (a.size() != b.size()) return false;
+        for (size_t i = 0; i < a.size(); ++i) {
+            if (!near(a[i], b[i])) return false;
         }
         return true;
     }
@@ -523,13 +584,11 @@ private:
     // with the ones added before it is broken: the layout goes on without it and the conflict is
     // logged, rather than the whole layout being abandoned.
     void solveFromScratch() {
-        reset();
-        retired = 0;
-        rebuilt = true;
+        scratch.reset();
         conflicted = false;
         auto addRequired = [&](const kiwi::Constraint &constraint, NSLayoutConstraint *source) {
             try {
-                solver.addConstraint(constraint);
+                scratch.addConstraint(constraint);
             } catch (const kiwi::UnsatisfiableConstraint &) {
                 conflicted = true;
                 NSLog(@"Unable to simultaneously satisfy constraints. Will attempt to recover by breaking constraint %@",
@@ -541,41 +600,32 @@ private:
         for (const Item &item : required)
             addRequired(item.constraint, item.source);
         solvePriorities();
+        scratch.reset();
     }
 
     // Solves the optional constraints from the highest priority down. Each priority is solved
     // with the higher ones fixed at what they reached: satisfied ones become required, and
-    // unsatisfied ones keep the residual they were left with. Those fixes stay until removeFrozen.
+    // unsatisfied ones keep the residual they were left with.
     void solvePriorities() {
         for (auto &tier : optional) {
-            std::vector<kiwi::Constraint> soft;
+            std::vector<kiwi::Constraint> soft, frozen;
             soft.reserve(tier.second.size());
+            frozen.reserve(tier.second.size());
             for (const auto &constraint : tier.second) {
                 soft.push_back(constraint | 1.0);
-                solver.addConstraint(soft.back());
+                scratch.addConstraint(soft.back());
             }
-            solver.updateVariables();
-            size_t firstFrozen = frozen.size();
+            scratch.updateVariables();
             for (const auto &constraint : tier.second) {
                 if (satisfied(constraint))
                     frozen.push_back(constraint | kiwi::strength::required);
                 else
                     frozen.push_back(constraint.expression() == constraint.expression().value());
             }
-            for (const auto &constraint : soft) solver.removeConstraint(constraint);
-            for (size_t i = firstFrozen; i < frozen.size(); ++i) solver.addConstraint(frozen[i]);
+            for (const auto &constraint : soft) scratch.removeConstraint(constraint);
+            for (const auto &constraint : frozen) scratch.addConstraint(constraint);
         }
-        solver.updateVariables();
-    }
-
-    void removeFrozen() {
-        if (rebuilt) {
-            // the next pass starts from scratch anyway
-            frozen.clear();
-            return;
-        }
-        for (const auto &constraint : frozen) solver.removeConstraint(constraint);
-        frozen.clear();
+        scratch.updateVariables();
     }
 
     void applyResults() {
