@@ -73,16 +73,19 @@ static NSMutableDictionary *animations; // run loop and delay -> animation, unde
             CFArrayRemoveValueAtIndex(animation->_indicators, index);
         if (CFArrayGetCount(animation->_indicators) == 0 && [animations objectForKey: animation->_key] == animation) {
             [animations removeObjectForKey: animation->_key];
-            [timer invalidate];
-            // The timer frees the animation once the indicators let go of it.
-            [animation->_timer release];
+            NSTimer *owned = animation->_timer;
             animation->_timer = nil;
+            // Invalidating releases the timer's userInfo, which may free the animation.
+            [timer invalidate];
+            [owned release];
         }
     }
 }
 
 + (void) _tick: (NSTimer *) timer {
-    _NSProgressIndicatorAnimation *animation = [timer userInfo];
+    // An indicator that stops the last animation from animate: invalidates the timer, which frees the
+    // animation unless this keeps it.
+    _NSProgressIndicatorAnimation *animation = [[[timer userInfo] retain] autorelease];
     NSArray *indicators;
     @synchronized (self) {
         indicators = [[(NSArray *) animation->_indicators copy] autorelease];

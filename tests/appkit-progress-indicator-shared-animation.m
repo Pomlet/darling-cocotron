@@ -1,7 +1,8 @@
 // Copyright (C) 2026 Lubos Dolezel
 // guest test: animating progress indicators keep advancing each, but those on one run
 // loop with the same animation delay share one timer. Stopping or freeing one leaves the others running,
-// the timer stops with the last one, and setting the delay does not start an animation.
+// the timer stops with the last one, even when an indicator stops them all from animate:, without
+// over-releasing it, and setting the delay does not start an animation.
 #import <Cocoa/Cocoa.h>
 #include <stdio.h>
 
@@ -10,7 +11,11 @@ static int failures;
     printf("FAIL line %d: %s\n", __LINE__, #condition); failures++; \
 } } while (0)
 
+@class CountingIndicator;
 static NSMutableSet *senders;
+static BOOL stopAllOnTick;
+static int indicatorCount;
+static CountingIndicator **allIndicators;
 
 @interface CountingIndicator : NSProgressIndicator {
 @public
@@ -18,7 +23,17 @@ static NSMutableSet *senders;
 }
 @end
 @implementation CountingIndicator
-- (void)animate:(id)sender { ticks++; [senders addObject:[NSValue valueWithNonretainedObject:sender]]; [super animate:sender]; }
+- (void)animate:(id)sender
+{
+    ticks++;
+    [senders addObject:[NSValue valueWithNonretainedObject:sender]];
+    [super animate:sender];
+    if (stopAllOnTick) {
+        stopAllOnTick = NO;
+        for (int i = 0; i < indicatorCount; ++i)
+            [allIndicators[i] stopAnimation:nil];
+    }
+}
 @end
 
 static void spin(double seconds)
@@ -34,7 +49,8 @@ static void spin(double seconds)
 static void resetTicks(CountingIndicator **indicators, int count)
 {
     for (int i = 0; i < count; ++i)
-        indicators[i]->ticks = 0;
+        if (indicators[i] != nil)
+            indicators[i]->ticks = 0;
     [senders removeAllObjects];
 }
 
@@ -62,8 +78,12 @@ int main(void)
         spin(0.3);
         CHECK(indicators[0]->ticks == 0);
 
-        for (int i = 0; i < count; ++i)
-            [indicators[i] startAnimation:nil];
+        indicatorCount = count;
+        allIndicators = indicators;
+        @autoreleasepool {
+            for (int i = 0; i < count; ++i)
+                [indicators[i] startAnimation:nil];
+        }
         spin(0.5);
         int animated = 0;
         for (int i = 0; i < count; ++i)
@@ -97,10 +117,13 @@ int main(void)
         CHECK(indicators[3]->ticks > indicators[4]->ticks);
 
         // The shared timer stops with the last indicator.
-        for (int i = 0; i < count; ++i)
-            if (i != 2 && i != 3)
-                [indicators[i] stopAnimation:nil];
+        @autoreleasepool {
+            for (int i = 0; i < count; ++i)
+                if (i != 2 && i != 3)
+                    [indicators[i] stopAnimation:nil];
+        }
         CHECK(![shared isValid]);
+        CHECK([shared retainCount] == 1);
         [indicators[3] stopAnimation:nil];
         for (int i = 0; i < count; ++i)
             if (indicators[i] != nil)
@@ -112,6 +135,18 @@ int main(void)
                 after += indicators[i]->ticks;
         CHECK(after == 0);
         [shared release];
+
+        // An indicator that stops them all from animate: ends the shared timer safely.
+        @autoreleasepool {
+            for (int i = 0; i < 4; ++i)
+                [indicators[i] startAnimation:nil];
+        }
+        stopAllOnTick = YES;
+        spin(0.3);
+        CHECK(!stopAllOnTick);
+        resetTicks(indicators, 4);
+        spin(0.3);
+        CHECK(indicators[0]->ticks == 0 && indicators[3]->ticks == 0);
     }
     if (failures == 0)
         printf("PASS\n");
