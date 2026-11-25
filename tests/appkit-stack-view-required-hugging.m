@@ -80,12 +80,50 @@ static void test_required_hugging(BOOL mainAxisToo)
     }
 }
 
+// The center area does not size the stack view: a view in it stretches, and the stack view keeps
+// the height it is asked for at the window's stay-put priority.
+static void test_center_area_does_not_size_the_stack(void)
+{
+    NSView *host = [[[NSView alloc] initWithFrame:NSMakeRect(0, 0, 500, 500)] autorelease];
+    NSStackView *stack = [[[NSStackView alloc] initWithFrame:NSMakeRect(0, 0, 300, 200)] autorelease];
+    NSView *plain = [[[NSView alloc] initWithFrame:NSMakeRect(0, 0, 50, 40)] autorelease];
+    Box *box = [[[Box alloc] initWithWidth:40 height:20] autorelease];
+    NSLayoutConstraint *height = [NSLayoutConstraint constraintWithItem:stack attribute:NSLayoutAttributeHeight
+                                                              relatedBy:NSLayoutRelationEqual toItem:nil
+                                                              attribute:NSLayoutAttributeNotAnAttribute multiplier:1 constant:200];
+
+    [height setPriority:NSLayoutPriorityWindowSizeStayPut];
+    [host addSubview:stack];
+    [stack setTranslatesAutoresizingMaskIntoConstraints:NO];
+    [host addConstraints:@[
+        [NSLayoutConstraint constraintWithItem:stack attribute:NSLayoutAttributeLeft relatedBy:NSLayoutRelationEqual
+                                        toItem:host attribute:NSLayoutAttributeLeft multiplier:1 constant:0],
+        [NSLayoutConstraint constraintWithItem:stack attribute:NSLayoutAttributeBottom relatedBy:NSLayoutRelationEqual
+                                        toItem:host attribute:NSLayoutAttributeBottom multiplier:1 constant:0],
+        [NSLayoutConstraint constraintWithItem:stack attribute:NSLayoutAttributeWidth relatedBy:NSLayoutRelationEqual
+                                        toItem:nil attribute:NSLayoutAttributeNotAnAttribute multiplier:1 constant:300],
+        height,
+    ]];
+    [stack setOrientation:NSUserInterfaceLayoutOrientationVertical];
+    [stack setSpacing:8];
+    [stack setHuggingPriority:NSLayoutPriorityRequired forOrientation:NSLayoutConstraintOrientationHorizontal];
+    [stack setHuggingPriority:NSLayoutPriorityRequired forOrientation:NSLayoutConstraintOrientationVertical];
+    [stack addView:box inGravity:NSStackViewGravityTop];
+    [stack addView:plain inGravity:NSStackViewGravityCenter];
+    [host layoutSubtreeIfNeeded];
+
+    CHECK(NSHeight([stack frame]) == 200, "the stack view is %g high, expected 200", NSHeight([stack frame]));
+    expectFrame(box, NSMakeRect(0, 180, 300, 20), "the top view");
+    expectFrame(plain, NSMakeRect(0, 0, 300, 172), "the center view");
+}
+
 int main(void)
 {
     @autoreleasepool {
         [NSApplication sharedApplication];
         test_required_hugging(NO);
         test_required_hugging(YES);
+        test_center_area_does_not_size_the_stack();
     }
     if (failures) {
         printf("FAIL (%d)\n", failures);

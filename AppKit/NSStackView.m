@@ -1468,7 +1468,10 @@ static NSLayoutConstraint *arrangeConstraint(id item, NSLayoutAttribute attribut
 static const NSLayoutPriority HighPriority = NSLayoutPriorityRequired - 1;
 static const NSLayoutPriority GravityEdgePriority = 750;
 static const NSLayoutPriority GravitySpacingPriority = 749.99;
-static const NSLayoutPriority GravityCenterPriority = 748;
+// the center area holds the middle only weakly, so it never decides the stack
+// view's size against its views or the window. Evidence: macOS's center-group row has priority 260
+// (Oriel's StackGeneratedConstraints fixture, native oracle). Test: appkit-stack-view-required-hugging.m
+static const NSLayoutPriority GravityCenterPriority = 260;
 // Just below the default content hugging priority.
 static const NSLayoutPriority GravityAreaGapPriority = 249.5;
 static const NSLayoutPriority CrossAlignmentPriority = 260;
@@ -1501,6 +1504,7 @@ static NSLayoutPriority huggingHold(NSLayoutPriority priority, NSLayoutPriority 
     NSLayoutAttribute crossStart = vertical ? NSLayoutAttributeLeading : NSLayoutAttributeTop;
     NSLayoutAttribute crossEnd = vertical ? NSLayoutAttributeTrailing : NSLayoutAttributeBottom;
     NSLayoutAttribute crossCenter = vertical ? NSLayoutAttributeCenterX : NSLayoutAttributeCenterY;
+    NSLayoutAttribute mainCenter = vertical ? NSLayoutAttributeCenterY : NSLayoutAttributeCenterX;
     CGFloat insetStart = vertical ? _edgeInsets.top : _edgeInsets.left;
     CGFloat insetEnd = vertical ? _edgeInsets.bottom : _edgeInsets.right;
     CGFloat insetCrossStart = vertical ? _edgeInsets.left : _edgeInsets.top;
@@ -1616,7 +1620,11 @@ static NSLayoutPriority huggingHold(NSLayoutPriority priority, NSLayoutPriority 
             lastCenter = i;
             groupLength += size >= 0 ? size : (vertical ? NSHeight([entry->view frame]) : NSWidth([entry->view frame]));
         }
-        if (firstCenter >= 0)
+        // A lone center view is centered as itself (as on macOS), whatever its size becomes.
+        if (firstCenter >= 0 && firstCenter == lastCenter)
+            [created addObject: arrangeConstraint(((NSStackViewEntry *) [entries objectAtIndex: firstCenter])->view, mainCenter,
+                                                  NSLayoutRelationEqual, self, mainCenter, 0, GravityCenterPriority)];
+        else if (firstCenter >= 0)
             [created addObject: arrangeConstraint(((NSStackViewEntry *) [entries objectAtIndex: firstCenter])->view, start,
                                                   NSLayoutRelationEqual, self, vertical ? NSLayoutAttributeCenterY : NSLayoutAttributeCenterX,
                                                   -groupLength / 2, GravityCenterPriority)];
