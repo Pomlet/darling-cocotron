@@ -756,6 +756,11 @@ private:
         NSMutableArray *keep = [NSMutableArray arrayWithCapacity:frames.size()];
         for (auto &entry : frames) [keep addObject:entry.first];
         for (auto &entry : frames) {
+            // a view is told only about a frame that changes. A view that rebuilds its
+            // subviews whenever its frame is set changes the tree, which lays the window out again on the next
+            // display cycle; setting the same frames again kept an idle window busy forever.
+            // Test: tests/appkit-layout-unchanged-frames.m
+            if (NSEqualRects([entry.first frame], entry.second)) continue;
             // The frames set here are the result of this pass, not new input to the next one.
             NSView *previous = viewBeingPlaced;
             viewBeingPlaced = entry.first;
