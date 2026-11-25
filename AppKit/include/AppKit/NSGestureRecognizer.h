@@ -53,6 +53,8 @@ typedef NS_ENUM(NSInteger, NSGestureRecognizerState) {
     NSTouchTypeMask _allowedTouchTypes; \
     NSString *_name;
 
+NS_ASSUME_NONNULL_BEGIN
+
 @interface NSGestureRecognizer : NSObject <NSCoding>
 #if !__OBJC2__
 {
@@ -61,15 +63,15 @@ typedef NS_ENUM(NSInteger, NSGestureRecognizerState) {
 }
 #endif
 
-- (instancetype) initWithTarget: (id) target action: (SEL) action NS_DESIGNATED_INITIALIZER;
-- (instancetype) initWithCoder: (NSCoder *) coder NS_DESIGNATED_INITIALIZER;
+- (instancetype) initWithTarget: (nullable id) target action: (nullable SEL) action NS_DESIGNATED_INITIALIZER;
+- (nullable instancetype) initWithCoder: (NSCoder *) coder NS_DESIGNATED_INITIALIZER;
 
-@property(assign) id target;
-@property SEL action;
+@property(nullable, assign) id target;
+@property(nullable) SEL action;
 @property(readonly) NSGestureRecognizerState state;
-@property(assign) id<NSGestureRecognizerDelegate> delegate;
+@property(nullable, assign) id<NSGestureRecognizerDelegate> delegate;
 @property(getter=isEnabled) BOOL enabled;
-@property(readonly) NSView *view;
+@property(nullable, readonly) NSView *view;
 @property(retain) NSPressureConfiguration *pressureConfiguration;
 
 // The defaults depend on the class: see each subclass.
@@ -80,7 +82,7 @@ typedef NS_ENUM(NSInteger, NSGestureRecognizerState) {
 @property BOOL delaysMagnificationEvents;
 @property BOOL delaysRotationEvents;
 
-- (NSPoint) locationInView: (NSView *) view;
+- (NSPoint) locationInView: (nullable NSView *) view;
 
 @property(copy) NSString *name;
 @property(readonly) NSEventModifierFlags modifierFlags;
@@ -141,3 +143,5 @@ typedef NS_ENUM(NSInteger, NSGestureRecognizerState) {
 - (void) touchesCancelledWithEvent: (NSEvent *) event;
 
 @end
+
+NS_ASSUME_NONNULL_END

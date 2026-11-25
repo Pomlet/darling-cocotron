@@ -62,6 +62,8 @@ typedef NS_ENUM(NSInteger, NSColorSystemEffect) {
 // concrete subclasses (NSColor_CGColor, NSColor_catalog, NSColor_dynamic),
 // which declare their share of it themselves on that ABI. Never add an ivar
 // to NSColor itself.
+NS_ASSUME_NONNULL_BEGIN
+
 @interface NSColor : NSObject <NSCopying, NSSecureCoding, NSPasteboardWriting, NSPasteboardReading> {
 #if __OBJC2__
     NSColorListName _catalogName;
@@ -70,7 +72,7 @@ typedef NS_ENUM(NSInteger, NSColorSystemEffect) {
 #endif
 }
 
-+ (NSColor *) colorWithCGColor: (CGColorRef) color;
++ (nullable NSColor *) colorWithCGColor: (CGColorRef) color;
 + (NSColor *) colorWithColorSpace: (NSColorSpace *) space
                        components: (const CGFloat *) components
                             count: (NSInteger) count;
@@ -310,18 +312,16 @@ typedef NS_ENUM(NSInteger, NSColorSystemEffect) {
 + (NSColor *) colorWithGenericGamma22White:(CGFloat) white 
                                      alpha:(CGFloat) alpha;
 
-+ (NSColor *) colorWithCatalogName: (NSString *) catalogName
++ (nullable NSColor *) colorWithCatalogName: (NSString *) catalogName
                          colorName: (NSString *) colorName;
 
-+ (NSColor *) colorNamed: (NSColorName) name;
-+ (NSColor *) colorNamed: (NSColorName) name bundle: (NSBundle *) bundle;
++ (nullable NSColor *) colorNamed: (NSColorName) name;
++ (nullable NSColor *) colorNamed: (NSColorName) name bundle: (nullable NSBundle *) bundle;
 
-NS_ASSUME_NONNULL_BEGIN
 + (NSColor *) colorWithName: (nullable NSColorName) colorName
                dynamicProvider: (NSColor * (^)(NSAppearance *appearance)) dynamicProvider;
-NS_ASSUME_NONNULL_END
 
-+ (NSColor *) colorFromPasteboard: (NSPasteboard *) pasteboard;
++ (nullable NSColor *) colorFromPasteboard: (NSPasteboard *) pasteboard;
 
 + (NSColor *) colorWithPatternImage: (NSImage *) image;
 
@@ -330,20 +330,20 @@ NS_ASSUME_NONNULL_END
 - (NSInteger) numberOfComponents;
 - (void) getComponents: (CGFloat *) components;
 
-- (void) getWhite: (CGFloat *) white alpha: (CGFloat *) alpha;
-- (void) getRed: (CGFloat *) red
-          green: (CGFloat *) green
-           blue: (CGFloat *) blue
-          alpha: (CGFloat *) alpha;
-- (void) getHue: (CGFloat *) hue
-        saturation: (CGFloat *) saturation
-        brightness: (CGFloat *) brightness
-             alpha: (CGFloat *) alpha;
-- (void) getCyan: (CGFloat *) cyan
-         magenta: (CGFloat *) magenta
-          yellow: (CGFloat *) yellow
-           black: (CGFloat *) black
-           alpha: (CGFloat *) alpha;
+- (void) getWhite: (nullable CGFloat *) white alpha: (nullable CGFloat *) alpha;
+- (void) getRed: (nullable CGFloat *) red
+          green: (nullable CGFloat *) green
+           blue: (nullable CGFloat *) blue
+          alpha: (nullable CGFloat *) alpha;
+- (void) getHue: (nullable CGFloat *) hue
+        saturation: (nullable CGFloat *) saturation
+        brightness: (nullable CGFloat *) brightness
+             alpha: (nullable CGFloat *) alpha;
+- (void) getCyan: (nullable CGFloat *) cyan
+         magenta: (nullable CGFloat *) magenta
+          yellow: (nullable CGFloat *) yellow
+           black: (nullable CGFloat *) black
+           alpha: (nullable CGFloat *) alpha;
 
 - (CGFloat) whiteComponent;
 
@@ -364,21 +364,21 @@ NS_ASSUME_NONNULL_END
 
 - (NSColor *) colorWithAlphaComponent: (CGFloat) alpha;
 
-- (NSColor *) colorUsingColorSpaceName: (NSString *) colorSpace;
-- (NSColor *) colorUsingColorSpaceName: (NSString *) colorSpace
-                                device: (NSDictionary *) device;
-- (NSColor *) colorUsingColorSpace: (NSColorSpace *) space;
+- (nullable NSColor *) colorUsingColorSpaceName: (NSString *) colorSpace;
+- (nullable NSColor *) colorUsingColorSpaceName: (NSString *) colorSpace
+                                device: (nullable NSDictionary *) device;
+- (nullable NSColor *) colorUsingColorSpace: (NSColorSpace *) space;
 
-- (NSColor *) blendedColorWithFraction: (CGFloat) fraction
+- (nullable NSColor *) blendedColorWithFraction: (CGFloat) fraction
                                ofColor: (NSColor *) color;
-- (NSColor *) highlightWithLevel: (CGFloat) level;
-- (NSColor *) shadowWithLevel: (CGFloat) level;
+- (nullable NSColor *) highlightWithLevel: (CGFloat) level;
+- (nullable NSColor *) shadowWithLevel: (CGFloat) level;
 - (NSColor *) colorWithSystemEffect: (NSColorSystemEffect) systemEffect;
-- (NSColor *) colorUsingType: (NSColorType) type;
+- (nullable NSColor *) colorUsingType: (NSColorType) type;
 
 // The names of a catalog color for display. The name of the catalog is the one of the System list.
-@property(copy, readonly) NSString *localizedCatalogNameComponent;
-@property(copy, readonly) NSString *localizedColorNameComponent;
+@property(nullable, copy, readonly) NSString *localizedCatalogNameComponent;
+@property(nullable, copy, readonly) NSString *localizedColorNameComponent;
 
 // Dynamic range (macOS 26): colors here are always standard dynamic range.
 @property(readonly) CGFloat linearExposure;
@@ -394,3 +394,5 @@ NS_ASSUME_NONNULL_END
 - (void) writeToPasteboard: (NSPasteboard *) pasteboard;
 
 @end
+
+NS_ASSUME_NONNULL_END

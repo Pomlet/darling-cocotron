@@ -2226,7 +2226,7 @@ static int setWindowDepth;
 }
 
 - (void) sortSubviewsUsingFunction:
-                 (NSComparisonResult (*)(id, id, void *)) compareFunction
+                 (NSComparisonResult (NS_NOESCAPE *)(__kindof NSView *, __kindof NSView *, void *)) compareFunction
                            context: (void *) context
 {
     if (compareFunction == NULL || [_subviews count] < 2)

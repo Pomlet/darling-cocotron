@@ -72,7 +72,7 @@ typedef enum {
 + (NSGraphicsContext *) graphicsContextWithCGContext: (CGContextRef) context
                                              flipped: (BOOL) flipped;
 
-@property (nullable, class, readonly, retain) NSGraphicsContext *currentContext NS_SWIFT_NAME(current);
+@property (nullable, class, retain) NSGraphicsContext *currentContext NS_SWIFT_NAME(current);
 + (void) setCurrentContext: (nullable NSGraphicsContext *) context;
 
 + (void) saveGraphicsState;

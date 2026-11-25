@@ -117,9 +117,9 @@ typedef NS_ENUM(NSInteger, NSScrollViewFindBarPosition) {
 + (void) setRulerViewClass: (nullable Class) aClass;
 + (Class) rulerViewClass;
 
-- (NSSize) contentSize;
+@property(readonly) NSSize contentSize;
 
-- (null_unspecified id) documentView;
+@property(nullable, retain) __kindof NSView *documentView;
 @property(nonatomic, retain) NSClipView *contentView;
 - (NSRect) documentVisibleRect;
 
@@ -158,7 +158,6 @@ typedef NS_ENUM(NSInteger, NSScrollViewFindBarPosition) {
 - (void) setMagnification: (CGFloat) magnification centeredAtPoint: (NSPoint) point;
 - (void) magnifyToFitRect: (NSRect) rect;
 
-- (void) setDocumentView: (nullable __kindof NSView *) view;
 - (NSScrollerKnobStyle) scrollerKnobStyle;
 - (void) setScrollerKnobStyle: (NSScrollerKnobStyle) knobStyle;
 - (NSScrollerStyle) scrollerStyle;

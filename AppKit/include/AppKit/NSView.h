@@ -340,7 +340,7 @@ APPKIT_EXPORT const NSViewFullScreenModeOptionKey NSFullScreenModeAllScreens;
          relativeTo: (nullable NSView *) relativeTo;
 - (void) replaceSubview: (NSView *) oldView with: (NSView *) newView;
 - (void) sortSubviewsUsingFunction:
-                 (NSComparisonResult (*)(id, id, void *)) compareFunction
+                 (NSComparisonResult (NS_NOESCAPE *)(__kindof NSView *, __kindof NSView *, void *_Nullable)) compareFunction
                            context: (nullable void *) context;
 - (void) didAddSubview: (NSView *) subview;
 - (void) willRemoveSubview: (NSView *) subview;

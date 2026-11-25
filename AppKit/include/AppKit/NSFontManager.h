@@ -24,7 +24,6 @@ CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE SOFTWARE. */
 
 NS_ASSUME_NONNULL_BEGIN
 
-typedef unsigned NSFontTraitMask;
 
 typedef enum {
     NSNoFontChangeAction = 0,
@@ -37,7 +36,7 @@ typedef enum {
     NSRemoveTraitFontAction = 7,
 } NSFontAction;
 
-enum {
+typedef NS_OPTIONS(NSUInteger, NSFontTraitMask) {
     NSItalicFontMask = 0x00000001,
     NSBoldFontMask = 0x00000002,
     NSUnboldFontMask = 0x00000004,

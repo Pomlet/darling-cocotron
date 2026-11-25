@@ -94,7 +94,7 @@ typedef NS_OPTIONS(NSInteger, NSControlCharacterAction) {
     NS_LEGACY_IVAR_PAD(_NSLayoutManagerReserved, 111)
 }
 
-- (null_unspecified instancetype) init;
+- (instancetype) init;
 
 @property(null_unspecified, nonatomic, retain) NSFont *textFont;
 
