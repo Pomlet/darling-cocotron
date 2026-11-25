@@ -439,6 +439,7 @@ NS_EXTRA_SYNTHESIZE_ASSIGN(NSCell, controlTint, _controlTint, NSControlTint, con
     NS_EXTRA(NSCell, self)->_isHighlighted = NO;
     NS_EXTRA(NSCell, self)->_refusesFirstResponder = NO;
     NS_EXTRA(NSCell, self)->_lineBreakMode = NSLineBreakByWordWrapping;
+    NS_EXTRA(NSCell, self)->_writingDirection = NSWritingDirectionNatural;
     NS_EXTRA(NSCell, self)->_hasValidObjectValue = YES;
     NS_EXTRA(NSCell, self)->_fallbackSemanticContext = 1;
     return self;
@@ -461,6 +462,7 @@ static void initImageCellState(NSCell *self, NSImage *image) {
     NS_EXTRA(NSCell, self)->_isHighlighted = NO;
     NS_EXTRA(NSCell, self)->_refusesFirstResponder = NO;
     NS_EXTRA(NSCell, self)->_lineBreakMode = NSLineBreakByWordWrapping;
+    NS_EXTRA(NSCell, self)->_writingDirection = NSWritingDirectionNatural;
     NS_EXTRA(NSCell, self)->_hasValidObjectValue = YES;
     NS_EXTRA(NSCell, self)->_fallbackSemanticContext = 1;
 }
@@ -799,6 +801,7 @@ static void initImageCellState(NSCell *self, NSImage *image) {
 
         [paraStyle setLineBreakMode: NS_EXTRA(NSCell, self)->_lineBreakMode];
         [paraStyle setAlignment: NS_EXTRA(NSCell, self)->_textAlignment];
+        [paraStyle setBaseWritingDirection: NS_EXTRA(NSCell, self)->_writingDirection];
         [attributes setObject: paraStyle forKey: NSParagraphStyleAttributeName];
 
         // Subclasses may override -stringValue to call -attributedStringValue (Office cells do,
@@ -1384,6 +1387,7 @@ static BOOL bindingValueIsTrue(id value) {
     [editor setString: strValue];
     [editor setFont: [self font]];
     [editor setAlignment: [self alignment]];
+    [editor setBaseWritingDirection: [self baseWritingDirection]];
     if ([self respondsToSelector: @selector(drawsBackground)])
         [editor setDrawsBackground: (BOOL)(int) [self performSelector: @selector
                                                       (drawsBackground)]];

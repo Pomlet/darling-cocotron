@@ -304,6 +304,10 @@ static NSMutableDictionary *cellClassDictionary = nil;
     return [_cell lineBreakMode];
 }
 
+- (NSWritingDirection) baseWritingDirection {
+    return [_cell baseWritingDirection];
+}
+
 - (BOOL) usesSingleLineMode {
     return [_cell usesSingleLineMode];
 }
@@ -450,6 +454,11 @@ static NSMutableDictionary *cellClassDictionary = nil;
 
 - (void) setLineBreakMode: (NSLineBreakMode) lineBreakMode {
     [_cell setLineBreakMode: lineBreakMode];
+}
+
+- (void) setBaseWritingDirection: (NSWritingDirection) direction {
+    [_cell setBaseWritingDirection: direction];
+    [self setNeedsDisplay: YES];
 }
 
 - (void) setUsesSingleLineMode: (BOOL) flag {

@@ -71,6 +71,7 @@ APPKIT_EXPORT const NSNotificationName NSControlTextDidEndEditingNotification;
 @property(nonatomic) BOOL refusesFirstResponder;
 @property(null_unspecified, nonatomic, retain) id formatter;
 @property NSLineBreakMode lineBreakMode;
+@property NSWritingDirection baseWritingDirection;
 @property(nonatomic) BOOL usesSingleLineMode;
 // The cell's control size.
 @property(nonatomic) NSControlSize controlSize;
