@@ -58,9 +58,9 @@ NSNotificationName const NSSystemColorsDidChangeNotification = @"NSSystemColorsD
 // The constant colors (+redColor, +grayColor, the system colors' fallbacks ...) are sRGB (and Generic Gray
 // Gamma 2.2) colors on macOS, not the Generic RGB / Generic Gray of +colorWithCalibratedRed:... They keep
 // the calibrated family name here but their CGColor is in the device space, which Onyx2D treats as sRGB.
-static NSColor *constantRGB(CGFloat red, CGFloat green, CGFloat blue, CGFloat alpha) {
+static NSColor *constantRGBOfClass(Class cls, CGFloat red, CGFloat green, CGFloat blue, CGFloat alpha) {
     CGColorSpaceRef space = CGColorSpaceCreateDeviceRGB();
-    NSColor *result = [NSColor_CGColor colorWithRed: red
+    NSColor *result = [cls colorWithRed: red
                                               green: green
                                                blue: blue
                                               alpha: alpha
@@ -70,15 +70,66 @@ static NSColor *constantRGB(CGFloat red, CGFloat green, CGFloat blue, CGFloat al
     return result;
 }
 
-static NSColor *constantWhite(CGFloat white, CGFloat alpha) {
+static NSColor *constantWhiteOfClass(Class cls, CGFloat white, CGFloat alpha) {
     CGColorSpaceRef space = CGColorSpaceCreateDeviceGray();
-    NSColor *result = [NSColor_CGColor colorWithGray: white
+    NSColor *result = [cls colorWithGray: white
                                                alpha: alpha
                                            spaceName: NSCalibratedWhiteColorSpace
                                           colorSpace: space];
     CGColorSpaceRelease(space);
     return result;
 }
+
+static NSColor *constantRGB(CGFloat red, CGFloat green, CGFloat blue, CGFloat alpha) {
+    return constantRGBOfClass([NSColor_CGColor class], red, green, blue, alpha);
+}
+
+static NSColor *constantWhite(CGFloat white, CGFloat alpha) {
+    return constantWhiteOfClass([NSColor_CGColor class], white, alpha);
+}
+
+// QUIRK: the standard colors (+blackColor ... +yellowColor) are shared instances that outlive
+// unbalanced releases, like framework singletons such as NSNull. Applications depend on it:
+// Microsoft Word keeps +grayColor's result without retaining it and releases it when it is replaced.
+// Evidence: that release, observed under Darling (a third-party lead, not confirmed on macOS).
+// Test: tests/appkit-standard-colors-shared.m
+@interface NSColor_CGColorShared : NSColor_CGColor
+@end
+
+@implementation NSColor_CGColorShared
+
+- retain {
+    return self;
+}
+
+- (oneway void) release {
+}
+
+- autorelease {
+    return self;
+}
+
+- (NSUInteger) retainCount {
+    return NSUIntegerMax;
+}
+
+@end
+
+// A racing caller's duplicate is discarded; being immortal, it only leaks.
+static NSColor *sharedColor(NSColor **cache, NSColor *color) {
+    __sync_bool_compare_and_swap(cache, nil, color);
+    return *cache;
+}
+
+#define SHARED_RGB(red, green, blue, alpha) ({ \
+        static NSColor *shared; \
+        shared ? shared : sharedColor(&shared, constantRGBOfClass([NSColor_CGColorShared class], red, green, blue, alpha)); \
+    })
+
+#define SHARED_WHITE(white, alpha) ({ \
+        static NSColor *shared; \
+        shared ? shared : sharedColor(&shared, constantWhiteOfClass([NSColor_CGColorShared class], white, alpha)); \
+    })
 
 void NSColorInitializeDynamicSystemColors(void);
 
@@ -1063,63 +1114,63 @@ static NSColor *systemHueColor(NSColorName name, NSColor *fallback, uint32_t dar
 }
 
 + (NSColor *) clearColor {
-    return constantRGB(0, 0, 0, 0);
+    return SHARED_RGB(0, 0, 0, 0);
 }
 
 + (NSColor *) blackColor {
-    return constantWhite(0, 1.0);
+    return SHARED_WHITE(0, 1.0);
 }
 
 + (NSColor *) blueColor {
-    return constantRGB(0.0, 0.0, 1.0, 1.0);
+    return SHARED_RGB(0.0, 0.0, 1.0, 1.0);
 }
 
 + (NSColor *) brownColor {
-    return constantRGB(0.6, 0.4, 0.2, 1.0);
+    return SHARED_RGB(0.6, 0.4, 0.2, 1.0);
 }
 
 + (NSColor *) cyanColor {
-    return constantRGB(0.0, 1.0, 1.0, 1.0);
+    return SHARED_RGB(0.0, 1.0, 1.0, 1.0);
 }
 
 + (NSColor *) darkGrayColor {
-    return constantWhite(1.0 / 3.0, 1.0);
+    return SHARED_WHITE(1.0 / 3.0, 1.0);
 }
 
 + (NSColor *) grayColor {
-    return constantWhite(0.5, 1.0);
+    return SHARED_WHITE(0.5, 1.0);
 }
 
 + (NSColor *) greenColor {
-    return constantRGB(0.0, 1.0, 0.0, 1.0);
+    return SHARED_RGB(0.0, 1.0, 0.0, 1.0);
 }
 
 + (NSColor *) lightGrayColor {
-    return constantWhite(2.0 / 3.0, 1.0);
+    return SHARED_WHITE(2.0 / 3.0, 1.0);
 }
 
 + (NSColor *) magentaColor {
-    return constantRGB(1.0, 0.0, 1.0, 1.0);
+    return SHARED_RGB(1.0, 0.0, 1.0, 1.0);
 }
 
 + (NSColor *) orangeColor {
-    return constantRGB(1.0, 0.5, 0.0, 1.0);
+    return SHARED_RGB(1.0, 0.5, 0.0, 1.0);
 }
 
 + (NSColor *) purpleColor {
-    return constantRGB(0.5, 0.0, 0.5, 1.0);
+    return SHARED_RGB(0.5, 0.0, 0.5, 1.0);
 }
 
 + (NSColor *) redColor {
-    return constantRGB(1.0, 0.0, 0.0, 1.0);
+    return SHARED_RGB(1.0, 0.0, 0.0, 1.0);
 }
 
 + (NSColor *) whiteColor {
-    return constantWhite(1, 1.0);
+    return SHARED_WHITE(1, 1.0);
 }
 
 + (NSColor *) yellowColor {
-    return constantRGB(1.0, 1.0, 0.0, 1.0);
+    return SHARED_RGB(1.0, 1.0, 0.0, 1.0);
 }
 
 + (NSColor *) colorWithDeviceWhite: (CGFloat) white alpha: (CGFloat) alpha {
