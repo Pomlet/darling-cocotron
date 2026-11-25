@@ -155,7 +155,8 @@ COREGRAPHICS_EXPORT size_t CGImageGetWidth(CGImageRef self);
 COREGRAPHICS_EXPORT size_t CGImageGetHeight(CGImageRef self);
 COREGRAPHICS_EXPORT size_t CGImageGetBitsPerComponent(CGImageRef self);
 COREGRAPHICS_EXPORT size_t CGImageGetBitsPerPixel(CGImageRef self);
-COREGRAPHICS_EXPORT size_t CGImageGetBytesPerRow(CGImageRef self);
+COREGRAPHICS_EXPORT size_t CGImageGetBytesPerRow(CGImageRef self)
+    CF_SWIFT_NAME(getter:CGImage.bytesPerRow(self:));
 COREGRAPHICS_EXPORT CGColorSpaceRef CGImageGetColorSpace(CGImageRef self);
 COREGRAPHICS_EXPORT CGBitmapInfo CGImageGetBitmapInfo(CGImageRef self);
 COREGRAPHICS_EXPORT CGDataProviderRef CGImageGetDataProvider(CGImageRef self);

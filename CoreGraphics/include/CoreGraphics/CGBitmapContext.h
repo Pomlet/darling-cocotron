@@ -12,14 +12,19 @@ THE SOFTWARE IS PROVIDED "AS IS", WITHOUT WARRANTY OF ANY KIND, EXPRESS OR IMPLI
 #import <CoreGraphics/CGContext.h>
 #import <CoreGraphics/CGImage.h>
 
+CF_IMPLICIT_BRIDGING_ENABLED
+
 typedef void (*CGBitmapContextReleaseDataCallback)(void *userInfo, void *data);
 
-COREGRAPHICS_EXPORT CGContextRef CGBitmapContextCreate(void *data, size_t width, size_t height, size_t bitsPerComponent, size_t bytesPerRow, CGColorSpaceRef colorSpace, CGBitmapInfo bitmapInfo);
+COREGRAPHICS_EXPORT CGContextRef _Nullable CGBitmapContextCreate(void *_Nullable data, size_t width, size_t height, size_t bitsPerComponent, size_t bytesPerRow, CGColorSpaceRef _Nullable colorSpace, CGBitmapInfo bitmapInfo)
+    CF_SWIFT_NAME(CGContext.init(data:width:height:bitsPerComponent:bytesPerRow:space:bitmapInfo:));
 COREGRAPHICS_EXPORT CGContextRef CGBitmapContextCreateWithData(void *data, size_t width, size_t height, size_t bitsPerComponent, size_t bytesPerRow, CGColorSpaceRef space, uint32_t bitmapInfo, CGBitmapContextReleaseDataCallback releaseCallback, void *releaseInfo);
 
 COREGRAPHICS_EXPORT void *CGBitmapContextGetData(CGContextRef self);
-COREGRAPHICS_EXPORT size_t CGBitmapContextGetWidth(CGContextRef self);
-COREGRAPHICS_EXPORT size_t CGBitmapContextGetHeight(CGContextRef self);
+COREGRAPHICS_EXPORT size_t CGBitmapContextGetWidth(CGContextRef self)
+    CF_SWIFT_NAME(getter:CGContext.width(self:));
+COREGRAPHICS_EXPORT size_t CGBitmapContextGetHeight(CGContextRef self)
+    CF_SWIFT_NAME(getter:CGContext.height(self:));
 COREGRAPHICS_EXPORT size_t CGBitmapContextGetBitsPerComponent(CGContextRef self);
 COREGRAPHICS_EXPORT size_t CGBitmapContextGetBytesPerRow(CGContextRef self);
 COREGRAPHICS_EXPORT CGColorSpaceRef CGBitmapContextGetColorSpace(CGContextRef self);
@@ -27,6 +32,9 @@ COREGRAPHICS_EXPORT CGBitmapInfo CGBitmapContextGetBitmapInfo(CGContextRef self)
 
 COREGRAPHICS_EXPORT size_t CGBitmapContextGetBitsPerPixel(CGContextRef self);
 COREGRAPHICS_EXPORT CGImageAlphaInfo CGBitmapContextGetAlphaInfo(CGContextRef self);
-COREGRAPHICS_EXPORT CGImageRef CGBitmapContextCreateImage(CGContextRef self);
+COREGRAPHICS_EXPORT CGImageRef _Nullable CGBitmapContextCreateImage(CGContextRef _Nonnull self)
+    CF_SWIFT_NAME(CGContext.makeImage(self:));
+
+CF_IMPLICIT_BRIDGING_DISABLED
 
 #endif /* CGBITMAPCONTEXT_H */

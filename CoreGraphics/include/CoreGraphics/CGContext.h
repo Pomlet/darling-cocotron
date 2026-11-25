@@ -120,11 +120,13 @@ COREGRAPHICS_EXPORT void CGContextSetAllowsAntialiasing(CGContextRef context,
 
 // layers
 COREGRAPHICS_EXPORT void
-CGContextBeginTransparencyLayer(CGContextRef context, CFDictionaryRef unused);
+CGContextBeginTransparencyLayer(CGContextRef _Nonnull context, CFDictionaryRef _Nullable auxiliaryInfo)
+    CF_SWIFT_NAME(CGContext.beginTransparencyLayer(self:auxiliaryInfo:));
 COREGRAPHICS_EXPORT void
 CGContextBeginTransparencyLayerWithRect(CGContextRef context, CGRect rect,
                                         CFDictionaryRef auxiliaryInfo);
-COREGRAPHICS_EXPORT void CGContextEndTransparencyLayer(CGContextRef context);
+COREGRAPHICS_EXPORT void CGContextEndTransparencyLayer(CGContextRef context)
+    CF_SWIFT_NAME(CGContext.endTransparencyLayer(self:));
 
 // path
 COREGRAPHICS_EXPORT bool CGContextIsPathEmpty(CGContextRef context);
@@ -216,7 +218,8 @@ COREGRAPHICS_EXPORT void CGContextClip(CGContextRef context);
 COREGRAPHICS_EXPORT void CGContextEOClip(CGContextRef context);
 COREGRAPHICS_EXPORT void CGContextClipToMask(CGContextRef context, CGRect rect,
                                              CGImageRef image);
-COREGRAPHICS_EXPORT void CGContextClipToRect(CGContextRef context, CGRect rect);
+COREGRAPHICS_EXPORT void CGContextClipToRect(CGContextRef context, CGRect rect)
+    CF_SWIFT_NAME(CGContext.clip(self:to:));
 COREGRAPHICS_EXPORT void
 CGContextClipToRects(CGContextRef context, const CGRect *rects, unsigned count);
 
@@ -228,7 +231,8 @@ COREGRAPHICS_EXPORT void CGContextSetFillColorSpace(CGContextRef context,
 COREGRAPHICS_EXPORT void CGContextSetStrokeColor(CGContextRef context,
                                                  const CGFloat *components);
 COREGRAPHICS_EXPORT void CGContextSetStrokeColorWithColor(CGContextRef context,
-                                                          CGColorRef color);
+                                                          CGColorRef color)
+    CF_SWIFT_NAME(CGContext.setStrokeColor(self:_:));
 COREGRAPHICS_EXPORT void
 CGContextSetGrayStrokeColor(CGContextRef context, CGFloat gray, CGFloat alpha);
 COREGRAPHICS_EXPORT void CGContextSetRGBStrokeColor(CGContextRef context,
@@ -249,7 +253,8 @@ CGContextSetCalibratedGrayStrokeColor(CGContextRef context, CGFloat gray,
 COREGRAPHICS_EXPORT void CGContextSetFillColor(CGContextRef context,
                                                const CGFloat *components);
 COREGRAPHICS_EXPORT void CGContextSetFillColorWithColor(CGContextRef context,
-                                                        CGColorRef color);
+                                                        CGColorRef color)
+    CF_SWIFT_NAME(CGContext.setFillColor(self:_:));
 COREGRAPHICS_EXPORT void CGContextSetGrayFillColor(CGContextRef context,
                                                    CGFloat gray, CGFloat alpha)
     CF_SWIFT_NAME(CGContext.setFillColor(self:gray:alpha:));
@@ -298,9 +303,11 @@ COREGRAPHICS_EXPORT void CGContextSetShouldSmoothFonts(CGContextRef context,
                                                        bool yesOrNo);
 
 COREGRAPHICS_EXPORT void CGContextSetLineWidth(CGContextRef context,
-                                               CGFloat width);
+                                               CGFloat width)
+    CF_SWIFT_NAME(CGContext.setLineWidth(self:_:));
 COREGRAPHICS_EXPORT void CGContextSetLineCap(CGContextRef context,
-                                             CGLineCap lineCap);
+                                             CGLineCap lineCap)
+    CF_SWIFT_NAME(CGContext.setLineCap(self:_:));
 COREGRAPHICS_EXPORT void CGContextSetLineJoin(CGContextRef context,
                                               CGLineJoin lineJoin);
 COREGRAPHICS_EXPORT void CGContextSetMiterLimit(CGContextRef context,
@@ -314,7 +321,8 @@ COREGRAPHICS_EXPORT void
 CGContextSetRenderingIntent(CGContextRef context,
                             CGColorRenderingIntent renderingIntent);
 COREGRAPHICS_EXPORT void CGContextSetBlendMode(CGContextRef context,
-                                               CGBlendMode blendMode);
+                                               CGBlendMode blendMode)
+    CF_SWIFT_NAME(CGContext.setBlendMode(self:_:));
 
 COREGRAPHICS_EXPORT void CGContextSetFlatness(CGContextRef context,
                                               CGFloat flatness);
@@ -326,12 +334,15 @@ CGContextSetInterpolationQuality(CGContextRef context,
 COREGRAPHICS_EXPORT void CGContextSetShadowWithColor(CGContextRef context,
                                                      CGSize offset,
                                                      CGFloat blur,
-                                                     CGColorRef color);
+                                                     CGColorRef _Nullable color)
+    CF_SWIFT_NAME(CGContext.setShadow(self:offset:blur:color:));
 COREGRAPHICS_EXPORT void CGContextSetShadow(CGContextRef context, CGSize offset,
-                                            CGFloat blur);
+                                            CGFloat blur)
+    CF_SWIFT_NAME(CGContext.setShadow(self:offset:blur:));
 
 COREGRAPHICS_EXPORT void CGContextSetShouldAntialias(CGContextRef context,
-                                                     bool yesOrNo);
+                                                     bool yesOrNo)
+    CF_SWIFT_NAME(CGContext.setShouldAntialias(self:_:));
 
 // drawing
 COREGRAPHICS_EXPORT void CGContextStrokeLineSegments(CGContextRef context,
@@ -342,7 +353,8 @@ COREGRAPHICS_EXPORT void CGContextStrokeRect(CGContextRef context, CGRect rect);
 COREGRAPHICS_EXPORT void
 CGContextStrokeRectWithWidth(CGContextRef context, CGRect rect, CGFloat width);
 COREGRAPHICS_EXPORT void CGContextStrokeEllipseInRect(CGContextRef context,
-                                                      CGRect rect);
+                                                      CGRect rect)
+    CF_SWIFT_NAME(CGContext.strokeEllipse(self:in:));
 
 COREGRAPHICS_EXPORT void CGContextFillRect(CGContextRef context, CGRect rect);
 COREGRAPHICS_EXPORT void
@@ -353,11 +365,13 @@ COREGRAPHICS_EXPORT void CGContextFillEllipseInRect(CGContextRef context,
 COREGRAPHICS_EXPORT void CGContextDrawPath(CGContextRef context,
                                            CGPathDrawingMode pathMode)
     CF_SWIFT_NAME(CGContext.drawPath(self:using:));
-COREGRAPHICS_EXPORT void CGContextStrokePath(CGContextRef context);
+COREGRAPHICS_EXPORT void CGContextStrokePath(CGContextRef context)
+    CF_SWIFT_NAME(CGContext.strokePath(self:));
 COREGRAPHICS_EXPORT void CGContextFillPath(CGContextRef context);
 COREGRAPHICS_EXPORT void CGContextEOFillPath(CGContextRef context);
 
-COREGRAPHICS_EXPORT void CGContextClearRect(CGContextRef context, CGRect rect);
+COREGRAPHICS_EXPORT void CGContextClearRect(CGContextRef context, CGRect rect)
+    CF_SWIFT_NAME(CGContext.clear(self:_:));
 
 COREGRAPHICS_EXPORT void CGContextShowGlyphs(CGContextRef context,
                                              const CGGlyph *glyphs,
@@ -431,7 +445,8 @@ CGContextSetShouldSubpixelPositionFonts(CGContextRef context,
 COREGRAPHICS_EXPORT void
 CGContextDrawLinearGradient(CGContextRef c,
                             CGGradientRef gradient, CGPoint startPoint, CGPoint endPoint,
-                            CGGradientDrawingOptions options);
+                            CGGradientDrawingOptions options)
+    CF_SWIFT_NAME(CGContext.drawLinearGradient(self:_:start:end:options:));
 
 COREGRAPHICS_EXPORT void
 CGContextDrawRadialGradient(CGContextRef c,

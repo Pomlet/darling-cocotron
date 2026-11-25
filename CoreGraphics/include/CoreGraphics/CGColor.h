@@ -73,7 +73,8 @@ COREGRAPHICS_EXPORT size_t CGColorGetNumberOfComponents(CGColorRef self);
 COREGRAPHICS_EXPORT const CGFloat *CGColorGetComponents(CGColorRef self);
 COREGRAPHICS_EXPORT CGFloat CGColorGetAlpha(CGColorRef self);
 
-COREGRAPHICS_EXPORT CGPatternRef CGColorGetPattern(CGColorRef self);
+COREGRAPHICS_EXPORT CGPatternRef _Nullable CGColorGetPattern(CGColorRef _Nonnull self)
+    CF_SWIFT_NAME(getter:CGColor.pattern(self:));
 
 COREGRAPHICS_EXPORT CGColorRef CGColorGetConstantColor(CFStringRef colorName);
 

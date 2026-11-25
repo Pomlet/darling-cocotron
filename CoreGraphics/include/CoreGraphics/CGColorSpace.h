@@ -63,16 +63,16 @@ typedef CF_ENUM(int32_t, CGColorRenderingIntent) {
     kCGRenderingIntentSaturation CF_SWIFT_NAME(saturation),
 };
 
-typedef enum {
+typedef CF_ENUM(int32_t, CGColorSpaceModel) {
     kCGColorSpaceModelUnknown = -1,
     kCGColorSpaceModelMonochrome,
-    kCGColorSpaceModelRGB,
-    kCGColorSpaceModelCMYK,
+    kCGColorSpaceModelRGB CF_SWIFT_NAME(rgb),
+    kCGColorSpaceModelCMYK CF_SWIFT_NAME(cmyk),
     kCGColorSpaceModelLab,
-    kCGColorSpaceModelDeviceN,
+    kCGColorSpaceModelDeviceN CF_SWIFT_NAME(deviceN),
     kCGColorSpaceModelIndexed,
     kCGColorSpaceModelPattern,
-} CGColorSpaceModel;
+};
 
 COREGRAPHICS_EXPORT CFTypeID CGColorSpaceGetTypeID(void);
 COREGRAPHICS_EXPORT CGColorSpaceRef CGColorSpaceRetain(CGColorSpaceRef colorSpace);
@@ -84,7 +84,8 @@ COREGRAPHICS_EXPORT CGColorSpaceRef CGColorSpaceCreateDeviceCMYK();
 COREGRAPHICS_EXPORT CGColorSpaceRef CGColorSpaceCreatePattern(CGColorSpaceRef baseSpace);
 COREGRAPHICS_EXPORT CGColorSpaceRef CGColorSpaceCreateIndexed(CGColorSpaceRef baseSpace, size_t lastIndex, const unsigned char *colorTable);
 
-COREGRAPHICS_EXPORT CGColorSpaceModel CGColorSpaceGetModel(CGColorSpaceRef self);
+COREGRAPHICS_EXPORT CGColorSpaceModel CGColorSpaceGetModel(CGColorSpaceRef self)
+    CF_SWIFT_NAME(getter:CGColorSpace.model(self:));
 COREGRAPHICS_EXPORT CGColorSpaceRef CGColorSpaceGetBaseColorSpace(CGColorSpaceRef self);
 COREGRAPHICS_EXPORT size_t CGColorSpaceGetColorTableCount(CGColorSpaceRef self);
 COREGRAPHICS_EXPORT void CGColorSpaceGetColorTable(CGColorSpaceRef self, uint8_t *table);
