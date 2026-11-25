@@ -75,13 +75,11 @@ static BOOL rectIs(NSRect r, CGFloat x, CGFloat y, CGFloat w, CGFloat h) {
 }
 
 // QUIRK pin: macOS 10.14 mirrors the y axis of a flipped layer-backed view
-// within its bounds when converting to layer coordinates; macOS 11 and later
-// return the value unchanged. Darling follows 10.14.
+// within its bounds when converting to layer coordinates; macOS 11 and later,
+// and Darling, return the value unchanged.
 static BOOL mirrorsFlippedViews(void) {
-    if ([[NSFileManager defaultManager] fileExistsAtPath: @"/Volumes/SystemRoot"])
-        return YES;
     NSOperatingSystemVersion v = [[NSProcessInfo processInfo] operatingSystemVersion];
-    return v.majorVersion == 10;
+    return v.majorVersion == 10 && ![[NSFileManager defaultManager] fileExistsAtPath: @"/Volumes/SystemRoot"];
 }
 
 int main(void) {

@@ -5,14 +5,12 @@
  * the subviews are on screen. A subview at the top of a flipped view (frame
  * origin y = 0) must show at the top, as it does without layers.
  *
- * Geometry, as observed on macOS 10.14.4 through the public API: in the layer
- * of a flipped superview, a sublayer has its anchor point at (0, 1) and its
- * position at the mirrored top-left corner of the view's frame, so its layer
- * frame is the view frame mirrored within the superview's bounds (y up).
- * Under a plain superview the layer frame equals the view frame. After the
- * flipped superview's size changes, its sublayers are placed again.
- * (macOS 26 reaches the same screen result with geometryFlipped layers; the
- * older layout is the one checked, see the QUIRK in NSView.m.)
+ * Geometry, as on macOS 26 (native oracle tests/appkit/ViewLayerFlip.m in
+ * Oriel): a layer's frame is its view's frame, and the layer is
+ * geometryFlipped where the view's flipping differs from its superview's.
+ * The layer of a subview keeps its frame when the flipped superview's size
+ * changes. (macOS 10.14 instead mirrors the sublayers of a flipped view
+ * within its bounds; both put the subviews in the same places on screen.)
  *
  * The test also builds a layer-backed scroll view with a table and its header
  * and checks that the header's layer is at the top of the scroll view's
@@ -89,7 +87,7 @@ static BOOL near(CGFloat a, CGFloat b)
 	return fabs(a - b) < 0.01;
 }
 
-static void checkLayer(const char *name, NSView *view, CGRect frame, CGPoint anchor)
+static void checkLayer(const char *name, NSView *view, CGRect frame, BOOL flipped)
 {
 	CALayer *layer = [view layer];
 	if (layer == nil) {
@@ -98,14 +96,13 @@ static void checkLayer(const char *name, NSView *view, CGRect frame, CGPoint anc
 		return;
 	}
 	CGRect f = [layer frame];
-	CGPoint a = [layer anchorPoint];
 	BOOL ok = near(f.origin.x, frame.origin.x) && near(f.origin.y, frame.origin.y) &&
 	          near(f.size.width, frame.size.width) && near(f.size.height, frame.size.height) &&
-	          near(a.x, anchor.x) && near(a.y, anchor.y) && ![layer isGeometryFlipped];
-	printf("%s %s: layer frame {%g,%g,%g,%g} anchor {%g,%g} geometryFlipped %d (expected {%g,%g,%g,%g} {%g,%g} 0)\n",
-	       ok ? "PASS" : "FAIL", name, f.origin.x, f.origin.y, f.size.width, f.size.height, a.x, a.y,
-	       [layer isGeometryFlipped], frame.origin.x, frame.origin.y, frame.size.width, frame.size.height,
-	       anchor.x, anchor.y);
+	          [layer isGeometryFlipped] == flipped && [layer contentsAreFlipped] == [view isFlipped];
+	printf("%s %s: layer frame {%g,%g,%g,%g} geometryFlipped %d contentsAreFlipped %d (expected {%g,%g,%g,%g} %d %d)\n",
+	       ok ? "PASS" : "FAIL", name, f.origin.x, f.origin.y, f.size.width, f.size.height,
+	       [layer isGeometryFlipped], [layer contentsAreFlipped], frame.origin.x, frame.origin.y,
+	       frame.size.width, frame.size.height, flipped, [view isFlipped]);
 	if (!ok)
 		failures++;
 }
@@ -192,17 +189,14 @@ int main(void)
 		[window orderFront:nil];
 		spin(1);
 
-		checkLayer("plain view in a flipped view", child, CGRectMake(5, 60, 50, 30), CGPointMake(0, 1));
-		checkLayer("flipped view in a flipped view", flippedChild, CGRectMake(60, 75, 40, 25), CGPointMake(0, 1));
-		checkLayer("plain view in a flipped subview", grandchild, CGRectMake(1, 18, 10, 5), CGPointMake(0, 1));
-		checkLayer("plain view in a plain view", plainChild, CGRectMake(5, 10, 50, 30), CGPointMake(0, 0));
+		checkLayer("plain view in a flipped view", child, CGRectMake(5, 10, 50, 30), YES);
+		checkLayer("flipped view in a flipped view", flippedChild, CGRectMake(60, 0, 40, 25), NO);
+		checkLayer("plain view in a flipped subview", grandchild, CGRectMake(1, 2, 10, 5), YES);
+		checkLayer("plain view in a plain view", plainChild, CGRectMake(5, 10, 50, 30), NO);
 
-		// The sublayers follow the flipped view's new height, also for a
-		// subview whose frame does not change.
 		[flipped setFrameSize:NSMakeSize(200, 150)];
 		spin(0.3);
-		checkLayer("plain view in a flipped view after its height changed", child, CGRectMake(5, 110, 50, 30),
-		           CGPointMake(0, 1));
+		checkLayer("plain view in a flipped view after its height changed", child, CGRectMake(5, 10, 50, 30), YES);
 
 		// A layer-backed scroll view with a table and its header (the scroll
 		// view is flipped): the header is on top of the rows.
@@ -221,9 +215,10 @@ int main(void)
 		NSView *headerClip = [[table headerView] superview];
 		NSView *rowsClip = [scroll contentView];
 		CGRect headerFrame = [[headerClip layer] frame], rowsFrame = [[rowsClip layer] frame];
-		BOOL above = [headerClip layer] != nil && [rowsClip layer] != nil &&
-		             CGRectGetMinY(headerFrame) > CGRectGetMinY(rowsFrame) &&
-		             near(CGRectGetMaxY(headerFrame), [scroll bounds].size.height);
+		BOOL above = [headerClip layer] != nil && [rowsClip layer] != nil && [scroll isFlipped] &&
+		             CGRectEqualToRect(headerFrame, NSRectToCGRect([headerClip frame])) &&
+		             CGRectEqualToRect(rowsFrame, NSRectToCGRect([rowsClip frame])) &&
+		             CGRectGetMinY(headerFrame) < CGRectGetMinY(rowsFrame) && near(CGRectGetMinY(headerFrame), 0);
 		printf("%s table header layer at the top of the scroll view: header {%g,%g,%g,%g}, rows {%g,%g,%g,%g}\n",
 		       above ? "PASS" : "FAIL", headerFrame.origin.x, headerFrame.origin.y, headerFrame.size.width,
 		       headerFrame.size.height, rowsFrame.origin.x, rowsFrame.origin.y, rowsFrame.size.width,

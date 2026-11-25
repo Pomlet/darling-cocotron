@@ -820,20 +820,12 @@ static CGAffineTransform concatViewTransform(CGAffineTransform result,
     }
 }
 
-// Places the layer in its superlayer. Layer coordinates have their y axis
-// pointing up, so in the layer of a flipped superview the layer is mirrored
-// within the superview's bounds: it hangs from its top-left corner (anchor
-// point 0, 1), which goes to where the view's frame origin is on screen.
-// QUIRK: macOS 10.14 places sublayers in a flipped superview like this, and
-// the sublayers keep their positions when their own view is flipped. macOS 26
-// instead keeps every layer frame equal to the view frame and sets
-// geometryFlipped on the layer of a view whose flipping differs from its
-// superview's. Both put the subviews in the same places on screen; the older
-// behaviour is followed, as convertPointToLayer: does. Evidence: black-box
-// observation on macOS 10.14.4 and 26.7.3 (tier 2), a flipped layer-backed
-// view with plain and flipped subviews. Where the flipped superview's bounds
-// origin is not zero, the mirroring here also takes that origin in, as the
-// superview's layer has the same bounds as the view.
+// places the layer at the view's frame and flips its geometry where the view's
+// flipping differs from that of the layer it is in: the superview's layer, or none for a root
+// layer. The layer's coordinates are then the view's own, so layers an application adds to a
+// flipped view's layer are placed top-down, as on macOS. Evidence: tests/appkit/ViewLayerFlip.m
+// (native oracle on macOS 26: geometryFlipped is the view's flip XOR its attached parent's,
+// contentsAreFlipped is the view's flip, and layer and view conversions agree).
 // Test: tests/appkit-layer-flipped-superview.m
 static void configureLayerPosition(NSView *self) {
     CALayer *layer = self->_layer;
@@ -842,19 +834,11 @@ static void configureLayerPosition(NSView *self) {
     if (layer == nil)
         return;
 
-    if ([layer superlayer] == nil) {
-        [layer setAnchorPoint: CGPointMake(0, 0)];
-        [layer setPosition: CGPointMake(0, 0)];
-    } else if (superview != nil && [superview isFlipped]) {
-        NSRect superBounds = superview->_bounds;
+    BOOL attached = [layer superlayer] != nil && [layer superlayer] == [superview layer];
 
-        [layer setAnchorPoint: CGPointMake(0, 1)];
-        [layer setPosition: CGPointMake(NSMinX(self->_frame),
-                                        2 * NSMinY(superBounds) + NSHeight(superBounds) - NSMinY(self->_frame))];
-    } else {
-        [layer setAnchorPoint: CGPointMake(0, 0)];
-        [layer setPosition: self->_frame.origin];
-    }
+    [layer setAnchorPoint: CGPointMake(0, 0)];
+    [layer setPosition: [layer superlayer] == nil ? CGPointZero : self->_frame.origin];
+    [layer setGeometryFlipped: [self isFlipped] != (attached && [superview isFlipped])];
 }
 
 static inline void configureLayerGeometry(NSView *self) {
@@ -868,13 +852,6 @@ static inline void configureLayerGeometry(NSView *self) {
 
     configureLayerPosition(self);
     [layer setBounds: self->_bounds];
-
-    // The sublayers of a flipped view are placed from its bounds, so they
-    // move when the bounds change even if the subviews' frames stay.
-    if ([self isFlipped])
-        for (NSView *child in self->_subviews)
-            configureLayerPosition(child);
-
     [CATransaction commit];
 }
 
@@ -1777,8 +1754,7 @@ static void layerTreeChanged(NSView *view) {
 
 // draws the tree of a software root into the window's bitmap over the rects
 // being drawn within rect (in the root's coordinates), onto what the views under the root drew there.
-// The root layer has the view's bounds, in coordinates whose y axis points up (see
-// configureLayerPosition()).
+// The root layer's coordinates are the view's own (see configureLayerPosition()).
 static void drawSoftwareLayerTree(NSView *self, NSRect rect) {
     CGContextRef port = [[self->_window graphicsContext] graphicsPort];
 
@@ -1795,9 +1771,6 @@ static void drawSoftwareLayerTree(NSView *self, NSRect rect) {
     CGContextClipToRect(port, rect);
     if (rectsCount > 1)
         CGContextClipToRects(port, rects, rectsCount);
-    if ([self isFlipped])
-        CGContextConcatCTM(port, CGAffineTransformMake(1, 0, 0, -1, 0,
-                                                       2 * NSMinY(self->_bounds) + NSHeight(self->_bounds)));
     [NS_EXTRA(NSView, self)->_layerContext renderInContext: port atTime: CACurrentMediaTime()];
     CGContextRestoreGState(port);
 }
@@ -4747,27 +4720,15 @@ static NSMutableArray *installedViewLayoutGuides(NSView *view, BOOL create) {
     NS_EXTRA(NSView, self)->_layerUsesCoreImageFilters = flag;
 }
 
-// The layer's y axis points up, so a flipped view's y axis is mirrored within
-// its bounds to get to layer coordinates (and back, which is the same
-// mirroring).
-// QUIRK: macOS 10.14 mirrors like this; macOS 26 returns the value unchanged
-// for a layer-backed flipped view. We follow the older behaviour, as the
-// older platform is the wider one. Evidence: black-box observation on macOS
-// 10.14.4 and 26.7.3 (tier 2). Test: appkit-view-geometry-api.
-- (NSPoint) _layerPoint: (NSPoint) point {
-    if ([self layer] == nil || ![self isFlipped])
-        return point;
-    NSRect bounds = [self bounds];
-    point.y = NSMinY(bounds) + NSMaxY(bounds) - point.y;
+// a view's layer has the view's own coordinates (see configureLayerPosition()),
+// so points and rects convert unchanged. Evidence: black-box observation on macOS 26.7.3 (tier 2).
+// Test: appkit-view-geometry-api.
+- (NSPoint) convertPointToLayer: (NSPoint) point {
     return point;
 }
 
-- (NSPoint) convertPointToLayer: (NSPoint) point {
-    return [self _layerPoint: point];
-}
-
 - (NSPoint) convertPointFromLayer: (NSPoint) point {
-    return [self _layerPoint: point];
+    return point;
 }
 
 - (NSSize) convertSizeToLayer: (NSSize) size {
@@ -4779,15 +4740,11 @@ static NSMutableArray *installedViewLayoutGuides(NSView *view, BOOL create) {
 }
 
 - (NSRect) convertRectToLayer: (NSRect) rect {
-    if ([self layer] == nil || ![self isFlipped])
-        return rect;
-    NSRect bounds = [self bounds];
-    rect.origin.y = NSMinY(bounds) + NSMaxY(bounds) - NSMaxY(rect);
     return rect;
 }
 
 - (NSRect) convertRectFromLayer: (NSRect) rect {
-    return [self convertRectToLayer: rect];
+    return rect;
 }
 
 @end
