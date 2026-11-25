@@ -2127,6 +2127,7 @@ static NSUInteger scaledRepCacheBytes(NSArray *cache) {
             return;
         }
         NSImageRep *cachedRep = nil;
+        CGImageRef part = NULL;
         CGContextRef context;
         NSRect fullRect = {.origin = NSZeroPoint, .size = self.size};
         BOOL drawFullImage =
@@ -2142,7 +2143,20 @@ static NSUInteger scaledRepCacheBytes(NSArray *cache) {
             }
         }
 
-        if (cachedRep == nil) {
+        // a part of a bitmap is drawn from its pixels, without a cache: a
+        // window-backed cache made an X window for every part of every nine-part draw.
+        if (!drawFullImage && !NS_EXTRA(NSImage, self)->_isFlipped &&
+            [any isKindOfClass: [NSBitmapImageRep class]]) {
+            NSBitmapImageRep *bitmap = (NSBitmapImageRep *) any;
+            NSSize size = [bitmap size];
+            CGFloat scaleX = [bitmap pixelsWide] / size.width, scaleY = [bitmap pixelsHigh] / size.height;
+            NSRect pixels = NSMakeRect(NSMinX(source) * scaleX, (size.height - NSMaxY(source)) * scaleY,
+                                       NSWidth(source) * scaleX, NSHeight(source) * scaleY);
+            if (isfinite(scaleX) && isfinite(scaleY) && NSEqualRects(pixels, NSIntegralRect(pixels)))
+                part = CGImageCreateWithImageInRect([bitmap CGImage], pixels);
+        }
+
+        if (cachedRep == nil && part == NULL) {
             // Looks like we need to create a cached rep for this image
             NSImageRep *uncached = any;
             NSSize uncachedSize = [uncached size];
@@ -2200,14 +2214,15 @@ static NSUInteger scaledRepCacheBytes(NSArray *cache) {
                     }
                 }
             }
-            // the cache of another representation drawn whole and unflipped is
-            // private as well, made once and reused. Adding it to the representations added one per
-            // draw, as drawing only picks uncached representations.
-            if (!usesDrawingHandler && canCache &&
-                NS_EXTRA(NSImage, self)->_cacheMode != NSImageCacheNever) {
+            // the cache of another representation is private as well, made once
+            // per source rect and flippedness and reused. Adding it to the representations added one
+            // per draw, as drawing only picks uncached representations; not keeping the cache of a
+            // part made a window for every part of every nine-part draw.
+            if (!usesDrawingHandler && NS_EXTRA(NSImage, self)->_cacheMode != NSImageCacheNever) {
                 drawingCacheKey = @[
                     uncached, [NSValue valueWithSize: [self size]],
                     [NSValue valueWithSize: uncachedSize],
+                    [NSValue valueWithRect: source], @(NS_EXTRA(NSImage, self)->_isFlipped),
                     NS_EXTRA(NSImage, self)->_backgroundColor ?: (id)[NSNull null],
                     [NSAppearance currentAppearance] ?: (id)[NSNull null]
                 ];
@@ -2307,7 +2322,7 @@ static NSUInteger scaledRepCacheBytes(NSArray *cache) {
         // A full bitmap drawn scaled this frame is very likely to be drawn at the
         // same scale on the next one (a scrolling icon grid), so re-interpolating
         // it every frame is wasted work.
-        if (canCache && [cachedRep isKindOfClass: [NSBitmapImageRep class]] &&
+        if (canCache && part == NULL && [cachedRep isKindOfClass: [NSBitmapImageRep class]] &&
             !([any isKindOfClass: [NSCustomImageRep class]] &&
               [(NSCustomImageRep *)any drawingHandler] != nil)) {
             NSBitmapImageRep *scaled = [self _scaledRepresentationOf: cachedRep
@@ -2345,7 +2360,17 @@ static NSUInteger scaledRepCacheBytes(NSArray *cache) {
         }
         [[NSGraphicsContext currentContext] setCompositingOperation: operation];
 
-        [self drawRepresentation: cachedRep inRect: rect];
+        if (part != NULL) {
+            if ([self backgroundColor] != nil) {
+                [[self backgroundColor] setFill];
+                NSRectFill(rect);
+            }
+            CGContextDrawImage(context, rect, part);
+            CGImageRelease(part);
+            part = NULL;
+        } else {
+            [self drawRepresentation: cachedRep inRect: rect];
+        }
 
         CGContextRestoreGState(context);
 
