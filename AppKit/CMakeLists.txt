@@ -333,6 +333,7 @@ set(AppKit_sources
 	NSColor.subproj/NSColor_dynamic.m
 	NSColor.subproj/NSColor_assetCatalog.m
 	NSAssetCatalog.m
+	NSAssetCatalogDeepMap.cpp
 
 	NSTableCornerView.m
 	NSTabView.m
@@ -597,6 +598,8 @@ generate_sdk_framework(AppKit
 add_framework(AppKit
 	FAT
 	CURRENT_VERSION
+	OBJECTS
+		$<TARGET_OBJECTS:oriel_asset_codec>
 	SOURCES
 		${AppKit_sources}
 	RESOURCES
@@ -710,6 +713,9 @@ add_backend(X11
 )
 
 set_source_files_properties(DarlingLayout.mm PROPERTIES LANGUAGE CXX COMPILE_FLAGS "-std=c++14 -fexceptions")
+# CoreUI's asset codec, for NSAssetCatalog's deepmap2 bitmaps.
+set_source_files_properties(NSAssetCatalogDeepMap.cpp PROPERTIES LANGUAGE CXX
+	COMPILE_FLAGS "-std=c++11 -fno-exceptions -fno-rtti -I${CMAKE_SOURCE_DIR}/src/private-frameworks/CoreUI/AssetCatalog")
 
 # Wayland backend. It is used when a compositor is advertised unless the backend is chosen
 # explicitly (see WaylandBackendSelected()); otherwise AppKit falls through to X11.

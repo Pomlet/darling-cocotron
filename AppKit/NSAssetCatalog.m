@@ -2,6 +2,7 @@
  * Copyright (C) 2026 Darling Developers
  */
 #import "NSAssetCatalog.h"
+#import "NSAssetCatalogDeepMap.h"
 #import <AppKit/NSBitmapImageRep.h>
 #import <AppKit/NSImage.h>
 #import <AppKit/NSPDFImageRep.h>
@@ -55,6 +56,7 @@ enum {
     CompressionNone = 0,
     CompressionRunLength = 1,
     CompressionLZFSE = 4,
+    CompressionDeepMap2 = 11,
     PixelFormatARGB = 0x41524742,
     PixelFormatGA8 = 0x47413820,
     PixelFormatPDF = 0x50444620,
@@ -438,6 +440,11 @@ static NSData *decodeBitmapPixels(Span rendition, size_t *strideOut) {
     NSMutableData *pixels = nil;
     if (compression == CompressionRunLength) {
         pixels = decodeRunLength(body, pixelSize, width, height);
+    } else if (compression == CompressionDeepMap2) {
+        size_t length = 0;
+        void *decoded = NSAssetCatalogDecodeDeepMap2(body.bytes, body.length, width, height, pixelSize, &length);
+        if (decoded != NULL)
+            pixels = [NSMutableData dataWithBytesNoCopy: decoded length: length freeWhenDone: YES];
     } else if (compression == CompressionLZFSE || compression == CompressionNone) {
         pixels = [NSMutableData data];
         if (body.length >= 4 && memcmp(body.bytes, "KCBC", 4) == 0) {
