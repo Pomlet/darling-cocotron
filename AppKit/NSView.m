@@ -1827,10 +1827,16 @@ static BOOL applyFrame(NSView *self, NSRect frame) {
     // YES after -setFrameSize: of a settled view with and without a window, and -layout of a view
     // is called after constraints change its size.
     // Test: tests/appkit-layout-repeat-passes.m (frame size change sets needsLayout)
-    if (!NSEqualSizes(self->_frame.size, frame.size))
+    BOOL resized = !NSEqualSizes(self->_frame.size, frame.size);
+    if (resized)
         NS_EXTRA(NSView, self)->_needsLayout = YES;
-    if (geometryIsLayoutInput(self))
-        layoutInputsChanged(self);
+    // an animation that moves plain autoresizing views lays nothing out again.
+    if (geometryIsLayoutInput(self)) {
+        if (resized || DarlingLayoutPlacementMatters(self))
+            layoutInputsChanged(self);
+        else
+            [self->_window setViewsNeedDisplay: YES];
+    }
 
     if (self->_bounds.size.width == 0 || self->_bounds.size.height == 0) {
         // No valid current bounds value - just update it to use the frame size

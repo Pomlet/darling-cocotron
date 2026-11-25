@@ -29,6 +29,10 @@ void DarlingLayoutSetLastGeneration(NSView *root, DarlingLayoutKind kind, uint64
 // Whether the view is in a subtree whose frame a layout pass is setting: the frame changes that
 // result from it are not new input.
 BOOL DarlingLayoutIsPlacing(NSView *view);
+// whether moving the view (its frame origin, not its size) can change the result
+// of a layout pass in its window. NO only for a view no constraint, layout guide or constrained
+// descendant depends on, as found by the last pass over the window's tree with nothing changed since.
+BOOL DarlingLayoutPlacementMatters(NSView *view);
 #ifdef __cplusplus
 }
 #endif

@@ -133,6 +133,14 @@ public:
 
     bool busy = false;
 
+    // whether a move of the view, in the tree of the window whose root this engine
+    // lays out, can change a layout result. It cannot when the last pass found that the view's geometry
+    // does not matter (see findRelevant) and nothing changed since, as every change of what makes a
+    // view relevant (constraints, layout flags, guides, the view tree) advances the generation.
+    bool placementMatters(NSView *view, uint64_t generation) const {
+        return generation != relevantGeneration || lastRelevant.count(view) != 0;
+    }
+
     // Solves with the root held at its bounds and sets the frames of the views laid out with
     // constraints, and of layout guides.
     void layout(NSView *view) {
@@ -175,6 +183,9 @@ private:
     // was last found to be the one by priority; empty when it was not.
     std::vector<std::pair<Key, double>> verifiedUnmet;
     int passesSinceVerified = 0;
+    // The relevant views of the last pass over a window's whole tree, and the generation it was made at.
+    std::set<NSView *> lastRelevant;
+    uint64_t relevantGeneration = 0;
 
     struct Item { Key key; kiwi::Constraint constraint; NSLayoutConstraint *source; };
     // The last solve from scratch: the constraints it was given, in order, and the values it found.
@@ -193,6 +204,7 @@ private:
     std::vector<NSLayoutGuide *> guides;
     std::set<id> seen;
     std::set<NSView *> relevant;
+    uint64_t passGeneration = 0;
     NSMutableArray *constraints = nil;
     std::vector<Item> required, soft;
     std::vector<kiwi::Constraint> rootSize;
@@ -221,6 +233,7 @@ private:
 
     void begin(NSView *view) {
         root = view;
+        passGeneration = DarlingLayoutGeneration(root);
         constraints = [[NSMutableArray alloc] init];
         collect(root);
         findRelevant();
@@ -233,6 +246,10 @@ private:
             if (seen.count(entry->first)) { ++entry; continue; }
             entry = geometry.erase(entry);
             ++retired;
+        }
+        if (mode == LayoutMode && [root superview] == nil && [root window] != nil) {
+            lastRelevant.swap(relevant);
+            relevantGeneration = passGeneration;
         }
         [constraints release];
         constraints = nil;
@@ -820,6 +837,18 @@ NSSize DarlingLayoutFittingSize(NSView *root) {
     }
     if (temporary) delete engine;
     return result;
+}
+
+BOOL DarlingLayoutPlacementMatters(NSView *view) {
+    if ([view window] == nil)
+        return YES;
+    NSView *top = view;
+    while ([top superview] != nil)
+        top = [top superview];
+    _NSViewLayoutEngines *engines = layoutEngines(top, false);
+    if (engines == nil || engines->layout == nullptr)
+        return YES;
+    return engines->layout->placementMatters(view, DarlingLayoutGeneration(top));
 }
 
 void DarlingLayoutSubtree(NSView *root) {
