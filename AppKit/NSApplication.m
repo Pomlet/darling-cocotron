@@ -556,6 +556,10 @@ static NSArray *initialEventPaths = nil;
 static BOOL waitingForInitialEvent = NO;
 static BOOL initialEventHandled = NO;
 static BOOL launchComplete = NO;
+// set from -finishLaunching until the application activates at the end of launching
+// (-_activateAfterLaunching), with the window it made key in the meantime.
+static BOOL launchActivationPending = NO;
+static NSWindow *launchKeyWindow = nil;
 static BOOL finishLaunchingDeferred = NO;
 static BOOL argumentDocumentsOpened = NO;
 // Documents and URLs that arrive during launch after the initial event; opened when launching is done.
@@ -876,6 +880,8 @@ static NSImage *iconOfApplicationBundle(NSBundle *bundle) {
 // The application is active from the end of launching, and while one of its
 // windows has the input focus. Having a visible window is not required.
 - (BOOL) isActive {
+    if (launchActivationPending)
+        return NO;
     return NS_EXTRA(NSApplication, self)->_isActive || [self isActiveExcludingWindow: nil];
 }
 
@@ -894,10 +900,52 @@ static NSImage *iconOfApplicationBundle(NSBundle *bundle) {
         _CGSSetMenuBarOwnerProcess(getpid());
 }
 
+// an application is not active while it launches, so it has no key window then. It
+// becomes active once the delegate has been told that launching finished (applicationDidFinishLaunching:
+// comes before the application receives its first event, NSApplicationDelegate documentation). The window
+// it made key meanwhile becomes key then, after the launch's documents were opened, so applications that
+// fill in a document window after showing it see its key notification last. A modal session begun while
+// launching activates the application first, so that the user can work with the session's window.
+// Test: tests/appkit-launch-key-window.m
+- (void) _activateAfterLaunching {
+    if (!launchActivationPending)
+        return;
+    launchActivationPending = NO;
+
+    NSWindow *window = [launchKeyWindow autorelease];
+    launchKeyWindow = nil;
+    if (![window isVisible] || ![window canBecomeKeyWindow]) {
+        // Else the window the user gave the focus to while the application launched.
+        window = nil;
+        for (NSWindow *check in _windows) {
+            if ([check _isActive] && [check canBecomeKeyWindow]) {
+                window = check;
+                break;
+            }
+        }
+    }
+
+    [self _becomeActive];
+    [window becomeKeyWindow];
+    if ([window canBecomeMainWindow] && ![window isMainWindow])
+        [window becomeMainWindow];
+}
+
+- (BOOL) _isLaunchActivationPending {
+    return launchActivationPending;
+}
+
+- (void) _launchingWindowAskedToBecomeKey: (NSWindow *) window {
+    if (!launchActivationPending)
+        return;
+    [launchKeyWindow autorelease];
+    launchKeyWindow = [window retain];
+}
+
 // Becomes the active application, posting the notifications, unless it is
 // already active.
 - (void) _becomeActive {
-    if ([self isActive])
+    if (NS_EXTRA(NSApplication, self)->_isActive)
         return;
 
     // An application that activates is the front application, even if none of its windows can have
@@ -1533,6 +1581,7 @@ static void applicationDelegateNotifications(NSDelegateNotification notes[16]) {
     if (NS_EXTRA(NSApplication, self)->_finishedLaunching)
         return;
     NS_EXTRA(NSApplication, self)->_finishedLaunching = YES;
+    launchActivationPending = YES;
 
     NSAutoreleasePool *pool = [NSAutoreleasePool new];
 
@@ -1667,7 +1716,8 @@ static void applicationDelegateNotifications(NSDelegateNotification notes[16]) {
 
     // A launched application becomes active once it has finished launching,
     // whether or not it has a visible window.
-    NS_DURING [self _becomeActive];
+    NS_DURING [self _activateAfterLaunching];
+    [self _becomeActive];
     NS_HANDLER [self reportException: localException];
     NS_ENDHANDLER
 
@@ -2219,6 +2269,8 @@ static BOOL terminateAfterLastWindowClosedSetting(void) {
 static BOOL activationInProgress;
 
 - (BOOL) _mayTakeInputFocus {
+    if (launchActivationPending)
+        return NO;
     return !launchComplete || activationInProgress || [self isActive];
 }
 
@@ -2229,6 +2281,10 @@ static BOOL activationInProgress;
     // Without the flag the application may only become active if no other
     // application is, which cannot be determined here, so leave focus alone.
     if (!flag)
+        return;
+
+    // An application that is launching activates at the end of launching anyway.
+    if (launchActivationPending)
         return;
 
     if ([NS_EXTRA(NSApplication, self)->_display activateProcessIdentifier:
@@ -2280,6 +2336,8 @@ static BOOL activationInProgress;
 }
 
 - (NSModalSession) beginModalSessionForWindow: (NSWindow *) window {
+    [self _activateAfterLaunching];
+
     NSModalSessionX *session = [NSModalSessionX sessionWithWindow: window];
 
     [NS_EXTRA(NSApplication, self)->_modalStack addObject: session];
@@ -2912,6 +2970,9 @@ static BOOL resignForced;
 }
 
 - (void) _windowWillBecomeDeactive: (NSWindow *) window {
+    // An application that has not activated yet has nothing to resign.
+    if (launchActivationPending)
+        return;
     if (![self isActiveExcludingWindow: window] && !resignPending) {
         resignPending = YES;
         CFRunLoopPerformBlock(CFRunLoopGetMain(), kCFRunLoopCommonModes, ^{

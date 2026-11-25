@@ -2817,6 +2817,8 @@ static NSRect constrainRectToScreen(NSRect rect, NSScreen *screen) {
     // An application that is not active does not take the input focus by making a window key.
     if ([NSApp _mayTakeInputFocus])
         [[self platformWindow] makeKey];
+    else
+        [NSApp _launchingWindowAskedToBecomeKey: self];
 
     if (NS_EXTRA(NSWindow, self)->_hasBeenOnScreen) {
         return;
@@ -4933,6 +4935,13 @@ static const NSTimeInterval FullScreenConfirmationTimeout = 3.0;
 - (void) platformWindowActivated: (CGWindow *) window
                  displayIfNeeded: (BOOL) displayIfNeeded
 {
+    // the focus that a window gets while the application launches does not make it key or
+    // the application active; that happens when launching ends (-[NSApplication _activateAfterLaunching]).
+    if ([NSApp _isLaunchActivationPending]) {
+        NS_EXTRA(NSWindow, self)->_isActive = YES;
+        return;
+    }
+
     [NSApp _windowWillBecomeActive: self];
 
     [self _setSheetOriginAndFront];
