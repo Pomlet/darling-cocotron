@@ -159,13 +159,23 @@ private:
     std::vector<std::pair<Key, double>> verifiedUnmet;
     int passesSinceVerified = 0;
 
+    struct Item { Key key; kiwi::Constraint constraint; NSLayoutConstraint *source; };
+    // The last solve from scratch: the constraints it was given, in order, and the values it found.
+    // A pass that gives the same constraints gets the same values without solving.
+    struct FromScratch {
+        bool valid = false;
+        std::vector<Item> required, soft;
+        std::vector<kiwi::Constraint> rootSize;
+        std::vector<std::pair<kiwi::Variable, double>> values;
+        bool conflicted = false;
+    } lastFromScratch;
+
     // Per pass.
     NSView *root = nil;
     std::vector<NSView *> traversal;
     std::vector<NSLayoutGuide *> guides;
     std::set<id> seen;
     NSMutableArray *constraints = nil;
-    struct Item { Key key; kiwi::Constraint constraint; NSLayoutConstraint *source; };
     std::vector<Item> required, soft;
     std::vector<kiwi::Constraint> rootSize;
     std::map<double, std::vector<kiwi::Constraint>, std::greater<double>> optional;
@@ -447,6 +457,7 @@ private:
 
     void solve() {
         build();
+        if (reuseFromScratch()) return;
         // A conflict is resolved by the full rebuild, which breaks the constraints that come
         // last, as long as the conflict lasts.
         if (conflicted || passesFromScratch > 0) {
@@ -601,6 +612,44 @@ private:
             addRequired(item.constraint, item.source);
         solvePriorities();
         scratch.reset();
+        FromScratch &last = lastFromScratch;
+        last.valid = true;
+        last.required = required;
+        last.soft = soft;
+        last.rootSize = rootSize;
+        last.conflicted = conflicted;
+        last.values.clear();
+        for (const auto &entry : geometry) {
+            const Geometry &g = entry.second;
+            for (const kiwi::Variable *v : {&g.x, &g.y, &g.width, &g.height}) last.values.emplace_back(*v, v->value());
+        }
+    }
+
+    bool reuseFromScratch() {
+        FromScratch &last = lastFromScratch;
+        if (!last.valid || !sameItems(required, last.required) || !sameItems(soft, last.soft) ||
+            !sameConstraints(rootSize, last.rootSize))
+            return false;
+        for (auto &entry : last.values) entry.first.setValue(entry.second);
+        conflicted = last.conflicted;
+        return true;
+    }
+
+    static bool sameItems(const std::vector<Item> &a, const std::vector<Item> &b) {
+        if (a.size() != b.size()) return false;
+        for (size_t i = 0; i < a.size(); ++i) {
+            if (a[i].key < b[i].key || b[i].key < a[i].key || !sameConstraint(a[i].constraint, b[i].constraint))
+                return false;
+        }
+        return true;
+    }
+
+    static bool sameConstraints(const std::vector<kiwi::Constraint> &a, const std::vector<kiwi::Constraint> &b) {
+        if (a.size() != b.size()) return false;
+        for (size_t i = 0; i < a.size(); ++i) {
+            if (!sameConstraint(a[i], b[i])) return false;
+        }
+        return true;
     }
 
     // Solves the optional constraints from the highest priority down. Each priority is solved
