@@ -155,6 +155,13 @@ static NSRect standardButtonFrame(NSWindowButton kind, NSRect bounds) {
     return NSMakeRect(NSMinX(bounds) + 7 + 20 * kind, NSMaxY(bounds) - 3 - 16, 14, 16);
 }
 
+// The frame without the menu strip at its top: the window as on macOS.
+static NSRect boundsBelowMenuStrip(NSThemeFrame *self) {
+    NSRect bounds = [self bounds];
+    bounds.size.height -= [[self window] _menuStripHeight];
+    return bounds;
+}
+
 - (void) _updateStandardWindowButtons {
     NSWindow *window = [self window];
     if (window == nil)
@@ -170,7 +177,7 @@ static NSRect standardButtonFrame(NSWindowButton kind, NSRect bounds) {
                 [button removeFromSuperview];
         } else if ([button superview] == nil) {
             // Placed once: the application may move them afterwards.
-            [button setFrame: standardButtonFrame(kind, [self bounds])];
+            [button setFrame: standardButtonFrame(kind, boundsBelowMenuStrip(self))];
             [button setAutoresizingMask: NSViewMaxXMargin | NSViewMinYMargin];
             [self addSubview: button positioned: NSWindowAbove relativeTo: nil];
         }
@@ -216,7 +223,8 @@ static const CGFloat NSThemeFrameTitlebarHeight = 22;
 
     NSPoint point = [self convertPoint: location fromView: nil];
     return [window _hasInvisibleTitlebarForStyleMask: [window styleMask]] &&
-           point.y >= NSMaxY([self bounds]) - NSThemeFrameTitlebarHeight;
+           point.y < NSMaxY(boundsBelowMenuStrip(self)) &&
+           point.y >= NSMaxY(boundsBelowMenuStrip(self)) - NSThemeFrameTitlebarHeight;
 }
 
 - (void) mouseDown: (NSEvent *) event {

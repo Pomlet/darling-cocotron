@@ -10,7 +10,9 @@
 // no window manager frame around such a window, AppKit shows them itself:
 //   - -standardWindowButton: returns buttons in the window's frame view, in
 //     front of the content view, at the top left (14 by 16 points, 7, 27 and
-//     47 points from the left and 3 below the top, as on Mac OS X 10.14.4);
+//     47 points from the left and 3 below the top, as on Mac OS X 10.14.4;
+//     where the windows carry the main menu, the top is that of the full-size
+//     content view, below the menu strip);
 //   - their target is the window; each is enabled when the style mask has the
 //     matching bit (closable, miniaturizable, resizable);
 //   - they draw (a coloured disc), and a hidden one does not;
@@ -119,7 +121,7 @@ static void checkButtons(NSWindow *window, NSUInteger mask, BOOL closeHidden) {
             continue;
         NSRect r = [button convertRect: [button bounds] toView: nil];
         CHECK([button superview] == frameView, "%s %s: in the frame view", name, kinds[kind]);
-        CHECK(NSEqualRects(r, NSMakeRect(7 + 20 * kind, NSHeight(frame) - 19, 14, 16)),
+        CHECK(NSEqualRects(r, NSMakeRect(7 + 20 * kind, NSMaxY([[window contentView] frame]) - 19, 14, 16)),
               "%s %s: at %g,%g %gx%g in the window", name, kinds[kind], r.origin.x, r.origin.y, r.size.width,
               r.size.height);
         CHECK([button target] == window, "%s %s: targets the window", name, kinds[kind]);

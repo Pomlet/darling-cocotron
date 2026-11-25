@@ -707,10 +707,15 @@ static NSString *menuBarStylePreference(void) {
     if (![NSWindow _usesInWindowMenuBar])
         return NO;
 
-    // A full-size content view covers the whole frame, leaving no room for
-    // the menu.
-    return (styleMask & NSTitledWindowMask) &&
-           !(styleMask & NSWindowStyleMaskFullSizeContentView);
+    // the strip stands in for the screen's menu bar, so it sits above the
+    // whole window, including a full-size content view and the title bar under it.
+    return (styleMask & NSTitledWindowMask) != 0;
+}
+
+// The height of the menu strip at the top of the frame, 0 without a shown strip.
+- (CGFloat) _menuStripHeight {
+    NSView *strip = NS_EXTRA(NSWindow, self)->_menuView;
+    return (strip != nil && ![strip isHidden]) ? NSHeight([strip frame]) : 0;
 }
 
 /* This method is Cococtron specific and can be override by subclasses, do not
@@ -5653,6 +5658,7 @@ static const NSTimeInterval FullScreenConfirmationTimeout = 3.0;
         result = [[NSDisplay currentDisplay]
                          insetRect: frame
                 forNativeWindowBorderWithStyle: NS_EXTRA(NSWindow, self)->_styleMask & ~NSWindowStyleMaskFullSizeContentView];
+        result.size.height -= [self _menuStripHeight];
         NSToolbar *toolbar = _toolbar;
         if ([toolbar _view] != nil && ![[toolbar _view] isHidden])
             result.size.height -= [[toolbar _view] frame].size.height;
