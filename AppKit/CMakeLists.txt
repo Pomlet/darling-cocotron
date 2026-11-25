@@ -292,6 +292,7 @@ set(AppKit_sources
 	NSAnimation/NSViewAnimation.m
 	NSAnimation/NSAnimationContext.m
 	NSAnimation/NSAnimatorProxy.m
+	NSAnimation/NSLayoutConstraintAnimation.m
 
 	NSDocumentController.m
 	NSStatusItem.m

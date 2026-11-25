@@ -19,6 +19,7 @@
 
 #import <AppKit/AppKitExport.h>
 #import <AppKit/AppKitIvarLayout.h>
+#import <AppKit/NSAnimation.h>
 #import <CoreGraphics/CoreGraphics.h>
 #import <Foundation/NSObject.h>
 #import <Foundation/NSArray.h>
@@ -136,6 +137,11 @@ typedef NS_OPTIONS(NSUInteger, NSLayoutFormatOptions) {
                                   options: (NSLayoutFormatOptions) options
                                   metrics: (NSDictionary *) metrics
                                     views: (NSDictionary *) views;
+@end
+
+// Its animator sets properties such as constant on the constraint itself (no animation is run, see
+// NSAnimatorProxy).
+@interface NSLayoutConstraint (NSAnimation) <NSAnimatablePropertyContainer>
 @end
 
 // Builds the dictionary of names to values that visual format strings refer to:
