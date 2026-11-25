@@ -28,6 +28,86 @@ CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE SOFTWARE. */
 #import <ApplicationServices/ApplicationServices.h>
 #import <Foundation/NSKeyedArchiver.h>
 
+// the indicators that animate on one run loop at the same delay share one timer, so
+// that many spinners wake the run loop and redisplay their windows once per frame, not once each.
+@interface _NSProgressIndicatorAnimation : NSObject {
+    NSString *_key;
+    NSTimer *_timer;
+    CFMutableArrayRef _indicators; // not retained: an indicator leaves before it is deallocated
+}
+@end
+
+@implementation _NSProgressIndicatorAnimation
+
+static NSMutableDictionary *animations; // run loop and delay -> animation, under @synchronized(self)
+
++ (NSTimer *) timerForIndicator: (NSProgressIndicator *) indicator delay: (NSTimeInterval) delay {
+    @synchronized (self) {
+        NSRunLoop *runLoop = [NSRunLoop currentRunLoop];
+        NSString *key = [NSString stringWithFormat: @"%p %.17g", runLoop, delay];
+        if (animations == nil)
+            animations = [[NSMutableDictionary alloc] init];
+        _NSProgressIndicatorAnimation *animation = [animations objectForKey: key];
+        if (animation == nil) {
+            animation = [[[self alloc] init] autorelease];
+            animation->_key = [key copy];
+            animation->_indicators = CFArrayCreateMutable(NULL, 0, NULL);
+            // The timer keeps the animation (its userInfo) until it is invalidated.
+            animation->_timer = [[NSTimer timerWithTimeInterval: delay target: self selector: @selector(_tick:)
+                                                       userInfo: animation repeats: YES] retain];
+            [runLoop addTimer: animation->_timer forMode: NSDefaultRunLoopMode];
+            [runLoop addTimer: animation->_timer forMode: NSModalPanelRunLoopMode];
+            [animations setObject: animation forKey: key];
+        }
+        CFArrayAppendValue(animation->_indicators, indicator);
+        return [[animation->_timer retain] autorelease];
+    }
+}
+
++ (void) removeIndicator: (NSProgressIndicator *) indicator timer: (NSTimer *) timer {
+    @synchronized (self) {
+        _NSProgressIndicatorAnimation *animation = [timer userInfo];
+        CFIndex index = CFArrayGetFirstIndexOfValue(animation->_indicators,
+                CFRangeMake(0, CFArrayGetCount(animation->_indicators)), indicator);
+        if (index != kCFNotFound)
+            CFArrayRemoveValueAtIndex(animation->_indicators, index);
+        if (CFArrayGetCount(animation->_indicators) == 0 && [animations objectForKey: animation->_key] == animation) {
+            [animations removeObjectForKey: animation->_key];
+            [timer invalidate];
+            // The timer frees the animation once the indicators let go of it.
+            [animation->_timer release];
+            animation->_timer = nil;
+        }
+    }
+}
+
++ (void) _tick: (NSTimer *) timer {
+    _NSProgressIndicatorAnimation *animation = [timer userInfo];
+    NSArray *indicators;
+    @synchronized (self) {
+        indicators = [[(NSArray *) animation->_indicators copy] autorelease];
+    }
+    for (NSProgressIndicator *indicator in indicators) {
+        // An earlier one may have stopped (or freed) a later one.
+        BOOL animating;
+        @synchronized (self) {
+            animating = CFArrayContainsValue(animation->_indicators,
+                    CFRangeMake(0, CFArrayGetCount(animation->_indicators)), indicator);
+        }
+        if (animating)
+            [indicator animate: timer];
+    }
+}
+
+- (void) dealloc {
+    [_key release];
+    [_timer release];
+    CFRelease(_indicators);
+    [super dealloc];
+}
+
+@end
+
 @implementation NSProgressIndicator
 
 // A progress indicator hugs like a control (observed on macOS 10.14.4 and 26.7.3).
@@ -115,7 +195,7 @@ CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE SOFTWARE. */
 - (void) _invalidateTimer {
     if (_animationTimer != nil) {
         [self willChangeValueForKey: @"animate"];
-        [_animationTimer invalidate];
+        [_NSProgressIndicatorAnimation removeIndicator: self timer: _animationTimer];
         [_animationTimer release];
         _animationTimer = nil;
         [self didChangeValueForKey: @"animate"];
@@ -125,18 +205,7 @@ CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE SOFTWARE. */
 - (void) _buildTimer {
     if (_animationTimer == nil) {
         [self willChangeValueForKey: @"animate"];
-        _animationTimer = [[NSTimer timerWithTimeInterval: _animationDelay
-                                                   target: self
-                                                 selector: @selector(animate:)
-                                                 userInfo: nil
-                                                  repeats: YES] retain];
-
-        // FIXME: does it do this? Or does it add it to the current mode?
-        // Apple's does work in a modal panel (right?)_
-        [[NSRunLoop currentRunLoop] addTimer: _animationTimer
-                                     forMode: NSDefaultRunLoopMode];
-        [[NSRunLoop currentRunLoop] addTimer: _animationTimer
-                                     forMode: NSModalPanelRunLoopMode];
+        _animationTimer = [[_NSProgressIndicatorAnimation timerForIndicator: self delay: _animationDelay] retain];
 
         [self didChangeValueForKey: @"animate"];
     }
@@ -299,8 +368,10 @@ CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE SOFTWARE. */
 
 - (void) setAnimationDelay: (double) delay {
     _animationDelay = delay;
-    [self _invalidateTimer];
-    [self _buildTimer];
+    if (_animationTimer != nil) {
+        [self _invalidateTimer];
+        [self _buildTimer];
+    }
 }
 
 - (void) setIndeterminate: (BOOL) flag {
