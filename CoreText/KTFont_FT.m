@@ -28,6 +28,7 @@
 #ifdef DARLING
 #undef __linux__
 #endif
+#import <Onyx2D/O2FreeTypeNative.h>
 
 typedef struct {
     CGMutablePathRef path;

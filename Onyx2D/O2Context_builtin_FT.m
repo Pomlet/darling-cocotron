@@ -1,5 +1,6 @@
 #import <Onyx2D/O2Context_builtin_FT.h>
 #import <Onyx2D/O2Font_freetype.h>
+#import <Onyx2D/O2FreeTypeNative.h>
 #import <Onyx2D/O2GraphicsState.h>
 #import <Onyx2D/O2Paint_color.h>
 #include <stdint.h>

@@ -25,6 +25,7 @@
 #import FT_SFNT_NAMES_H
 #import FT_TRUETYPE_IDS_H
 #include <math.h>
+#import <Onyx2D/O2FreeTypeNative.h>
 
 @implementation O2Font_freetype
 

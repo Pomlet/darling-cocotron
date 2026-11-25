@@ -29,6 +29,7 @@ CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE SOFTWARE. */
 #include FT_FREETYPE_H
 #include FT_STROKER_H
 #include FT_OUTLINE_H
+#import <Onyx2D/O2FreeTypeNative.h>
 #endif
 
 @implementation O2Path
