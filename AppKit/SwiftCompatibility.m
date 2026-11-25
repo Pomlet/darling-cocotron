@@ -1,5 +1,4 @@
-/* Swift AppKit overlay symbols needed for recent Office loading.
- * IndexPath and metadata behavior still require native implementations. */
+/* Swift AppKit overlay symbols needed for recent Office loading that the overlay does not define. */
 #import <Foundation/Foundation.h>
 #import <AppKit/NSImage.h>
 
@@ -42,11 +41,14 @@ long AppKitSwiftCompatibilityStub(void *value)
     return 0;
 }
 
+// Defined by the Swift AppKit overlay that AppKit re-exports when the build has a Swift toolchain.
+#ifndef DARLING_APPKIT_SWIFT_OVERLAY
 __asm__(".globl _$s10Foundation9IndexPathV6AppKitE4itemSivg\n_$s10Foundation9IndexPathV6AppKitE4itemSivg = _AppKitSwiftCompatibilityStub");
 __asm__(".globl _$s10Foundation9IndexPathV6AppKitE4item7sectionACSi_SitcfC\n_$s10Foundation9IndexPathV6AppKitE4item7sectionACSi_SitcfC = _AppKitSwiftCompatibilityStub");
 __asm__(".globl _$s10Foundation9IndexPathV6AppKitE7sectionSivg\n_$s10Foundation9IndexPathV6AppKitE7sectionSivg = _AppKitSwiftCompatibilityStub");
 __asm__(".globl _$s6AppKit01_abB23NumericRawRepresentablePAAE1poiyxx_0D5ValueQztFZ\n_$s6AppKit01_abB23NumericRawRepresentablePAAE1poiyxx_0D5ValueQztFZ = _AppKitSwiftCompatibilityStub");
 __asm__(".globl _$sSo16NSLayoutPrioritya6AppKit01_cdD23NumericRawRepresentableACMc\n_$sSo16NSLayoutPrioritya6AppKit01_cdD23NumericRawRepresentableACMc = _AppKitSwiftCompatibilityStub");
+#endif
 __asm__(".globl _$s10Foundation15AttributeScopesO6AppKitE03appE0AcDE0dE10AttributesVmvg\n_$s10Foundation15AttributeScopesO6AppKitE03appE0AcDE0dE10AttributesVmvg = _AppKitSwiftCompatibilityStub");
 __asm__(".globl _$s10Foundation15AttributeScopesO6AppKitE0dE10AttributesV014ParagraphStyleB0OAA19AttributedStringKeyADMc\n_$s10Foundation15AttributeScopesO6AppKitE0dE10AttributesV014ParagraphStyleB0OAA19AttributedStringKeyADMc = _AppKitSwiftCompatibilityStub");
 __asm__(".globl _$s10Foundation15AttributeScopesO6AppKitE0dE10AttributesV014ParagraphStyleB0OMn\n_$s10Foundation15AttributeScopesO6AppKitE0dE10AttributesV014ParagraphStyleB0OMn = _AppKitSwiftCompatibilityStub");

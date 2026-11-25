@@ -644,6 +644,27 @@ reexport(AppKit ApplicationServices ${CMAKE_BINARY_DIR}/src/frameworks/Applicati
 reexport(AppKit CoreAutoLayout ${CMAKE_BINARY_DIR}/src/external/cocotron/CoreAutoLayout/CoreAutoLayout)
 reexport(AppKit UIFoundation ${CMAKE_BINARY_DIR}/src/private-frameworks/UIFoundation/UIFoundation)
 
+# Since macOS 14 the Swift AppKit overlay lives in AppKit.framework itself, so applications bind symbols
+# such as $sSo16NSLayoutPrioritya6AppKit01_cdD23NumericRawRepresentableACMc to AppKit. AppKit re-exports the overlay,
+# /usr/lib/swift/libswiftAppKit.dylib, through an empty placeholder with its install name, like Foundation does
+# (see its CMakeLists.txt): the overlay links AppKit, so AppKit cannot link the finished overlay.
+if (SWIFT_TOOLCHAIN_FOUND AND BUILD_TARGET_64BIT)
+	set(DYLIB_INSTALL_NAME "/usr/lib/swift/libswiftAppKit.dylib")
+	set(DARLING_LIB_64BIT_ONLY TRUE)
+	add_darling_library(swiftAppKit_placeholder SHARED swift_overlay_placeholder.m)
+	set(DARLING_LIB_64BIT_ONLY FALSE)
+	unset(DYLIB_INSTALL_NAME)
+	target_link_libraries(swiftAppKit_placeholder system)
+	set_target_properties(swiftAppKit_placeholder PROPERTIES
+		LINKER_LANGUAGE C
+		OUTPUT_NAME "swiftAppKit_placeholder")
+	foreach (arch IN LISTS DARLING_ARCHS_64BIT)
+		reexport(AppKit swiftAppKit_placeholder "${CMAKE_CURRENT_BINARY_DIR}/libswiftAppKit_placeholder.dylib" ARCH ${arch})
+	endforeach ()
+	# The overlay defines the symbols SwiftCompatibility.m otherwise stands in for.
+	target_compile_definitions(AppKit PRIVATE DARLING_APPKIT_SWIFT_OVERLAY=1)
+endif ()
+
 target_include_directories(AppKit PRIVATE
 	private-include
 	# NSLayoutConstraintInternal.h, the view-facing SPI of CoreAutoLayout's constraint class
