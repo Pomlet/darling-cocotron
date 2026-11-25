@@ -1476,6 +1476,14 @@ static const NSLayoutPriority CrossAlignmentPriority = 260;
 // than its views does not stretch views that hug their content.
 static const NSLayoutPriority SizingPriority = 249;
 
+// a stack view that hugs its views above the default holds its edge and gap
+// rows at least that strongly (capped at HighPriority), so with required hugging the views fill it.
+// Evidence: macOS row priorities in Oriel's StackGeneratedConstraints fixture (native oracle).
+// Test: appkit-stack-view-required-hugging.m
+static NSLayoutPriority huggingHold(NSLayoutPriority priority, NSLayoutPriority hugging) {
+    return hugging > NSLayoutPriorityDefaultLow ? MAX(priority, MIN(HighPriority, hugging)) : priority;
+}
+
 - (CGFloat) _mainSizeForConstraints: (NSView *) view {
     NSSize intrinsic = [view intrinsicContentSize];
     CGFloat size = [self _isVertical] ? intrinsic.height : intrinsic.width;
@@ -1501,6 +1509,9 @@ static const NSLayoutPriority SizingPriority = 249;
                                                   : NSLayoutConstraintOrientationHorizontal;
     BOOL gravityAreas = _distribution == NSStackViewDistributionGravityAreas;
     NSLayoutAttribute alignment = [self alignment];
+    NSLayoutPriority mainHugging = [self huggingPriorityForOrientation: axis];
+    NSLayoutPriority crossHugging = [self huggingPriorityForOrientation: 1 - axis];
+    NSLayoutPriority crossSizing = huggingHold(SizingPriority, crossHugging);
 
     // An alignment for the other axis is ignored, as when frames are used.
     if ([self _alignmentIsVertical: alignment] == vertical)
@@ -1523,8 +1534,8 @@ static const NSLayoutPriority SizingPriority = 249;
 
         [created addObject: arrangeConstraint(view, crossStart, NSLayoutRelationGreaterThanOrEqual, self, crossStart, insetCrossStart, HighPriority)];
         [created addObject: arrangeConstraint(view, crossEnd, NSLayoutRelationLessThanOrEqual, self, crossEnd, -insetCrossEnd, HighPriority)];
-        [created addObject: arrangeConstraint(view, crossStart, NSLayoutRelationEqual, self, crossStart, insetCrossStart, SizingPriority)];
-        [created addObject: arrangeConstraint(view, crossEnd, NSLayoutRelationEqual, self, crossEnd, -insetCrossEnd, SizingPriority)];
+        [created addObject: arrangeConstraint(view, crossStart, NSLayoutRelationEqual, self, crossStart, insetCrossStart, crossSizing)];
+        [created addObject: arrangeConstraint(view, crossEnd, NSLayoutRelationEqual, self, crossEnd, -insetCrossEnd, crossSizing)];
         if (alignment == crossStart)
             [created addObject: arrangeConstraint(view, crossStart, NSLayoutRelationEqual, self, crossStart, insetCrossStart, HighPriority)];
         if (alignment == crossEnd)
@@ -1544,9 +1555,9 @@ static const NSLayoutPriority SizingPriority = 249;
     [created addObject: arrangeConstraint(last->view, end, NSLayoutRelationLessThanOrEqual, self, end, -insetEnd, holdPriority)];
     if (gravityAreas) {
         [created addObject: arrangeConstraint(first->view, start, NSLayoutRelationEqual, self, start, insetStart,
-                                              first->gravity == NSStackViewGravityLeading ? GravityEdgePriority : SizingPriority)];
+                                              huggingHold(first->gravity == NSStackViewGravityLeading ? GravityEdgePriority : SizingPriority, mainHugging))];
         [created addObject: arrangeConstraint(last->view, end, NSLayoutRelationEqual, self, end, -insetEnd,
-                                              last->gravity == NSStackViewGravityTrailing ? GravityEdgePriority : SizingPriority)];
+                                              huggingHold(last->gravity == NSStackViewGravityTrailing ? GravityEdgePriority : SizingPriority, mainHugging))];
     } else {
         [created addObject: arrangeConstraint(first->view, start, NSLayoutRelationEqual, self, start, insetStart, HighPriority)];
         [created addObject: arrangeConstraint(last->view, end, NSLayoutRelationEqual, self, end, -insetEnd, HighPriority)];
@@ -1579,11 +1590,11 @@ static const NSLayoutPriority SizingPriority = 249;
             // Equal centering is arranged like fill here.
             [created addObject: arrangeConstraint(next->view, start, NSLayoutRelationEqual, entry->view, end, gap, HighPriority)];
         else if (entry->gravity == next->gravity)
-            [created addObject: arrangeConstraint(next->view, start, NSLayoutRelationEqual, entry->view, end, gap, GravitySpacingPriority)];
+            [created addObject: arrangeConstraint(next->view, start, NSLayoutRelationEqual, entry->view, end, gap, huggingHold(GravitySpacingPriority, mainHugging))];
         else
             // The room between two areas is taken by a view that hugs below the default priority
             // (see -_stretchGravityAreas:...), and by nothing that hugs at it or above.
-            [created addObject: arrangeConstraint(next->view, start, NSLayoutRelationEqual, entry->view, end, gap, GravityAreaGapPriority)];
+            [created addObject: arrangeConstraint(next->view, start, NSLayoutRelationEqual, entry->view, end, gap, huggingHold(GravityAreaGapPriority, mainHugging))];
     }
     objc_setAssociatedObject(self, &arrangementGuidesKey, guides, OBJC_ASSOCIATION_RETAIN_NONATOMIC);
 
