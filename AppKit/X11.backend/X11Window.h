@@ -88,6 +88,11 @@ extern NSString *const X11WindowBackingDidFlushNotification;
     // The presentation hints as last written to the window.
     BOOL _bypassCompositorHint;
     BOOL _variableRefreshHint;
+    // a copy of the backing pixels last sent to the X window (see
+    // -presentChangedPixels), so that a flush sends only what changed; NULL to send them all.
+    uint32_t *_presented;
+    size_t _presentedWidth, _presentedHeight;
+    GC _presentGC;
 
 @public
     XIC _xic;
@@ -113,6 +118,8 @@ extern NSString *const X11WindowBackingDidFlushNotification;
 }
 
 + (void) removeDecorationForWindow: (Window) w onDisplay: (Display *) dpy;
+// The next flush sends every pixel of the backing, as the X window lost them (Expose).
+- (void) presentAllPixels;
 - (instancetype) initWithDelegate: (NSWindow *) delegate;
 - (void) createXInputContext;
 // The input method's composition, as its preedit callbacks report it, passed on to the

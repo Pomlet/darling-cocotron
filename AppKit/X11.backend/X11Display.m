@@ -1097,6 +1097,7 @@ static int ignoreBadWindowWhileOrdering(Display *display, XErrorEvent *errorEven
         // and the delegate told once, for their union, after the last one.
         if (![window addExposedRect: rect isLast: ev->xexpose.count == 0 exposedUnion: &rect])
             break;
+        [window presentAllPixels];
         [window flushBuffer];
         [delegate platformWindowExposed: window inRect: rect];
         break;

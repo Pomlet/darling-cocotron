@@ -899,6 +899,8 @@ static NSData *makeWindowIcon(X11Display *display) {
     if (_layerDrawableOwner != owner)
         return;
     _layerDrawableOwner = nil;
+    // The layer tree's frames replaced the backing in the X window.
+    [self presentAllPixels];
     [self updateLayerPresentationHints];
 }
 
@@ -1088,6 +1090,8 @@ static const int X11ChromelessCornerRadius = 5;
 - (void) recreateXWindowWithAlpha: (BOOL) alpha {
     Window oldWindow = _window;
     XVisualInfo *oldVisualInfo = _visualInfo;
+
+    [self releasePresentation];
 
     [_caContext release];
     _caContext = nil;
@@ -1339,6 +1343,7 @@ static const int X11ChromelessCornerRadius = 5;
             [(X11Display *) [NSDisplay currentDisplay] menuWindowUnmapped: self];
         [(X11Display *) [NSDisplay currentDisplay] setWindow: nil
                                                        forID: _window];
+        [self releasePresentation];
         // CoreGraphics destroys the window system's window, with its children.
         CGSReleaseWindow(CGSMainConnectionID(), [_cgsWindow windowId]);
         _window = 0;
@@ -1936,12 +1941,93 @@ static BOOL X11WindowManagerSupports(Display *display, const char *name) {
     return YES;
 }
 
+// the backing goes to the X window as the rectangle of pixels that differ from the
+// last frame sent, with XPutImage. The OpenGL path uploads, draws and reads back the whole window on every
+// frame, which even a small animation pays in full; it remains for visuals that do not take the backing's
+// pixel layout (premultiplied BGRA, little endian) as it is.
+- (BOOL) presentChangedPixels {
+    O2Surface *surface = [_context surface];
+    size_t width = O2ImageGetWidth(surface), height = O2ImageGetHeight(surface);
+    size_t stride = O2ImageGetBytesPerRow(surface);
+    const uint8_t *pixels = [surface pixelBytes];
+    Visual *visual = _visualInfo->visual;
+    if (pixels == NULL || width == 0 || height == 0 || (_visualInfo->depth != 24 && _visualInfo->depth != 32) ||
+        visual->red_mask != 0xff0000 || visual->green_mask != 0xff00 || visual->blue_mask != 0xff)
+        return NO;
+
+    size_t left = 0, right = width, top = 0, bottom = height;
+    if (_presented != NULL && _presentedWidth == width && _presentedHeight == height) {
+        left = width, right = 0, top = height, bottom = 0;
+        for (size_t y = 0; y < height; y++) {
+            const uint32_t *row = (const uint32_t *) (pixels + y * stride);
+            const uint32_t *old = _presented + y * width;
+            if (memcmp(row, old, width * 4) == 0)
+                continue;
+            size_t first = 0, last = width;
+            while (row[first] == old[first])
+                first++;
+            while (row[last - 1] == old[last - 1])
+                last--;
+            left = MIN(left, first);
+            right = MAX(right, last);
+            top = MIN(top, y);
+            bottom = y + 1;
+        }
+        if (bottom == 0)
+            return YES;
+    } else {
+        free(_presented);
+        _presented = malloc(width * height * 4);
+        if (_presented == NULL)
+            return NO;
+        _presentedWidth = width;
+        _presentedHeight = height;
+    }
+
+    XImage *image = XCreateImage(_display, visual, _visualInfo->depth, ZPixmap, 0, (char *) pixels, width, height,
+                                 32, stride);
+    if (image == NULL || image->bits_per_pixel != 32) {
+        if (image != NULL) {
+            image->data = NULL;
+            XDestroyImage(image);
+        }
+        [self presentAllPixels];
+        return NO;
+    }
+    image->byte_order = LSBFirst;
+    if (_presentGC == NULL)
+        _presentGC = XCreateGC(_display, _window, 0, NULL);
+    XPutImage(_display, _window, _presentGC, image, left, top, left, top, right - left, bottom - top);
+    XFlush(_display);
+    image->data = NULL;
+    XDestroyImage(image);
+
+    for (size_t y = top; y < bottom; y++)
+        memcpy(_presented + y * width + left, pixels + y * stride + left * 4, (right - left) * 4);
+    return YES;
+}
+
+- (void) presentAllPixels {
+    free(_presented);
+    _presented = NULL;
+}
+
+// The X window is going away or changes depth: the pixels and the GC were its own.
+- (void) releasePresentation {
+    [self presentAllPixels];
+    if (_presentGC != NULL) {
+        XFreeGC(_display, _presentGC);
+        _presentGC = NULL;
+    }
+}
+
 - (void) flushBuffer {
     if (_context == nil)
         return;
     [self drawChromelessOutline];
     O2ContextFlush(_context);
-    [self openGLFlushBuffer];
+    if (_layerDrawableOwner != nil || ![self presentChangedPixels])
+        [self openGLFlushBuffer];
     // Layer trees in child windows show the pixels drawn beneath them (see
     // -[X11SubWindow createBackdropImage]).
     [[NSNotificationCenter defaultCenter]
