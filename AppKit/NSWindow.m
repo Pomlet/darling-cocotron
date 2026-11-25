@@ -3209,6 +3209,24 @@ static NSRect constrainRectToScreen(NSRect rect, NSScreen *screen) {
         return;
     }
 
+    // the window system can give the window another size than the one asked for (a window
+    // taller than the screen). Asking again gets the same answer and resizes the views once more, which can
+    // change the tree and ask for another fit, on every display cycle. A size the window system answered with
+    // the current one is not asked for again until the constraints or the window's size change.
+    // Test: tests/appkit-window-fit-refused-size.m
+    if (NSEqualSizes(size, NS_EXTRA(NSWindow, self)->_fitRequestedSize)) {
+        NSSize answered = NS_EXTRA(NSWindow, self)->_fitAnsweredSize;
+
+        if (answered.width < 0 || NSEqualSizes(answered, content.size)) {
+            NS_EXTRA(NSWindow, self)->_fitAnsweredSize = content.size;
+            DarlingLayoutSetLastGeneration(_contentView, DarlingLayoutKindWindowFit, generation);
+            return;
+        }
+    }
+
+    NS_EXTRA(NSWindow, self)->_fitRequestedSize = size;
+    NS_EXTRA(NSWindow, self)->_fitAnsweredSize = NSMakeSize(-1, -1);
+
     content.size = size;
     NSRect frame = [self frameRectForContentRect: content];
     frame.origin.y = NSMaxY(_frame) - NSHeight(frame);

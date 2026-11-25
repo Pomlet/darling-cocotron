@@ -313,6 +313,10 @@ typedef NS_ENUM(NSInteger, NSWindowUserTabbingPreference) {
         NSSheetContext *_sheetContext;
 
         NSSize _resizeInfo;
+        // The content size the last constraint fit asked for, and the other size the window system gave instead
+        // (negative until it answers).
+        NSSize _fitRequestedSize;
+        NSSize _fitAnsweredSize;
 
         int _cursorRectsDisabled;
         int _flushDisabled;
