@@ -23,7 +23,7 @@ CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE SOFTWARE. */
 #import <Foundation/NSGeometry.h>
 #import <Foundation/NSObject.h>
 
-@class NSString, NSImage, NSView, NSMenuItem, NSToolbar, NSToolbarItemView;
+@class NSColor, NSSet, NSString, NSImage, NSView, NSMenuItem, NSToolbar, NSToolbarItemView;
 
 NS_ASSUME_NONNULL_BEGIN
 
@@ -75,6 +75,13 @@ APPKIT_EXPORT NSToolbarItemIdentifier NSToolbarWritingToolsItemIdentifier;
     BOOL _autovalidates;
     BOOL _isEnabled;
     BOOL _bordered;
+    NSSet *_possibleLabels;
+    NSString *_title;
+    NSColor *_backgroundTintColor;
+    id _badge;
+    NSInteger _style;
+    BOOL _navigational;
+    BOOL _hidden;
     NS_EXTRA_IVARS_END(NSToolbarItem)
 }
 
@@ -94,6 +101,14 @@ APPKIT_EXPORT NSToolbarItemIdentifier NSToolbarWritingToolsItemIdentifier;
 // Whether the item has a bordered style; the default is NO. A custom view that has a bordered property gets
 // the value too.
 @property(nonatomic, getter=isBordered) BOOL bordered API_AVAILABLE(macos(10.15));
+@property(nonatomic, copy) NSString *title API_AVAILABLE(macos(10.15));
+@property(nonatomic, copy) NSSet<NSString *> *possibleLabels API_AVAILABLE(macos(13.0));
+@property(nullable, nonatomic, copy) NSColor *backgroundTintColor API_AVAILABLE(macos(26.0));
+@property(nonatomic) NSInteger style API_AVAILABLE(macos(26.0));
+@property(nullable, nonatomic, copy) id badge API_AVAILABLE(macos(26.0));
+@property(nonatomic, getter=isNavigational) BOOL navigational API_AVAILABLE(macos(11.0));
+@property(nonatomic, getter=isHidden) BOOL hidden API_AVAILABLE(macos(15.0));
+@property(nonatomic, readonly, getter=isVisible) BOOL visible API_AVAILABLE(macos(12.0));
 - (BOOL) allowsDuplicatesInToolbar;
 
 

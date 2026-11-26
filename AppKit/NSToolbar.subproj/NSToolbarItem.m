@@ -251,6 +251,10 @@ extern NSSize _NSToolbarIconSizeSmall;
     [NS_EXTRA(NSToolbarItem, self)->_paletteLabel release];
     [NS_EXTRA(NSToolbarItem, self)->_menuFormRepresentation release];
     [NS_EXTRA(NSToolbarItem, self)->_view release];
+    [NS_EXTRA(NSToolbarItem, self)->_possibleLabels release];
+    [NS_EXTRA(NSToolbarItem, self)->_title release];
+    [NS_EXTRA(NSToolbarItem, self)->_backgroundTintColor release];
+    [NS_EXTRA(NSToolbarItem, self)->_badge release];
     NS_EXTRA_FREE(NSToolbarItem, self);
     [super dealloc];
 }
@@ -422,6 +426,87 @@ static NSView *copyToolbarItemView(NSView *view) {
     NS_EXTRA(NSToolbarItem, self)->_maxSize = size;
     NS_EXTRA(NSToolbarItem, self)->_hasExplicitSizes = YES;
     [self _didChange];
+}
+
+// title, possibleLabels, backgroundTintColor, style, badge and navigational are
+// stored and not drawn differently; a hidden item takes no place in the toolbar or its overflow menu.
+- (NSString *) title {
+    return NS_EXTRA(NSToolbarItem, self)->_title ? NS_EXTRA(NSToolbarItem, self)->_title : @"";
+}
+
+- (void) setTitle: (NSString *) title {
+    title = [title copy];
+    [NS_EXTRA(NSToolbarItem, self)->_title release];
+    NS_EXTRA(NSToolbarItem, self)->_title = title;
+    [self _didChange];
+}
+
+- (NSSet *) possibleLabels {
+    return NS_EXTRA(NSToolbarItem, self)->_possibleLabels ? NS_EXTRA(NSToolbarItem, self)->_possibleLabels
+                                                          : [NSSet set];
+}
+
+- (void) setPossibleLabels: (NSSet *) labels {
+    labels = [labels copy];
+    [NS_EXTRA(NSToolbarItem, self)->_possibleLabels release];
+    NS_EXTRA(NSToolbarItem, self)->_possibleLabels = labels;
+}
+
+- (NSColor *) backgroundTintColor {
+    return NS_EXTRA(NSToolbarItem, self)->_backgroundTintColor;
+}
+
+- (void) setBackgroundTintColor: (NSColor *) color {
+    color = [color copy];
+    [NS_EXTRA(NSToolbarItem, self)->_backgroundTintColor release];
+    NS_EXTRA(NSToolbarItem, self)->_backgroundTintColor = color;
+    [self _didChange];
+}
+
+- (NSInteger) style {
+    return NS_EXTRA(NSToolbarItem, self)->_style;
+}
+
+- (void) setStyle: (NSInteger) style {
+    NS_EXTRA(NSToolbarItem, self)->_style = style;
+    [self _didChange];
+}
+
+- (id) badge {
+    return NS_EXTRA(NSToolbarItem, self)->_badge;
+}
+
+- (void) setBadge: (id) badge {
+    badge = [badge copy];
+    [NS_EXTRA(NSToolbarItem, self)->_badge release];
+    NS_EXTRA(NSToolbarItem, self)->_badge = badge;
+    [self _didChange];
+}
+
+- (BOOL) isNavigational {
+    return NS_EXTRA(NSToolbarItem, self)->_navigational;
+}
+
+- (void) setNavigational: (BOOL) value {
+    NS_EXTRA(NSToolbarItem, self)->_navigational = value;
+}
+
+- (BOOL) isHidden {
+    return NS_EXTRA(NSToolbarItem, self)->_hidden;
+}
+
+- (void) setHidden: (BOOL) value {
+    if (NS_EXTRA(NSToolbarItem, self)->_hidden == value)
+        return;
+    NS_EXTRA(NSToolbarItem, self)->_hidden = value;
+    [[[NS_EXTRA(NSToolbarItem, self)->_toolbar _toolbarView] superview] setNeedsLayout: YES];
+    [[NS_EXTRA(NSToolbarItem, self)->_toolbar _toolbarView] layoutViews];
+}
+
+- (BOOL) isVisible {
+    NSToolbar *toolbar = NS_EXTRA(NSToolbarItem, self)->_toolbar;
+
+    return [toolbar isVisible] && [[toolbar visibleItems] indexOfObjectIdenticalTo: self] != NSNotFound;
 }
 
 - (void) setVisibilityPriority: (NSInteger) value {

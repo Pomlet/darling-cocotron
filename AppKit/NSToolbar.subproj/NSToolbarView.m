@@ -143,7 +143,9 @@ NSString *const _NSToolbarItemIdentifierPboardType = @"NSToolbarItemIdentifierPb
         isFlexible[i] = NO;
         notSpace[i] = NO;
 
-        if ([identifier
+        if ([item isHidden]) {
+            frames[i].size = NSZeroSize;
+        } else if ([identifier
                     isEqualToString: NSToolbarFlexibleSpaceItemIdentifier]) {
             isFlexible[i] = YES;
         } else if (![identifier
@@ -174,6 +176,9 @@ NSString *const _NSToolbarItemIdentifierPboardType = @"NSToolbarItemIdentifierPb
         NSUInteger i = order[k];
         NSToolbarItem *item = items[i];
         CGFloat availableWidth = desiredWidth - consumedWidth;
+
+        if ([item isHidden])
+            continue;
 
         // If there are still items which can go in the overflow menu we
         // need to accomodate the menu.
@@ -435,7 +440,7 @@ NSString *const _NSToolbarItemIdentifierPboardType = @"NSToolbarItemIdentifierPb
             continue;
         }
 
-        if ([[item _enclosingView] superview] == nil) {
+        if (![item isHidden] && [[item _enclosingView] superview] == nil) {
             [menu addItem: [item menuFormRepresentation]];
         }
     }

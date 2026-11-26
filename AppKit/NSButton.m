@@ -204,6 +204,11 @@ static NSString *const NSButtonBorderTrackingKey = @"NSButtonBorderTracking";
 
     [NSGraphicsContext saveGraphicsState];
     [NSGraphicsContext setCurrentContext: [NSGraphicsContext graphicsContextWithGraphicsPort: port flipped: NO]];
+    // As -[CALayer display]: a flipped layer's bitmap starts at its top-left corner.
+    if ([content contentsAreFlipped]) {
+        CGContextTranslateCTM(port, 0, height);
+        CGContextScaleCTM(port, 1, -1);
+    }
     CGContextConcatCTM(port, [self transformToLayer]);
     [[self cell] drawInteriorWithFrame: bounds inView: self];
     [NSGraphicsContext restoreGraphicsState];
