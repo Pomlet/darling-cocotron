@@ -32,6 +32,7 @@ NS_ASSUME_NONNULL_BEGIN
         NSColor *_contentTintColor;
         BOOL _hasDestructiveAction;
         BOOL _imageHugsTitle;
+        CALayer *_contentLayer;
     NS_SIDE_IVARS_END(NSButton)
 }
 

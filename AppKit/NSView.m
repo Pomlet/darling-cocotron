@@ -3470,6 +3470,10 @@ static __thread NSView *softwareDisplayRoot;
     NS_EXTRA(NSView, self)->_canDrawConcurrently = canDraw;
 }
 
+// content a view shows above what its -updateLayer set (see NSButton).
+- (void) _drawContentOverUpdatedLayer {
+}
+
 - (void) _lockFocusInContext: (NSGraphicsContext *) context {
     NSGraphicsContext *windowContext = [_window graphicsContext];
 
@@ -3866,6 +3870,7 @@ static void releaseSubviewSnapshot(SubviewSnapshot *snapshot) {
             if (_layer != nil && [self wantsUpdateLayer]) {
                 drawInAppearance(self, ^{
                     [self updateLayer];
+                    [self _drawContentOverUpdatedLayer];
                 });
                 // A custom backing layer may implement -display (e.g. a Metal
                 // blit layer). View invalidation must also invalidate that layer.

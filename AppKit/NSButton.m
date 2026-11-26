@@ -29,6 +29,8 @@ CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE SOFTWARE. */
 #import <AppKit/NSKeyEquivalentMatching.h>
 #import <AppKit/NSTrackingArea.h>
 #import <AppKit/NSWindow.h>
+#import <AppKit/NSGraphicsContext.h>
+#import <QuartzCore/CALayer.h>
 
 @interface NSButtonCell (NSButtonBorderTracking)
 - (void) _setMouseInside: (BOOL) inside;
@@ -43,6 +45,10 @@ CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE SOFTWARE. */
 
 @interface NSButtonCell (NSButtonLayoutPriorities)
 - (BOOL) _isStockToggleImage: (NSImage *) image;
+@end
+
+@interface NSView (NSViewLayerTransform)
+- (CGAffineTransform) transformToLayer;
 @end
 
 static NSString *const NSButtonBorderTrackingKey = @"NSButtonBorderTracking";
@@ -165,8 +171,47 @@ static NSString *const NSButtonBorderTrackingKey = @"NSButtonBorderTracking";
     [self _removeBorderTrackingAreas];
     if (NS_EXTRA_ALLOCATED(NSButton, self)) {
         [NS_EXTRA(NSButton, self)->_contentTintColor release];
+        [NS_EXTRA(NSButton, self)->_contentLayer release];
     }
     [super dealloc];
+}
+
+// a button that updates its layer itself (-wantsUpdateLayer) still shows its
+// cell's title and image, drawn into a sublayer above the ones the button adds.
+- (void) _drawContentOverUpdatedLayer {
+    CALayer *layer = [self layer];
+    CALayer *content = NS_EXTRA(NSButton, self)->_contentLayer;
+    NSRect bounds = [self bounds];
+    size_t width = _frame.size.width, height = _frame.size.height;
+
+    if (content == nil) {
+        content = NS_EXTRA(NSButton, self)->_contentLayer = [[CALayer alloc] init];
+    }
+    if ([[layer sublayers] lastObject] != content)
+        [layer addSublayer: content];
+    [content setFrame: [layer bounds]];
+    if (width == 0 || height == 0 || [[self cell] isTransparent]) {
+        [content setContents: nil];
+        return;
+    }
+
+    CGColorSpaceRef colorSpace = CGColorSpaceCreateDeviceRGB();
+    CGContextRef port = CGBitmapContextCreate(NULL, width, height, 8, 0, colorSpace,
+                                              kCGImageAlphaPremultipliedFirst | kCGBitmapByteOrder32Host);
+    CGColorSpaceRelease(colorSpace);
+    if (port == NULL)
+        return;
+
+    [NSGraphicsContext saveGraphicsState];
+    [NSGraphicsContext setCurrentContext: [NSGraphicsContext graphicsContextWithGraphicsPort: port flipped: NO]];
+    CGContextConcatCTM(port, [self transformToLayer]);
+    [[self cell] drawInteriorWithFrame: bounds inView: self];
+    [NSGraphicsContext restoreGraphicsState];
+
+    CGImageRef image = CGBitmapContextCreateImage(port);
+    [content setContents: (id) image];
+    CGImageRelease(image);
+    CGContextRelease(port);
 }
 
 - (BOOL) resignFirstResponder {
