@@ -141,6 +141,7 @@ static void renderFreeTypeBitmap(O2Context_builtin_FT *self, O2Surface *surface,
         // Fully clipped.
         return;
     }
+    O2ContextBuiltinAddDamage((O2Context_builtin *) self, O2RectMake(minX, minY, renderWidth, renderHeight));
 
     // blend modes without a byte implementation blend in
     // float. Oriel 72fdf114.

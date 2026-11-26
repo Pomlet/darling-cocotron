@@ -32,6 +32,10 @@ struct WaylandBuffer {
     int32_t width, height;
     uint32_t format;
     BOOL busy; // attached and not yet released by the compositor
+    // the pixels of the surface drawn since the buffer last got them; the whole buffer
+    // when it is new.
+    BOOL stale;
+    int32_t staleLeft, staleTop, staleRight, staleBottom;
 };
 
 // The role (xdg-shell or layer-shell) a window's wl_surface was given.
@@ -95,6 +99,8 @@ typedef enum {
     // Once a surface has committed, a saved session state can no longer be restored on it.
     BOOL _surfaceCommitted;
     struct WaylandBuffer _buffers[2];
+    // the surface last given a buffer; a different one is damaged whole.
+    struct wl_proxy *_presentedSurface;
     int32_t _pendingWidth, _pendingHeight;
     BOOL _pendingActivated;
     // The compositor's xdg_toplevel suspended state (version 6): the surface is not being repainted,

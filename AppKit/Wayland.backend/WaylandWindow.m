@@ -315,6 +315,7 @@ static void sendRequest(struct wl_proxy *proxy, uint32_t opcode, uint32_t flags)
         sendRequest(_surface, WP_SURFACE_DESTROY, WL_MARSHAL_FLAG_DESTROY);
     _fractionalScale = _viewport = _surface = NULL;
     _surfaceCommitted = NO;
+    _presentedSurface = NULL;
 }
 
 // The core protocol makes the role of a wl_surface permanent for its lifetime, and xdg_toplevel and
@@ -1782,6 +1783,9 @@ static int32_t WaylandToplevelLimit(CGFloat limit, CGFloat decoration) {
     reusable->width = width;
     reusable->height = height;
     reusable->format = format;
+    reusable->stale = YES;
+    reusable->staleRight = width;
+    reusable->staleBottom = height;
     return reusable;
 }
 
@@ -1808,10 +1812,50 @@ static int32_t WaylandToplevelLimit(CGFloat limit, CGFloat decoration) {
     if (buffer == NULL)
         return;
 
+    // what was drawn since the last frame is what the compositor is told changed, and
+    // each buffer gets just what was drawn since it was last filled; copying and damaging the whole window
+    // made the compositor upload all of it on every frame of a small animation.
+    O2Rect bounds = O2RectIntersection(O2RectIntegral(O2ContextBuiltinTakeDamage((O2Context_builtin *) _context)),
+                                       O2RectMake(0, 0, width, height));
+    BOOL damaged = bounds.size.width > 0 && bounds.size.height > 0;
+    int32_t left = damaged ? (int32_t) bounds.origin.x : 0, top = damaged ? (int32_t) bounds.origin.y : 0;
+    int32_t right = damaged ? left + (int32_t) bounds.size.width : 0;
+    int32_t bottom = damaged ? top + (int32_t) bounds.size.height : 0;
+    for (int i = 0; damaged && i < 2; i++) {
+        struct WaylandBuffer *each = &_buffers[i];
+        if (!each->stale) {
+            each->stale = YES;
+            each->staleLeft = left, each->staleTop = top, each->staleRight = right, each->staleBottom = bottom;
+        } else {
+            each->staleLeft = MIN(each->staleLeft, left), each->staleTop = MIN(each->staleTop, top);
+            each->staleRight = MAX(each->staleRight, right), each->staleBottom = MAX(each->staleBottom, bottom);
+        }
+    }
+
+    // A buffer filled whole, or a surface that never had one, is damaged whole.
+    BOOL whole = _presentedSurface != _surface;
+    if (buffer->stale && buffer->staleLeft <= 0 && buffer->staleTop <= 0 && buffer->staleRight >= (int32_t) width &&
+        buffer->staleBottom >= (int32_t) height)
+        whole = YES;
+    if (whole) {
+        damaged = YES;
+        left = top = 0;
+        right = (int32_t) width;
+        bottom = (int32_t) height;
+    }
+    _presentedSurface = _surface;
+
     // Both start with the top row.
-    for (size_t row = 0; row < height; row++)
-        memcpy((uint8_t *) buffer->data + row * width * 4,
-               pixels + row * sourceStride, width * 4);
+    if (buffer->stale) {
+        size_t fromX = MIN((size_t) MAX(buffer->staleLeft, 0), width);
+        size_t toX = MIN((size_t) MAX(buffer->staleRight, 0), width);
+        size_t fromY = MIN((size_t) MAX(buffer->staleTop, 0), height);
+        size_t toY = MIN((size_t) MAX(buffer->staleBottom, 0), height);
+        for (size_t row = fromY; fromX < toX && row < toY; row++)
+            memcpy((uint8_t *) buffer->data + row * width * 4 + fromX * 4,
+                   pixels + row * sourceStride + fromX * 4, (toX - fromX) * 4);
+        buffer->stale = NO;
+    }
 
     union wl_argument args[4] = {{.o = (struct wl_object *) buffer->buffer},
                                  {.i = 0},
@@ -1827,14 +1871,22 @@ static int32_t WaylandToplevelLimit(CGFloat limit, CGFloat decoration) {
     }
     WaylandMarshal(_surface, WP_SURFACE_ATTACH, NULL, 0, args);
 
-    args[0].i = 0;
-    args[1].i = 0;
-    args[2].i = _display->_compositorVersion >= 4 ? (int32_t)width : (int32_t)logical.width;
-    args[3].i = _display->_compositorVersion >= 4 ? (int32_t)height : (int32_t)logical.height;
-    WaylandMarshal(_surface,
-                   _display->_compositorVersion >= 4 ? WP_SURFACE_DAMAGE_BUFFER
-                                                     : WP_SURFACE_DAMAGE,
-                   NULL, 0, args);
+    // Surface coordinates before wl_surface version 4, which may be scaled: the whole surface.
+    if (_display->_compositorVersion >= 4) {
+        if (damaged) {
+            args[0].i = left;
+            args[1].i = top;
+            args[2].i = right - left;
+            args[3].i = bottom - top;
+            WaylandMarshal(_surface, WP_SURFACE_DAMAGE_BUFFER, NULL, 0, args);
+        }
+    } else {
+        args[0].i = 0;
+        args[1].i = 0;
+        args[2].i = (int32_t)logical.width;
+        args[3].i = (int32_t)logical.height;
+        WaylandMarshal(_surface, WP_SURFACE_DAMAGE, NULL, 0, args);
+    }
 
     args[0].o = NULL;
     _frameCallback = WaylandCreateObject(_surface, WP_SURFACE_FRAME,

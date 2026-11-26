@@ -1955,15 +1955,23 @@ static BOOL X11WindowManagerSupports(Display *display, const char *name) {
         visual->red_mask != 0xff0000 || visual->green_mask != 0xff00 || visual->blue_mask != 0xff)
         return NO;
 
+    // Only what the context drew in since the last frame can differ; it is compared with what was sent.
+    O2Rect damage = O2ContextBuiltinTakeDamage((O2Context_builtin *) _context);
     size_t left = 0, right = width, top = 0, bottom = height;
     if (_presented != NULL && _presentedWidth == width && _presentedHeight == height) {
+        O2Rect bounds = O2RectIntersection(O2RectIntegral(damage), O2RectMake(0, 0, width, height));
+        if (!(bounds.size.width > 0 && bounds.size.height > 0))
+            return YES;
+        size_t fromX = bounds.origin.x, toX = fromX + bounds.size.width;
+        size_t fromY = bounds.origin.y, toY = fromY + bounds.size.height;
+
         left = width, right = 0, top = height, bottom = 0;
-        for (size_t y = 0; y < height; y++) {
+        for (size_t y = fromY; y < toY; y++) {
             const uint32_t *row = (const uint32_t *) (pixels + y * stride);
             const uint32_t *old = _presented + y * width;
-            if (memcmp(row, old, width * 4) == 0)
+            if (memcmp(row + fromX, old + fromX, (toX - fromX) * 4) == 0)
                 continue;
-            size_t first = 0, last = width;
+            size_t first = fromX, last = toX;
             while (row[first] == old[first])
                 first++;
             while (row[last - 1] == old[last - 1])

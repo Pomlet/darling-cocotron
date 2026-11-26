@@ -128,6 +128,9 @@ typedef struct {
     O2Float samplesInitialY;
     O2Float samplesDeltaY;
     int alias;
+
+    // see O2ContextBuiltinTakeDamage.
+    O2Rect _damage;
 }
 
 - (void) setWidth: (size_t) width
@@ -157,6 +160,12 @@ void O2ContextDeviceClipToEvenOddPath_builtin(O2Context_builtin *self,
 
 void O2argb8u_sover_by_coverage(O2argb8u *src, O2argb8u *dst, unsigned coverage,
                                 int length);
+
+// the bounding box, in surface pixels, of what the context may have drawn since the
+// last call, and empty when it drew nothing; a window presents just that. A new or resized surface is
+// damaged whole.
+O2Rect O2ContextBuiltinTakeDamage(O2Context_builtin *self);
+void O2ContextBuiltinAddDamage(O2Context_builtin *self, O2Rect rect);
 
 @end
 

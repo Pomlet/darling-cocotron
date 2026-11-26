@@ -112,6 +112,8 @@ static void O2ContextClearSavedClips(O2Context_builtin *self);
 - (void) reallocateForSurface {
     size_t width = O2ImageGetWidth(_surface);
 
+    _damage = O2RectMake(0, 0, width, O2ImageGetHeight(_surface));
+
     if (self->_winding != NULL)
         free(self->_winding);
     // +1 is so we can modify the the next winding value without a bounds check
@@ -1132,6 +1134,9 @@ static BOOL copyBitsPixel(O2Float value, long *pixel) {
 
     if (fromLeft >= fromRight || fromTop >= fromBottom)
         return;
+    if (surface == _surface)
+        O2ContextBuiltinAddDamage(self, O2RectMake(fromLeft + dx, fromTop + dy, fromRight - fromLeft,
+                                                   fromBottom - fromTop));
 
     // rows are copied in the order that never reads one already written
     for (long i = 0; i < fromBottom - fromTop; i++) {
@@ -1297,6 +1302,7 @@ ONYX2D_STATIC BOOL drawImagePixelForPixel(O2Context_builtin *self,
                                    (int) O2ImageGetHeight(surface)));
     if (x0 >= x1 || y0 >= y1)
         return YES;
+    O2ContextBuiltinAddDamage(self, O2RectMake(x0, y0, x1 - x0, y1 - y0));
 
     uint8_t *pixels = O2SurfaceGetPixelBytes(surface);
     size_t surfaceBytesPerRow = O2ImageGetBytesPerRow(surface);
@@ -2251,12 +2257,13 @@ void O2DContextFillEdgesOnSurface(O2Context_builtin *self, O2Surface *surface,
     // surface: the edges that cover part of a row add their winding to every
     // pixel to the right of them up to the viewport's edge.
     if (edgeCount > 0) {
-        O2Float minY = edges[0]->v0.y, maxY = edges[0]->v1.y, maxX = -INFINITY;
+        O2Float minY = edges[0]->v0.y, maxY = edges[0]->v1.y, minX = INFINITY, maxX = -INFINITY;
         int i;
 
         for (i = 0; i < edgeCount; i++) {
             minY = MIN(minY, MIN(edges[i]->v0.y, edges[i]->v1.y));
             maxY = MAX(maxY, MAX(edges[i]->v0.y, edges[i]->v1.y));
+            minX = MIN(minX, MIN(edges[i]->v0.x, edges[i]->v1.x));
             maxX = MAX(maxX, MAX(edges[i]->v0.x, edges[i]->v1.x));
         }
         if (minY > firstY)
@@ -2266,6 +2273,12 @@ void O2DContextFillEdgesOnSurface(O2Context_builtin *self, O2Surface *surface,
         // one pixel more than the rightmost vertex for the pixel it lies in
         if (maxX + 2 < xlimit)
             xlimit = MAX(self->_vpx, (int) ceil(maxX) + 2);
+
+        // no pixel left of every edge has any winding.
+        int firstX = self->_vpx;
+        if (minX - 1 > firstX)
+            firstX = MIN(xlimit, (int) floor(minX) - 1);
+        O2ContextBuiltinAddDamage(self, O2RectMake(firstX, firstY, xlimit - firstX, ylimit - firstY));
     }
 
     Edge *activeRoot = NULL;
@@ -2574,6 +2587,28 @@ void O2DContextFillEdgesOnSurface(O2Context_builtin *self, O2Surface *surface,
         next = node->next;
         NSZoneFree(NULL, node);
     }
+}
+
+O2Rect O2ContextBuiltinTakeDamage(O2Context_builtin *self) {
+    O2Rect damage = self->_damage;
+
+    self->_damage = O2RectZero;
+    return damage;
+}
+
+void O2ContextBuiltinAddDamage(O2Context_builtin *self, O2Rect rect) {
+    O2Rect damage = self->_damage;
+
+    if (!(rect.size.width > 0 && rect.size.height > 0))
+        return;
+    if (!(damage.size.width > 0 && damage.size.height > 0)) {
+        self->_damage = rect;
+        return;
+    }
+    O2Float minX = MIN(damage.origin.x, rect.origin.x), minY = MIN(damage.origin.y, rect.origin.y);
+    O2Float maxX = MAX(damage.origin.x + damage.size.width, rect.origin.x + rect.size.width);
+    O2Float maxY = MAX(damage.origin.y + damage.size.height, rect.origin.y + rect.size.height);
+    self->_damage = O2RectMake(minX, minY, maxX - minX, maxY - minY);
 }
 
 void O2DContextClipAndFillEdges(O2Context_builtin *self, int fillRuleMask) {
