@@ -68,7 +68,140 @@ __attribute__((visibility("hidden"))) void _NSAccessibilityLegacySetAttributeVal
         _NSAccessibilitySetStoredValue(self, key, value);                                           \
     }
 
+// the remaining object-valued NSAccessibility properties, which hold what
+// was set and answer nil otherwise.
+#define ACCESSIBILITY_STORED_OBJECT_PROPERTIES                                                  \
+    ACCESSIBILITY_STORED_OBJECT(NSURL *, accessibilityURL,                                      \
+                                setAccessibilityURL:, NSAccessibilityURLAttribute)              \
+    ACCESSIBILITY_STORED_OBJECT(NSArray *, accessibilityNextContents,                           \
+                                setAccessibilityNextContents:, NSAccessibilityNextContentsAttribute)\
+    ACCESSIBILITY_STORED_OBJECT(id, accessibilityOverflowButton,                                \
+                                setAccessibilityOverflowButton:, NSAccessibilityOverflowButtonAttribute)\
+    ACCESSIBILITY_STORED_OBJECT(NSArray *, accessibilityPreviousContents,                       \
+                                setAccessibilityPreviousContents:, NSAccessibilityPreviousContentsAttribute)\
+    ACCESSIBILITY_STORED_OBJECT(id, accessibilitySearchButton,                                  \
+                                setAccessibilitySearchButton:, NSAccessibilitySearchButtonAttribute)\
+    ACCESSIBILITY_STORED_OBJECT(id, accessibilitySearchMenu,                                    \
+                                setAccessibilitySearchMenu:, NSAccessibilitySearchMenuAttribute)\
+    ACCESSIBILITY_STORED_OBJECT(id, accessibilityShownMenu,                                     \
+                                setAccessibilityShownMenu:, NSAccessibilityShownMenuAttribute)  \
+    ACCESSIBILITY_STORED_OBJECT(NSString *, accessibilityFilename,                              \
+                                setAccessibilityFilename:, NSAccessibilityFilenameAttribute)    \
+    ACCESSIBILITY_STORED_OBJECT(NSArray *, accessibilityChildrenInNavigationOrder,\
+                                setAccessibilityChildrenInNavigationOrder:, NSAccessibilityChildrenInNavigationOrderAttribute)\
+    ACCESSIBILITY_STORED_OBJECT(id, accessibilityClearButton,                                   \
+                                setAccessibilityClearButton:, NSAccessibilityClearButtonAttribute)\
+    ACCESSIBILITY_STORED_OBJECT(id, accessibilityCancelButton,                                  \
+                                setAccessibilityCancelButton:, NSAccessibilityCancelButtonAttribute)\
+    ACCESSIBILITY_STORED_OBJECT(NSArray *, accessibilitySharedFocusElements,                    \
+                                setAccessibilitySharedFocusElements:, @"_NSAccessibilitySharedFocusElements")\
+    ACCESSIBILITY_STORED_OBJECT(NSArray *, accessibilityCustomRotors,\
+                                setAccessibilityCustomRotors:, @"_NSAccessibilityCustomRotors") \
+    ACCESSIBILITY_STORED_OBJECT(NSArray *, accessibilityUserInputLabels,            \
+                                setAccessibilityUserInputLabels:, @"_NSAccessibilityUserInputLabels")\
+    ACCESSIBILITY_STORED_OBJECT(NSArray *, accessibilityAttributedUserInputLabels,\
+                                setAccessibilityAttributedUserInputLabels:, @"_NSAccessibilityAttributedUserInputLabels")\
+    ACCESSIBILITY_STORED_OBJECT(id, accessibilityApplicationFocusedUIElement,                   \
+                                setAccessibilityApplicationFocusedUIElement:, @"_NSAccessibilityApplicationFocusedUIElement")\
+    ACCESSIBILITY_STORED_OBJECT(id, accessibilityMainWindow,                                    \
+                                setAccessibilityMainWindow:, NSAccessibilityMainWindowAttribute)\
+    ACCESSIBILITY_STORED_OBJECT(id, accessibilityFocusedWindow,                                 \
+                                setAccessibilityFocusedWindow:, NSAccessibilityFocusedWindowAttribute)\
+    ACCESSIBILITY_STORED_OBJECT(NSArray *, accessibilityWindows,                                \
+                                setAccessibilityWindows:, NSAccessibilityWindowsAttribute)      \
+    ACCESSIBILITY_STORED_OBJECT(id, accessibilityExtrasMenuBar,                                 \
+                                setAccessibilityExtrasMenuBar:, @"_NSAccessibilityExtrasMenuBar")\
+    ACCESSIBILITY_STORED_OBJECT(id, accessibilityMenuBar,                                       \
+                                setAccessibilityMenuBar:, NSAccessibilityMenuBarAttribute)      \
+    ACCESSIBILITY_STORED_OBJECT(NSArray *, accessibilityColumnTitles,                           \
+                                setAccessibilityColumnTitles:, NSAccessibilityColumnTitlesAttribute)\
+    ACCESSIBILITY_STORED_OBJECT(NSString *, accessibilityHorizontalUnitDescription,             \
+                                setAccessibilityHorizontalUnitDescription:, NSAccessibilityHorizontalUnitDescriptionAttribute)\
+    ACCESSIBILITY_STORED_OBJECT(NSString *, accessibilityVerticalUnitDescription,               \
+                                setAccessibilityVerticalUnitDescription:, NSAccessibilityVerticalUnitDescriptionAttribute)\
+    ACCESSIBILITY_STORED_OBJECT(NSArray *, accessibilityHandles,                                \
+                                setAccessibilityHandles:, NSAccessibilityHandlesAttribute)      \
+    ACCESSIBILITY_STORED_OBJECT(id, accessibilityWarningValue,                                  \
+                                setAccessibilityWarningValue:, NSAccessibilityWarningValueAttribute)\
+    ACCESSIBILITY_STORED_OBJECT(id, accessibilityCriticalValue,                                 \
+                                setAccessibilityCriticalValue:, NSAccessibilityCriticalValueAttribute)\
+    ACCESSIBILITY_STORED_OBJECT(id, accessibilityDisclosedByRow,                                \
+                                setAccessibilityDisclosedByRow:, NSAccessibilityDisclosedByRowAttribute)\
+    ACCESSIBILITY_STORED_OBJECT(id, accessibilityDisclosedRows,                                 \
+                                setAccessibilityDisclosedRows:, NSAccessibilityDisclosedRowsAttribute)\
+    ACCESSIBILITY_STORED_OBJECT(NSArray *, accessibilityMarkerUIElements,                       \
+                                setAccessibilityMarkerUIElements:, NSAccessibilityMarkerUIElementsAttribute)\
+    ACCESSIBILITY_STORED_OBJECT(id, accessibilityMarkerValues,                                  \
+                                setAccessibilityMarkerValues:, NSAccessibilityMarkerValuesAttribute)\
+    ACCESSIBILITY_STORED_OBJECT(id, accessibilityMarkerGroupUIElement,                          \
+                                setAccessibilityMarkerGroupUIElement:, NSAccessibilityMarkerGroupUIElementAttribute)\
+    ACCESSIBILITY_STORED_OBJECT(NSString *, accessibilityUnitDescription,                       \
+                                setAccessibilityUnitDescription:, NSAccessibilityUnitDescriptionAttribute)\
+    ACCESSIBILITY_STORED_OBJECT(NSString *, accessibilityMarkerTypeDescription,                 \
+                                setAccessibilityMarkerTypeDescription:, NSAccessibilityMarkerTypeDescriptionAttribute)\
+    ACCESSIBILITY_STORED_OBJECT(id, accessibilityHorizontalScrollBar,                           \
+                                setAccessibilityHorizontalScrollBar:, NSAccessibilityHorizontalScrollBarAttribute)\
+    ACCESSIBILITY_STORED_OBJECT(id, accessibilityVerticalScrollBar,                             \
+                                setAccessibilityVerticalScrollBar:, NSAccessibilityVerticalScrollBarAttribute)\
+    ACCESSIBILITY_STORED_OBJECT(NSArray *, accessibilityAllowedValues,              \
+                                setAccessibilityAllowedValues:, NSAccessibilityAllowedValuesAttribute)\
+    ACCESSIBILITY_STORED_OBJECT(NSArray *, accessibilityLabelUIElements,                        \
+                                setAccessibilityLabelUIElements:, NSAccessibilityLabelUIElementsAttribute)\
+    ACCESSIBILITY_STORED_OBJECT(NSArray *, accessibilitySplitters,                              \
+                                setAccessibilitySplitters:, NSAccessibilitySplittersAttribute)  \
+    ACCESSIBILITY_STORED_OBJECT(id, accessibilityDecrementButton,                               \
+                                setAccessibilityDecrementButton:, NSAccessibilityDecrementButtonAttribute)\
+    ACCESSIBILITY_STORED_OBJECT(id, accessibilityIncrementButton,                               \
+                                setAccessibilityIncrementButton:, NSAccessibilityIncrementButtonAttribute)\
+    ACCESSIBILITY_STORED_OBJECT(NSArray *, accessibilityTabs,                                   \
+                                setAccessibilityTabs:, NSAccessibilityTabsAttribute)            \
+    ACCESSIBILITY_STORED_OBJECT(id, accessibilityHeader,                                        \
+                                setAccessibilityHeader:, NSAccessibilityHeaderAttribute)        \
+    ACCESSIBILITY_STORED_OBJECT(NSArray *, accessibilityColumns,                                \
+                                setAccessibilityColumns:, NSAccessibilityColumnsAttribute)      \
+    ACCESSIBILITY_STORED_OBJECT(NSArray *, accessibilityRows,                                   \
+                                setAccessibilityRows:, NSAccessibilityRowsAttribute)            \
+    ACCESSIBILITY_STORED_OBJECT(NSArray *, accessibilityVisibleRows,                            \
+                                setAccessibilityVisibleRows:, NSAccessibilityVisibleRowsAttribute)\
+    ACCESSIBILITY_STORED_OBJECT(NSArray *, accessibilitySelectedRows,                           \
+                                setAccessibilitySelectedRows:, NSAccessibilitySelectedRowsAttribute)\
+    ACCESSIBILITY_STORED_OBJECT(NSArray *, accessibilityVisibleColumns,                         \
+                                setAccessibilityVisibleColumns:, NSAccessibilityVisibleColumnsAttribute)\
+    ACCESSIBILITY_STORED_OBJECT(NSArray *, accessibilitySelectedColumns,                        \
+                                setAccessibilitySelectedColumns:, NSAccessibilitySelectedColumnsAttribute)\
+    ACCESSIBILITY_STORED_OBJECT(NSArray *, accessibilityRowHeaderUIElements,                    \
+                                setAccessibilityRowHeaderUIElements:, NSAccessibilityRowHeaderUIElementsAttribute)\
+    ACCESSIBILITY_STORED_OBJECT(NSArray *, accessibilitySelectedCells,                          \
+                                setAccessibilitySelectedCells:, NSAccessibilitySelectedCellsAttribute)\
+    ACCESSIBILITY_STORED_OBJECT(NSArray *, accessibilityVisibleCells,                           \
+                                setAccessibilityVisibleCells:, NSAccessibilityVisibleCellsAttribute)\
+    ACCESSIBILITY_STORED_OBJECT(NSArray *, accessibilityColumnHeaderUIElements,                 \
+                                setAccessibilityColumnHeaderUIElements:, NSAccessibilityColumnHeaderUIElementsAttribute)\
+    ACCESSIBILITY_STORED_OBJECT(NSArray *, accessibilitySharedTextUIElements,                   \
+                                setAccessibilitySharedTextUIElements:, NSAccessibilitySharedTextUIElementsAttribute)\
+    ACCESSIBILITY_STORED_OBJECT(NSString *, accessibilitySelectedText,                          \
+                                setAccessibilitySelectedText:, NSAccessibilitySelectedTextAttribute)\
+    ACCESSIBILITY_STORED_OBJECT(NSArray *, accessibilitySelectedTextRanges,          \
+                                setAccessibilitySelectedTextRanges:, NSAccessibilitySelectedTextRangesAttribute)\
+    ACCESSIBILITY_STORED_OBJECT(id, accessibilityToolbarButton,                                 \
+                                setAccessibilityToolbarButton:, NSAccessibilityToolbarButtonAttribute)\
+    ACCESSIBILITY_STORED_OBJECT(id, accessibilityProxy,                                         \
+                                setAccessibilityProxy:, NSAccessibilityProxyAttribute)          \
+    ACCESSIBILITY_STORED_OBJECT(id, accessibilityFullScreenButton,                              \
+                                setAccessibilityFullScreenButton:, NSAccessibilityFullScreenButtonAttribute)\
+    ACCESSIBILITY_STORED_OBJECT(id, accessibilityGrowArea,                                      \
+                                setAccessibilityGrowArea:, NSAccessibilityGrowAreaAttribute)    \
+    ACCESSIBILITY_STORED_OBJECT(id, accessibilityDefaultButton,                                 \
+                                setAccessibilityDefaultButton:, NSAccessibilityDefaultButtonAttribute)\
+    ACCESSIBILITY_STORED_OBJECT(id, accessibilityCloseButton,                                   \
+                                setAccessibilityCloseButton:, NSAccessibilityCloseButtonAttribute)\
+    ACCESSIBILITY_STORED_OBJECT(id, accessibilityZoomButton,                                    \
+                                setAccessibilityZoomButton:, NSAccessibilityZoomButtonAttribute)\
+    ACCESSIBILITY_STORED_OBJECT(id, accessibilityMinimizeButton,                                \
+                                setAccessibilityMinimizeButton:, NSAccessibilityMinimizeButtonAttribute)
+
 #define ACCESSIBILITY_COMMON_METHODS                                                                \
+    ACCESSIBILITY_STORED_OBJECT_PROPERTIES                                                      \
     ACCESSIBILITY_STORED_OBJECT(NSAccessibilitySubrole, accessibilitySubrole,                       \
                                 setAccessibilitySubrole:, NSAccessibilitySubroleAttribute)          \
     ACCESSIBILITY_STORED_OBJECT(NSString *, accessibilityIdentifier, setAccessibilityIdentifier:,   \
