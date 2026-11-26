@@ -74,8 +74,35 @@ static void O2FontDoneFace(FT_Face face) {
 
 #ifdef DARLING
 
+// the font made for each name, shared by later requests for it; fonts are immutable
+// and lock their face while they use it. A face opened for every request reread the font file and began
+// with an empty glyph cache, and the system font is asked for on every display pass. Registering fonts
+// drops it, since that can change what a name resolves to.
+static NSMutableDictionary *namedFontCache = nil;
+enum { O2FONT_NAMED_CACHE_LIMIT = 256 };
+
 O2FontRef O2FontCreateWithFontName_platform(NSString *name) {
-    return [[O2Font_freetype alloc] initWithFontName: name];
+    if (name == nil)
+        return [[O2Font_freetype alloc] initWithFontName: name];
+
+    O2Font *font;
+    @synchronized([O2Font_freetype class]) {
+        font = [[namedFontCache objectForKey: name] retain];
+    }
+    if (font != nil)
+        return font;
+
+    font = [[O2Font_freetype alloc] initWithFontName: name];
+    if (font == nil)
+        return nil;
+    @synchronized([O2Font_freetype class]) {
+        if (namedFontCache == nil)
+            namedFontCache = [[NSMutableDictionary alloc] init];
+        if ([namedFontCache count] >= O2FONT_NAMED_CACHE_LIMIT)
+            [namedFontCache removeAllObjects];
+        [namedFontCache setObject: font forKey: name];
+    }
+    return font;
 }
 
 O2FontRef O2FontCreateWithDataProvider_platform(O2DataProviderRef provider) {
@@ -283,6 +310,7 @@ O2FontRegistrationResult O2FontRegisterFontFile(NSString *path) {
         [registered addObject: path];
         [standardFamilyCache removeAllObjects];
         [fontFileCache removeAllObjects];
+        [namedFontCache removeAllObjects];
     }
     return O2FontRegistrationSucceeded;
 }
