@@ -61,6 +61,17 @@
     return _searchField;
 }
 
+// The item shows the new field, sized to the preferred width.
+- (void) setSearchField: (NSSearchField *) field {
+    if (field == _searchField)
+        return;
+    [_searchField release];
+    _searchField = [field retain];
+    [self setView: _searchField];
+    [self setPreferredWidthForSearchField: _preferredWidthForSearchField];
+    [self setResignsFirstResponderWithCancel: _resignsFirstResponderWithCancel];
+}
+
 - (CGFloat) preferredWidthForSearchField {
     return _preferredWidthForSearchField;
 }
