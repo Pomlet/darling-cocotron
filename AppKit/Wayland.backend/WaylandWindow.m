@@ -577,7 +577,9 @@ static void sendRequest(struct wl_proxy *proxy, uint32_t opcode, uint32_t flags)
             _minimizeAdvertised = _pendingMinimizeAdvertised = NO;
 
             [self updateTitle];
-            args[0].s = [[[NSProcessInfo processInfo] processName] UTF8String];
+            // The bundle identifier names the application's desktop entry, as the app_id convention expects.
+            NSString *appID = [[NSBundle mainBundle] bundleIdentifier];
+            args[0].s = [appID length] ? [appID UTF8String] : [[[NSProcessInfo processInfo] processName] UTF8String];
             if (args[0].s != NULL)
                 WaylandMarshal(_toplevel, WP_TOPLEVEL_SET_APP_ID, NULL, 0, args);
             _fullscreenRequested = NO;
