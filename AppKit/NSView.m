@@ -197,6 +197,8 @@ static void retireLayerContext(NSView *self);
 }
 @end
 
+static void removeFromKeyViewLoop(NSView *self);
+
 @implementation NSView
 
 // A view that has an identifier and invalidated its restorable state is asked to encode it
@@ -689,6 +691,7 @@ typedef struct __VFlags {
 
 - (void) dealloc {
     [NSLayoutConstraint deactivateConstraints:[self constraints]];
+    removeFromKeyViewLoop(self);
 
     // Do this first?
     [self _unbindAllBindings];
@@ -2411,13 +2414,55 @@ static int setWindowDepth;
     NS_EXTRA(NSView, self)->_previousKeyView = previous;
 }
 
+// key view links are not retained, so every view remembers which views name it as their
+// next key view (several may); a deallocated view splices them through to its own next key view.
+static void addKeyViewReferrer(NSView *view, NSView *referrer) {
+    if (NS_EXTRA(NSView, view)->_keyViewReferrers == NULL)
+        NS_EXTRA(NSView, view)->_keyViewReferrers = CFSetCreateMutable(NULL, 0, NULL);
+    CFSetAddValue(NS_EXTRA(NSView, view)->_keyViewReferrers, referrer);
+}
+
+static void removeKeyViewReferrer(NSView *view, NSView *referrer) {
+    if (NS_EXTRA(NSView, view)->_keyViewReferrers != NULL)
+        CFSetRemoveValue(NS_EXTRA(NSView, view)->_keyViewReferrers, referrer);
+}
+
 - (void) setNextKeyView: (NSView *) next {
-    if (next)
-        [next _setPreviousKeyView: self];
-    else
-        [NS_EXTRA(NSView, self)->_nextKeyView _setPreviousKeyView: nil];
+    NSView *old = NS_EXTRA(NSView, self)->_nextKeyView;
+
+    if (old != nil && old != next) {
+        removeKeyViewReferrer(old, self);
+        if (NS_EXTRA(NSView, old)->_previousKeyView == self)
+            [old _setPreviousKeyView: nil];
+    }
 
     NS_EXTRA(NSView, self)->_nextKeyView = next;
+
+    if (next != nil) {
+        addKeyViewReferrer(next, self);
+        [next _setPreviousKeyView: self];
+    }
+}
+
+static void removeFromKeyViewLoop(NSView *self) {
+    NSView *next = NS_EXTRA(NSView, self)->_nextKeyView;
+    CFMutableSetRef referrers = NS_EXTRA(NSView, self)->_keyViewReferrers;
+
+    if (next != nil)
+        [self setNextKeyView: nil];
+
+    if (referrers != NULL) {
+        CFIndex count = CFSetGetCount(referrers);
+        NSView **views = malloc(count * sizeof(NSView *));
+        CFSetGetValues(referrers, (const void **) views);
+        for (CFIndex i = 0; i < count; i++) {
+            NS_EXTRA(NSView, views[i])->_nextKeyView = nil;
+            [views[i] setNextKeyView: next == views[i] ? nil : next];
+        }
+        free(views);
+        CFRelease(referrers);
+        NS_EXTRA(NSView, self)->_keyViewReferrers = NULL;
+    }
 }
 
 - (BOOL) acceptsFirstMouse: (NSEvent *) event {

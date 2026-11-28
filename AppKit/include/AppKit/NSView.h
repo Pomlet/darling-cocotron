@@ -115,6 +115,7 @@ APPKIT_EXPORT const NSViewFullScreenModeOptionKey NSFullScreenModeAllScreens;
         NSMenu *_menu;
         NSView *_nextKeyView;
         NSView *_previousKeyView;
+        CFMutableSetRef _keyViewReferrers;
         BOOL _isHidden;
         CGFloat _alphaValue;
         BOOL _postsNotificationOnFrameChange;
