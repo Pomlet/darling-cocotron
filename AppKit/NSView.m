@@ -1238,9 +1238,165 @@ static void drawInAppearance(NSView *view, void (^draw)(void)) {
         draw();
 }
 
+// Darling's SwiftUI clips a view and its subviews to a shape
+// (_darlingClippingPath, _darlingClippingEvenOdd) or an alpha mask (_darlingAlphaMaskImage,
+// _darlingAlphaMaskBounds). A display pass hands masks a token, so a mask is made once per pass
+// however many descendants focus under it. A child displayed by its parent's pass shares it; any
+// other display call, including one an override makes before calling super, starts its own.
+static __thread NSObject *maskDisplayPass;
+static __thread NSView *maskDisplayExpectedReceiver;
+
+static CGImageRef alphaMaskImage(NSView *view) {
+    SEL scoped = NSSelectorFromString(@"_darlingAlphaMaskImageForDisplayPass:");
+    if (maskDisplayPass != nil && [view respondsToSelector: scoped]) {
+        CGImageRef (*getMask)(id, SEL, NSObject *) = (void *) [view methodForSelector: scoped];
+        return getMask(view, scoped, maskDisplayPass);
+    }
+
+    SEL selector = NSSelectorFromString(@"_darlingAlphaMaskImage");
+    CGImageRef (*getMask)(id, SEL) = (void *) [view methodForSelector: selector];
+    return getMask(view, selector);
+}
+
+// Clips the port, which is in target's coordinates, to the shape and mask of shaped.
+static void clipToViewShape(NSView *shaped, NSView *target, CGContextRef port) {
+    SEL pathSelector = NSSelectorFromString(@"_darlingClippingPath");
+    SEL ruleSelector = NSSelectorFromString(@"_darlingClippingEvenOdd");
+    SEL maskSelector = NSSelectorFromString(@"_darlingAlphaMaskImage");
+    SEL boundsSelector = NSSelectorFromString(@"_darlingAlphaMaskBounds");
+    BOOL hasPath = [shaped respondsToSelector: pathSelector];
+    BOOL hasMask = [shaped respondsToSelector: maskSelector] && [shaped respondsToSelector: boundsSelector];
+
+    if (!hasPath && !hasMask)
+        return;
+
+    CGAffineTransform saved = CGContextGetCTM(port);
+    if (shaped != target)
+        CGContextConcatCTM(port, CGAffineTransformConcat([shaped transformToWindow], [target transformFromWindow]));
+
+    if (hasPath) {
+        CGPathRef (*getPath)(id, SEL) = (void *) [shaped methodForSelector: pathSelector];
+        CGPathRef path = getPath(shaped, pathSelector);
+        if (path != NULL) {
+            BOOL (*getRule)(id, SEL) = (void *) [shaped methodForSelector: ruleSelector];
+            CGContextAddPath(port, path);
+            if ([shaped respondsToSelector: ruleSelector] && getRule(shaped, ruleSelector))
+                CGContextEOClip(port);
+            else
+                CGContextClip(port);
+        }
+    }
+
+    if (hasMask) {
+        NSRect (*getBounds)(id, SEL) = (void *) [shaped methodForSelector: boundsSelector];
+        CGImageRef mask = alphaMaskImage(shaped);
+        if (mask == NULL)
+            CGContextClipToRect(port, CGRectZero);
+        else
+            CGContextClipToMask(port, getBounds(shaped, boundsSelector), mask);
+    }
+
+    CGContextSetCTM(port, saved);
+}
+
+// a SwiftUI group (a shadow) keeps its subviews for layout and events but
+// paints them as one image (_darlingRenderedSubtreeImage), which may reach outside its bounds
+// (_darlingRenderedSubtreeBounds). A change inside the group repaints the whole image.
+static BOOL hasRenderedSubtree(NSView *view) {
+    return [view respondsToSelector: NSSelectorFromString(@"_darlingRenderedSubtreeImage")] &&
+           [view respondsToSelector: NSSelectorFromString(@"_darlingRenderedSubtreeBounds")];
+}
+
+static NSView *renderedAncestor(NSView *view) {
+    for (NSView *ancestor = [view superview]; ancestor != nil; ancestor = [ancestor superview]) {
+        if (hasRenderedSubtree(ancestor))
+            return ancestor;
+    }
+    return nil;
+}
+
+static NSRect renderedPaintBounds(NSView *view) {
+    if (!hasRenderedSubtree(view))
+        return [view bounds];
+
+    SEL selector = NSSelectorFromString(@"_darlingRenderedSubtreeBounds");
+    NSRect (*getBounds)(id, SEL) = (void *) [view methodForSelector: selector];
+    return getBounds(view, selector);
+}
+
+// The visible rect, grown to the paint bounds of a group that draws outside its bounds.
+static NSRect renderedVisibleRect(NSView *view) {
+    if (!hasRenderedSubtree(view))
+        return [view visibleRect];
+    if ([view isHiddenOrHasHiddenAncestor])
+        return NSZeroRect;
+
+    NSRect result = [view clipsToBounds] ? [view bounds] : renderedPaintBounds(view);
+    for (NSView *ancestor = [view superview]; ancestor != nil; ancestor = [ancestor superview]) {
+        if ([ancestor clipsToBounds])
+            result = NSIntersectionRect(result, [view convertRect: [ancestor bounds] fromView: ancestor]);
+    }
+    return result;
+}
+
+static void invalidateRenderedAncestor(NSView *view) {
+    NSView *group = renderedAncestor(view);
+    if (group == nil && hasRenderedSubtree(view))
+        group = view;
+    if (group == nil)
+        return;
+
+    if (group != view)
+        [group setNeedsDisplay: YES];
+    NSView *parent = [group superview];
+    if (parent != nil)
+        [parent setNeedsDisplayInRect: [group convertRect: renderedPaintBounds(group) toView: parent]];
+}
+
+static void clearRenderedSubtreeDamage(NSView *view) {
+    [view setNeedsDisplay: NO];
+    for (NSView *child in [view subviews])
+        clearRenderedSubtreeDamage(child);
+}
+
+// Draws the group's image in place of the view and its subviews; NO when the view is no group.
+static BOOL drawRenderedSubtree(NSView *view, CGContextRef port) {
+    if (!hasRenderedSubtree(view))
+        return NO;
+
+    SEL selector = NSSelectorFromString(@"_darlingRenderedSubtreeImage");
+    CGImageRef (*getImage)(id, SEL) = (void *) [view methodForSelector: selector];
+    CGImageRef image = getImage(view, selector);
+    if (image != NULL) {
+        CGContextDrawImage(port, renderedPaintBounds(view), image);
+        clearRenderedSubtreeDamage(view);
+    }
+    return YES;
+}
+
+static void displayScheduledChild(NSView *child, NSRect rect) {
+    NSView *previous = maskDisplayExpectedReceiver;
+    SEL selector = @selector(displayRectIgnoringOpacity:);
+    IMP inherited = class_getMethodImplementation([NSView class], selector);
+
+    maskDisplayExpectedReceiver = [child methodForSelector: selector] == inherited ? child : nil;
+    @try {
+        [child displayRectIgnoringOpacity: rect];
+    } @finally {
+        maskDisplayExpectedReceiver = previous;
+    }
+}
+
 // Draws the view and its visible subviews, in their own coordinates, into the
 // current CGContext. The context's origin is the view's bounds origin.
 static void drawViewTreeInContext(NSView *view, CGContextRef port, NSRect rect) {
+    CGContextSaveGState(port);
+    clipToViewShape(view, view, port);
+    if (drawRenderedSubtree(view, port)) {
+        CGContextRestoreGState(port);
+        return;
+    }
+
     NSGraphicsContext *context = [NSGraphicsContext graphicsContextWithGraphicsPort: port flipped: [view isFlipped]];
 
     [NSGraphicsContext saveGraphicsState];
@@ -1256,7 +1412,7 @@ static void drawViewTreeInContext(NSView *view, CGContextRef port, NSRect rect) 
     for (NSView *child in [view subviews]) {
         if ([child isHidden])
             continue;
-        NSRect childRect = NSIntersectionRect([view convertRect: rect toView: child], [child bounds]);
+        NSRect childRect = NSIntersectionRect([view convertRect: rect toView: child], renderedPaintBounds(child));
 
         if (NSIsEmptyRect(childRect))
             continue;
@@ -1288,6 +1444,7 @@ static void drawViewTreeInContext(NSView *view, CGContextRef port, NSRect rect) 
         drawSubviewFocusRings(view, port);
         CGContextRestoreGState(port);
     }
+    CGContextRestoreGState(port);
 }
 
 // Renders the view hierarchy with the view's own drawing methods. Layer
@@ -1371,7 +1528,7 @@ static void sendHiddenStateChange(NSView *view, BOOL hidden) {
 
         [self _updateLayerVisibility];
         // Only where the view is shows or hides something.
-        [[self superview] setNeedsDisplayInRect: [self frame]];
+        [[self superview] setNeedsDisplayInRect: [self convertRect: renderedPaintBounds(self) toView: [self superview]]];
 
         // The view and the subviews that inherit its state are told when
         // it changes: not when a hidden ancestor keeps them hidden anyway
@@ -2583,7 +2740,7 @@ static char inputContextKey;
 
 - (void) removeFromSuperview {
     [[self retain] autorelease];
-    [_superview setNeedsDisplayInRect: [self frame]];
+    [_superview setNeedsDisplayInRect: [self convertRect: renderedPaintBounds(self) toView: _superview]];
     [self removeFromSuperviewWithoutNeedingDisplay];
 }
 
@@ -3359,15 +3516,17 @@ static void clearNeedsDisplay(NSView *self) {
         // invalid clips the redraw to that area, and the new content is drawn over the old.
         NSView *opaqueAncestor = [self opaqueAncestor];
         if (opaqueAncestor != nil && opaqueAncestor != self)
-            [opaqueAncestor setNeedsDisplayInRect: [self convertRect: [self visibleRect] toView: opaqueAncestor]];
+            [opaqueAncestor setNeedsDisplayInRect: [self convertRect: renderedVisibleRect(self) toView: opaqueAncestor]];
         [[self window] setViewsNeedDisplay: YES];
+        invalidateRenderedAncestor(self);
     }
 }
 
 - (void) setNeedsDisplayInRect: (NSRect) rect {
+    invalidateRenderedAncestor(self);
     // We only add rects if its not the entire view
     if (!NS_EXTRA(NSView, self)->_needsDisplay || NS_EXTRA(NSView, self)->_invalidRects != NULL) {
-        NSRect visibleRect = [self visibleRect];
+        NSRect visibleRect = renderedVisibleRect(self);
         rect = NSIntersectionRect(visibleRect, rect);
         if (NSContainsRect(rect, visibleRect)) {
             clearInvalidRects(self); // Everything is dirty
@@ -3523,7 +3682,7 @@ static __thread NSView *softwareDisplayRoot;
 
     if (context == windowContext) {
         CGContextSetCTM(graphicsPort, [self transformToWindow]);
-        CGContextClipToRect(graphicsPort, [self visibleRect]);
+        CGContextClipToRect(graphicsPort, renderedVisibleRect(self));
     } else {
         CGAffineTransform transform = CGAffineTransformIdentity;
         if (viewBeingPrinted != nil) {
@@ -3536,6 +3695,10 @@ static __thread NSView *softwareDisplayRoot;
                                             [targetView transformToLayer]);
         CGContextSetCTM(graphicsPort, transform);
     }
+
+    // the clip was reset, so the shapes of all enclosing views apply again.
+    for (NSView *ancestor = self; ancestor != nil; ancestor = [ancestor superview])
+        clipToViewShape(ancestor, self, graphicsPort);
 
     [self setUpGState];
 }
@@ -3814,7 +3977,32 @@ static void releaseSubviewSnapshot(SubviewSnapshot *snapshot) {
 }
 
 - (void) displayRectIgnoringOpacity: (NSRect) rect {
-    NSRect visibleRect = [self visibleRect];
+    NSObject *previousPass = maskDisplayPass;
+    NSView *previousExpected = maskDisplayExpectedReceiver;
+    BOOL ownsPass = previousPass == nil || previousExpected != self;
+
+    maskDisplayExpectedReceiver = nil;
+    if (ownsPass)
+        maskDisplayPass = [[NSObject alloc] init];
+    @try {
+        [self _displayRectIgnoringOpacityInMaskPass: rect];
+    } @finally {
+        if (ownsPass)
+            [maskDisplayPass release];
+        maskDisplayPass = previousPass;
+        maskDisplayExpectedReceiver = previousExpected;
+    }
+}
+
+- (void) _displayRectIgnoringOpacityInMaskPass: (NSRect) rect {
+    // a view inside a rendered group is painted as part of the group's image.
+    NSView *group = renderedAncestor(self);
+    if (group != nil) {
+        displayScheduledChild(group, renderedVisibleRect(group));
+        return;
+    }
+
+    NSRect visibleRect = renderedVisibleRect(self);
 
     rect = NSIntersectionRect(rect, visibleRect);
 
@@ -3877,7 +4065,7 @@ static void releaseSubviewSnapshot(SubviewSnapshot *snapshot) {
                 if (layerImplementsDisplay(_layer))
                     [_layer setNeedsDisplay];
             }
-            else
+            else if (!drawRenderedSubtree(self, graphicsPort))
                 drawInAppearance(self, ^{
                     [self drawRect: rect];
                 });
@@ -3891,14 +4079,14 @@ static void releaseSubviewSnapshot(SubviewSnapshot *snapshot) {
 
         SubviewSnapshot snapshot;
         takeSubviewSnapshot(self, &snapshot);
-        for (NSUInteger index = 0; index < snapshot.count; ++index) {
+        for (NSUInteger index = 0; index < snapshot.count && !hasRenderedSubtree(self); ++index) {
             NSView *child = snapshot.views[index];
             NSRect check = [self convertRect: rect toView: child];
 
-            check = NSIntersectionRect(check, [child bounds]);
+            check = NSIntersectionRect(check, renderedPaintBounds(child));
 
             if (!NSIsEmptyRect(check))
-                [child displayRectIgnoringOpacity: check];
+                displayScheduledChild(child, check);
         }
         releaseSubviewSnapshot(&snapshot);
 
@@ -3966,8 +4154,19 @@ static void releaseSubviewSnapshot(SubviewSnapshot *snapshot) {
         CGContextTranslateCTM(port, 0, NSMinY(_bounds) + NSMaxY(_bounds));
         CGContextScaleCTM(port, 1, -1);
     }
-    drawViewTreeInContext(self, port, rect);
-    CGContextRestoreGState(port);
+
+    NSObject *previousPass = maskDisplayPass;
+    NSView *previousExpected = maskDisplayExpectedReceiver;
+    maskDisplayPass = [[NSObject alloc] init];
+    maskDisplayExpectedReceiver = nil;
+    @try {
+        drawViewTreeInContext(self, port, rect);
+    } @finally {
+        [maskDisplayPass release];
+        maskDisplayPass = previousPass;
+        maskDisplayExpectedReceiver = previousExpected;
+        CGContextRestoreGState(port);
+    }
 }
 
 - (void) drawRect: (NSRect) rect {
