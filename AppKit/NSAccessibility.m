@@ -7,8 +7,6 @@
 #import <AppKit/NSWindow.h>
 #import <objc/runtime.h>
 
-NSString *const NSAccessibilitySwitchSubrole = @"NSAccessibilitySwitchSubrole";
-
 static char accessibilityCustomActionsKey;
 
 // Fallbacks for objects outside the view, cell and window hierarchy (whose own

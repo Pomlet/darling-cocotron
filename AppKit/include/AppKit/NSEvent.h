@@ -460,7 +460,6 @@ typedef NS_OPTIONS(NSUInteger, NSEventSwipeTrackingOptions) {
 @property(nonatomic, readonly) NSEventPhase phase;
 @property(nonatomic, readonly) NSEventPhase momentumPhase;
 @property(nonatomic, readonly) CGFloat magnification;
-@property(readonly) float pressure;
 @property(readonly) NSInteger stage;
 @property(readonly) CGFloat stageTransition;
 @property(nonatomic, readonly) float rotation;
