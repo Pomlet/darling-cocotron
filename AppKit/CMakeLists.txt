@@ -401,8 +401,6 @@ set(AppKit_sources
 	NSMatrix.m
 	NSSliderCell.m
 	NSTableView.m
-	NSTableViewViewBased.m
-	NSTableViewRowUpdates.m
 	NSSpellingViewController.m
 
 	NSSystemInfoPanel/NSSystemInfoPanel.m

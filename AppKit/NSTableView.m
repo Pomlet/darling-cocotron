@@ -1228,7 +1228,8 @@ static CGFloat rowHeightAtIndex(NSTableView *self, NSInteger index) {
     [NS_EXTRA(NSTableView, self)->_selectedRowIndexes release];
     NS_EXTRA(NSTableView, self)->_selectedRowIndexes = value;
 
-    if ([NS_EXTRA(NSTableView, self)->_selectedRowIndexes count] == 0 && !NS_EXTRA(NSTableView, self)->_allowsEmptySelection) {
+    if ([NS_EXTRA(NSTableView, self)->_selectedRowIndexes count] == 0 && !NS_EXTRA(NSTableView, self)->_allowsEmptySelection &&
+        [self numberOfRows] > 0) {
         [NS_EXTRA(NSTableView, self)->_selectedRowIndexes release];
         NS_EXTRA(NSTableView, self)->_selectedRowIndexes = [[NSIndexSet alloc] initWithIndex: 0];
     }
@@ -1535,23 +1536,81 @@ static CGFloat rowHeightAtIndex(NSTableView *self, NSInteger index) {
         if (NS_EXTRA(NSTableView, self)->_updatesNestingCount == 0) {
             [self noteNumberOfRowsChanged];
             [self setNeedsDisplay: YES];
+
+            if (NS_EXTRA(NSTableView, self)->_selectionChangedDuringUpdates) {
+                NS_EXTRA(NSTableView, self)->_selectionChangedDuringUpdates = NO;
+                [self noteSelectionDidChange];
+            }
         }
     }
 }
 
+// Inserted, removed and moved rows keep their selection, as on macOS; the animations are not
+// drawn. Inside -beginUpdates the count is tracked here, so later changes in the same batch
+// are checked against it, and the outermost -endUpdates rereads the data source.
+- (void) _changeRowCount: (NSInteger) count selection: (NSIndexSet *) selection {
+    NS_EXTRA(NSTableView, self)->_numberOfRows = count;
+    if (![[self selectedRowIndexes] isEqualToIndexSet: selection])
+        [self _setSelectedRowIndexes: selection];
+
+    if (NS_EXTRA(NSTableView, self)->_updatesNestingCount == 0) {
+        [self noteNumberOfRowsChanged];
+        [self setNeedsDisplay: YES];
+    }
+}
+
 - (void) insertRowsAtIndexes: (NSIndexSet *) indexes withAnimation: (NSTableViewAnimationOptions) animationOptions {
-    [self noteNumberOfRowsChanged];
-    [self setNeedsDisplay: YES];
+    NSUInteger inserted = [indexes count];
+    if (inserted == 0)
+        return;
+
+    NSInteger count = [self numberOfRows];
+    if (inserted > NSIntegerMax - count || [indexes lastIndex] >= count + inserted)
+        [NSException raise: NSRangeException format: @"Inserted table rows are out of range"];
+
+    NSMutableIndexSet *selection = [[[self selectedRowIndexes] mutableCopy] autorelease];
+    for (NSUInteger index = [indexes firstIndex]; index != NSNotFound; index = [indexes indexGreaterThanIndex: index])
+        [selection shiftIndexesStartingAtIndex: index by: 1];
+    [self _changeRowCount: count + inserted selection: selection];
 }
 
 - (void) removeRowsAtIndexes: (NSIndexSet *) indexes withAnimation: (NSTableViewAnimationOptions) animationOptions {
-    [self noteNumberOfRowsChanged];
-    [self setNeedsDisplay: YES];
+    if ([indexes count] == 0)
+        return;
+
+    NSInteger count = [self numberOfRows];
+    if ([indexes lastIndex] >= count)
+        [NSException raise: NSRangeException format: @"Removed table rows are out of range"];
+
+    NSMutableIndexSet *selection = [[[self selectedRowIndexes] mutableCopy] autorelease];
+    for (NSUInteger index = [indexes lastIndex]; index != NSNotFound; index = [indexes indexLessThanIndex: index]) {
+        [selection removeIndex: index];
+        [selection shiftIndexesStartingAtIndex: index + 1 by: -1];
+    }
+    [self _changeRowCount: count - [indexes count] selection: selection];
 }
 
 - (void) moveRowAtIndex: (NSInteger) oldIndex toIndex: (NSInteger) newIndex {
-    [self noteNumberOfRowsChanged];
-    [self setNeedsDisplay: YES];
+    NSInteger count = [self numberOfRows];
+    if (oldIndex < 0 || newIndex < 0 || oldIndex >= count || newIndex >= count)
+        [NSException raise: NSRangeException format: @"Moved table row is out of range"];
+    if (oldIndex == newIndex)
+        return;
+
+    NSIndexSet *selected = [self selectedRowIndexes];
+    NSMutableIndexSet *selection = [NSMutableIndexSet indexSet];
+    for (NSUInteger index = [selected firstIndex]; index != NSNotFound; index = [selected indexGreaterThanIndex: index]) {
+        NSInteger moved = index;
+
+        if (moved == oldIndex)
+            moved = newIndex;
+        else if (oldIndex < newIndex && moved > oldIndex && moved <= newIndex)
+            moved--;
+        else if (oldIndex > newIndex && moved >= newIndex && moved < oldIndex)
+            moved++;
+        [selection addIndex: moved];
+    }
+    [self _changeRowCount: count selection: selection];
 }
 
 - (void) noteNumberOfRowsChanged {
@@ -2432,6 +2491,12 @@ static CGFloat rowHeightAtIndex(NSTableView *self, NSInteger index) {
 }
 
 - (void) noteSelectionDidChange {
+    // A batch of row changes notifies once, after the outermost -endUpdates.
+    if (NS_EXTRA(NSTableView, self)->_updatesNestingCount > 0) {
+        NS_EXTRA(NSTableView, self)->_selectionChangedDuringUpdates = YES;
+        return;
+    }
+
     [[NSNotificationCenter defaultCenter]
             postNotificationName: NSTableViewSelectionDidChangeNotification
                           object: self];
@@ -3239,6 +3304,10 @@ static CGFloat rowHeightAtIndex(NSTableView *self, NSInteger index) {
         [NS_EXTRA(NSTableView, self)->_registeredNibs setObject: nib forKey: identifier];
     else
         [NS_EXTRA(NSTableView, self)->_registeredNibs removeObjectForKey: identifier];
+}
+
+- (NSDictionary *) registeredNibsByIdentifier {
+    return [[NS_EXTRA(NSTableView, self)->_registeredNibs copy] autorelease];
 }
 
 - (NSTableColumn *) highlightedTableColumn {

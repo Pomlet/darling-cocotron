@@ -181,6 +181,7 @@ typedef NS_ENUM(NSInteger, NSTableRowActionEdge) {
         NSInteger _clickedColumn, _clickedRow;
         NSInteger _numberOfRows;
         NSInteger _updatesNestingCount;
+        BOOL _selectionChangedDuringUpdates;  // posted once by the outermost -endUpdates
         NSRect _editingFrame, _editingBorder;
         NSArray *_sortDescriptors;
 
@@ -219,6 +220,7 @@ typedef NS_ENUM(NSInteger, NSTableRowActionEdge) {
 
 - (nullable __kindof NSView *) makeViewWithIdentifier: (null_unspecified NSString *) identifier owner: (nullable id) owner;
 - (void) registerNib: (nullable NSNib *) nib forIdentifier: (null_unspecified NSString *) identifier;
+@property (readonly, copy) NSDictionary<NSUserInterfaceItemIdentifier, NSNib *> *registeredNibsByIdentifier;
 - (void) setIndicatorImage: (nullable NSImage *) image inTableColumn: (NSTableColumn *) tableColumn;
 - (nullable NSImage *) indicatorImageInTableColumn: (NSTableColumn *) tableColumn;
 - (NSInteger) rowForView: (NSView *) view;
