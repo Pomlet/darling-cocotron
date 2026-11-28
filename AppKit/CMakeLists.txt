@@ -597,8 +597,6 @@ generate_sdk_framework(AppKit
 add_framework(AppKit
 	FAT
 	CURRENT_VERSION
-	OBJECTS
-		$<TARGET_OBJECTS:oriel_asset_codec>
 	SOURCES
 		${AppKit_sources}
 	RESOURCES
@@ -606,6 +604,7 @@ add_framework(AppKit
 	VERSION ${FRAMEWORK_VERSION}
 	DEPENDENCIES
 		objc
+		CoreUI
 		cxx
 		system
 		CoreFoundation
@@ -733,7 +732,7 @@ add_backend(X11
 )
 
 set_source_files_properties(DarlingLayout.mm PROPERTIES LANGUAGE CXX COMPILE_FLAGS "-std=c++14 -fexceptions")
-# CoreUI's asset codec, for NSAssetCatalog's deepmap2 bitmaps.
+# CoreUI's asset codec headers, for NSAssetCatalog's deepmap2 bitmaps.
 set_source_files_properties(NSAssetCatalogDeepMap.cpp PROPERTIES LANGUAGE CXX
 	COMPILE_FLAGS "-std=c++11 -fno-exceptions -fno-rtti -I${CMAKE_SOURCE_DIR}/src/private-frameworks/CoreUI/AssetCatalog")
 
