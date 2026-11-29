@@ -824,21 +824,28 @@ static CGAffineTransform concatViewTransform(CGAffineTransform result,
     return result;
 }
 
-- (NSRect) calculateVisibleRect {
+// only views that clip to their bounds clip their subviews; a subview paints wherever it
+// lies inside its clipping ancestors (clipsToBounds NO, the default since the macOS 14 SDK). The visible rect
+// is the part of the bounds in that area. Evidence: tests/appkit/ClippingArchiveRoundTrip.m,
+// ClipViewViewport.m.
+static NSRect calculatePaintRect(NSView *self) {
     if ([self isHiddenOrHasHiddenAncestor])
         return NSZeroRect;
 
-    if ([self superview] == nil)
+    NSView *superview = [self superview];
+
+    if (superview == nil)
         return [self bounds];
-    else {
-        NSRect result = [[self superview] visibleRect];
 
-        result = [self convertRect: result fromView: [self superview]];
+    NSRect result = [self convertRect: [superview _paintRect] fromView: superview];
 
+    if ([self clipsToBounds])
         result = NSIntersectionRect(result, [self bounds]);
+    return result;
+}
 
-        return result;
-    }
+- (NSRect) calculateVisibleRect {
+    return NSIntersectionRect(NS_EXTRA(NSView, self)->_paintRect, [self bounds]);
 }
 
 // places the layer at the view's frame and flips its geometry where the view's
@@ -884,6 +891,7 @@ static inline void buildTransformsIfNeeded(NSView *self) {
         NS_EXTRA(NSView, self)->_transformToLayer = [self createTransformToLayer];
         NS_EXTRA(NSView, self)->_validTransforms = YES;
 
+        NS_EXTRA(NSView, self)->_paintRect = calculatePaintRect(self);
         NS_EXTRA(NSView, self)->_visibleRect = [self calculateVisibleRect];
         configureLayerGeometry(self);
     }
@@ -1144,6 +1152,12 @@ static inline void buildTransformsIfNeeded(NSView *self) {
     buildTransformsIfNeeded(self);
 
     return NS_EXTRA(NSView, self)->_visibleRect;
+}
+
+- (NSRect) _paintRect {
+    buildTransformsIfNeeded(self);
+
+    return NS_EXTRA(NSView, self)->_paintRect;
 }
 
 - (BOOL) wantsDefaultClipping {
@@ -1434,6 +1448,14 @@ static void drawUpdatedLayer(NSView *view, CGContextRef port) {
     [view->_layer _darlingRenderInContext: port rootOpacity: 1 excludingLayers: subviewLayers];
 }
 
+// The part of rect, in the view's coordinates, where a subview may paint: a view that does not clip to its
+// bounds lets its subviews paint outside them, and so does a rendered group within its paint bounds.
+static NSRect childPaintRect(NSView *child, NSRect rect) {
+    if ([child clipsToBounds] || hasRenderedSubtree(child))
+        return NSIntersectionRect(rect, renderedPaintBounds(child));
+    return rect;
+}
+
 // Draws the view and its visible subviews, in their own coordinates, into the
 // current CGContext. The context's origin is the view's bounds origin.
 static void drawViewTreeInContext(NSView *view, CGContextRef port, NSRect rect) {
@@ -1445,24 +1467,28 @@ static void drawViewTreeInContext(NSView *view, CGContextRef port, NSRect rect) 
     }
 
     NSGraphicsContext *context = [NSGraphicsContext graphicsContextWithGraphicsPort: port flipped: [view isFlipped]];
+    NSRect own = NSIntersectionRect(rect, [view bounds]);
 
-    [NSGraphicsContext saveGraphicsState];
-    [NSGraphicsContext setCurrentContext: context];
-    CGContextSaveGState(port);
-    CGContextClipToRect(port, rect);
-    if (drawsThroughUpdatedLayer(view))
-        drawUpdatedLayer(view, port);
-    else
-        drawInAppearance(view, ^{
-            [view drawRect: rect];
-        });
-    CGContextRestoreGState(port);
-    [NSGraphicsContext restoreGraphicsState];
+    // An updated layer is configured even where nothing of it shows
+    if (!NSIsEmptyRect(own) || drawsThroughUpdatedLayer(view)) {
+        [NSGraphicsContext saveGraphicsState];
+        [NSGraphicsContext setCurrentContext: context];
+        CGContextSaveGState(port);
+        CGContextClipToRect(port, own);
+        if (drawsThroughUpdatedLayer(view))
+            drawUpdatedLayer(view, port);
+        else
+            drawInAppearance(view, ^{
+                [view drawRect: own];
+            });
+        CGContextRestoreGState(port);
+        [NSGraphicsContext restoreGraphicsState];
+    }
 
     for (NSView *child in [view subviews]) {
         if ([child isHidden])
             continue;
-        NSRect childRect = NSIntersectionRect([view convertRect: rect toView: child], renderedPaintBounds(child));
+        NSRect childRect = childPaintRect(child, [view convertRect: rect toView: child]);
 
         if (NSIsEmptyRect(childRect))
             continue;
@@ -4136,6 +4162,23 @@ static void releaseSubviewSnapshot(SubviewSnapshot *snapshot) {
     }
 }
 
+// Displays the subviews where they lie in rect, in the view's coordinates; a rendered group draws its own.
+static void displaySubviewsInRect(NSView *self, NSRect rect) {
+    if (hasRenderedSubtree(self))
+        return;
+
+    SubviewSnapshot snapshot;
+    takeSubviewSnapshot(self, &snapshot);
+    for (NSUInteger index = 0; index < snapshot.count; ++index) {
+        NSView *child = snapshot.views[index];
+        NSRect check = childPaintRect(child, [self convertRect: rect toView: child]);
+
+        if (!NSIsEmptyRect(check))
+            displayScheduledChild(child, check);
+    }
+    releaseSubviewSnapshot(&snapshot);
+}
+
 - (void) _displayRectIgnoringOpacityInMaskPass: (NSRect) rect {
     // a view inside a rendered group is painted as part of the group's image.
     NSView *group = renderedAncestor(self);
@@ -4151,9 +4194,13 @@ static void releaseSubviewSnapshot(SubviewSnapshot *snapshot) {
     if (layerContentsNeedFullRedraw(self))
         rect = NSUnionRect(rect, [self bounds]);
 
+    // Subviews paint in all of the paint rect, the view itself in its visible rect
+    NSRect paintRect = hasRenderedSubtree(self) ? visibleRect : [self _paintRect];
+    NSRect region = NSIntersectionRect(rect, paintRect);
+
     rect = NSIntersectionRect(rect, visibleRect);
 
-    if (NSIsEmptyRect(rect))
+    if (NSIsEmptyRect(region))
         return;
 
     // the views of a software layer tree draw into their layers while the tree's
@@ -4162,7 +4209,7 @@ static void releaseSubviewSnapshot(SubviewSnapshot *snapshot) {
     // that what lies under the tree is drawn again before the layers are blended onto it.
     NSView *softwareRoot = viewBeingPrinted == nil ? softwareLayerRoot(self) : nil;
     if (softwareRoot != nil && softwareRoot != self && softwareRoot != softwareDisplayRoot) {
-        [softwareRoot displayRect: [self convertRect: rect toView: softwareRoot]];
+        [softwareRoot displayRect: [self convertRect: region toView: softwareRoot]];
         return;
     }
 
@@ -4172,7 +4219,9 @@ static void releaseSubviewSnapshot(SubviewSnapshot *snapshot) {
 
     BOOL shouldFlush = NO;
 
-    if ([self canDraw]) {
+    if ([self canDraw] && NSIsEmptyRect(rect))
+        displaySubviewsInRect(self, region);
+    else if ([self canDraw]) {
         // This view must be locked/unlocked prior to drawing subviews otherwise
         // gState changes may affect subviews.
         [self lockFocus];
@@ -4232,18 +4281,7 @@ static void releaseSubviewSnapshot(SubviewSnapshot *snapshot) {
 
         [self unlockFocus];
 
-        SubviewSnapshot snapshot;
-        takeSubviewSnapshot(self, &snapshot);
-        for (NSUInteger index = 0; index < snapshot.count && !hasRenderedSubtree(self); ++index) {
-            NSView *child = snapshot.views[index];
-            NSRect check = [self convertRect: rect toView: child];
-
-            check = NSIntersectionRect(check, renderedPaintBounds(child));
-
-            if (!NSIsEmptyRect(check))
-                displayScheduledChild(child, check);
-        }
-        releaseSubviewSnapshot(&snapshot);
+        displaySubviewsInRect(self, region);
 
         if (anySubviewShowsFocusRing(self)) {
             [self lockFocus];
@@ -5219,7 +5257,11 @@ static NSMutableArray *installedViewLayoutGuides(NSView *view, BOOL create) {
 }
 
 - (void) setClipsToBounds: (BOOL) flag {
+    if (NS_EXTRA(NSView, self)->_clipsToBounds == flag)
+        return;
+
     NS_EXTRA(NSView, self)->_clipsToBounds = flag;
+    invalidateTransform(self);
 }
 
 - (NSRect) preparedContentRect {

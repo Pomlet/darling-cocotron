@@ -141,6 +141,8 @@ APPKIT_EXPORT const NSViewFullScreenModeOptionKey NSFullScreenModeAllScreens;
         CGAffineTransform _transformToWindow;
         CGAffineTransform _transformToLayer;
         NSRect _visibleRect;
+        // where the view's subviews may paint, in its coordinates.
+        NSRect _paintRect;
         NSFocusRingType _focusRingType;
 
         BOOL _wantsLayer;
