@@ -686,12 +686,37 @@ BOOL itemIsEnabled(NSMenuItem *item) {
         [[item submenu] update];
 }
 
-// The delegate's -menuNeedsUpdate:, which may add, remove or change items.
+// The delegate's -menuNeedsUpdate:, which may add, remove or change items. A delegate that populates the
+// menu lazily answers -numberOfItemsInMenu: instead: a count that is not negative resizes the menu, with
+// blank items added at the end, and -menu:updateItem:atIndex:shouldCancel: then fills the items in order
+// until it answers NO.
 static void askDelegateToUpdate(NSMenu *menu) {
     id delegate = NS_EXTRA(NSMenu, menu)->_delegate;
 
     if ([delegate respondsToSelector: @selector(menuNeedsUpdate:)])
         [delegate menuNeedsUpdate: menu];
+
+    if (![delegate respondsToSelector: @selector(numberOfItemsInMenu:)])
+        return;
+
+    NSInteger count = [delegate numberOfItemsInMenu: menu];
+    if (count < 0)
+        return;
+
+    while ([menu numberOfItems] > count)
+        [menu removeItemAtIndex: [menu numberOfItems] - 1];
+    while ([menu numberOfItems] < count) {
+        NSMenuItem *blank = [[NSMenuItem alloc] initWithTitle: @"" action: NULL keyEquivalent: @""];
+
+        [menu addItem: blank];
+        [blank release];
+    }
+
+    if (![delegate respondsToSelector: @selector(menu:updateItem:atIndex:shouldCancel:)])
+        return;
+    for (NSInteger i = 0; i < count && i < [menu numberOfItems]; i++)
+        if (![delegate menu: menu updateItem: [menu itemAtIndex: i] atIndex: i shouldCancel: NO])
+            break;
 }
 
 // Brings the enabled state of one item in line with its validation, when the menu enables its items itself,
