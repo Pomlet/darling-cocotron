@@ -65,6 +65,10 @@ CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE SOFTWARE. */
 #include <signal.h>
 #include <mach-o/dyld_priv.h>
 
+@interface NSDocumentController (OrielShared)
++ (NSDocumentController *) _sharedDocumentControllerIfCreated;
+@end
+
 @interface NSView (NSViewSubtreeDescription)
 - (NSString *) _subtreeDescription;
 @end
@@ -2202,8 +2206,11 @@ static BOOL terminateAfterLastWindowClosedSetting(void) {
             return target;
     }
 
+    // menu validation reaches this during launch, before an application such as
+    // Word makes its document controller subclass; creating a plain shared controller here would
+    // take that subclass's place.
     NSDocumentController *documentController =
-            [NSDocumentController sharedDocumentController];
+            [NSDocumentController _sharedDocumentControllerIfCreated];
     if ([[documentController currentDocument] respondsToSelector: action])
         return [documentController currentDocument];
 

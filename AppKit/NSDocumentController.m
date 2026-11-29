@@ -119,6 +119,12 @@ static NSDocumentController *shared = nil;
     return shared;
 }
 
+// the shared controller without creating one, for lookups that run before an
+// application has made its own subclass instance (which then becomes the shared one).
++ (NSDocumentController *) _sharedDocumentControllerIfCreated {
+    return shared;
+}
+
 - init {
     // The first controller made becomes the shared one, however it was made
     // (an application can make its own subclass instance early, and releases
