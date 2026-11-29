@@ -63,6 +63,7 @@ CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE SOFTWARE. */
 #import <pthread.h>
 #include <notify.h>
 #include <signal.h>
+#include <dlfcn.h>
 #include <mach-o/dyld_priv.h>
 
 @interface NSDocumentController (OrielShared)
@@ -1596,7 +1597,41 @@ static void applicationDelegateNotifications(NSDelegateNotification notes[16]) {
 // with ORIEL_VIEW_DUMP naming a directory, SIGUSR2 writes the view tree of
 // every window there, one file per window number, from the main queue. tools/word-session views
 // sends the signal once the file "enabled" there is newer than the process, since SIGUSR2 otherwise
-// terminates it.
+// terminates it. The main menu goes to menu.txt, hidden items included, with the update hooks each
+// menu's delegate implements.
+static NSString *menuDescription(NSMenu *menu) {
+    id delegate = [menu delegate];
+    SEL hooks[] = { @selector(menuNeedsUpdate:), @selector(numberOfItemsInMenu:),
+                    @selector(menu:updateItem:atIndex:shouldCancel:), @selector(menuWillOpen:),
+                    @selector(menuHasKeyEquivalent:forEvent:target:action:) };
+    NSMutableString *text = [NSMutableString stringWithFormat: @"[%@ delegate=%@", [menu class], [delegate class]];
+
+    for (size_t i = 0; i < sizeof(hooks) / sizeof(hooks[0]); i++)
+        if ([delegate respondsToSelector: hooks[i]]) {
+            Dl_info info = { 0 };
+
+            dladdr((void *) [delegate methodForSelector: hooks[i]], &info);
+            [text appendFormat: @" %@@%s+0x%lx", NSStringFromSelector(hooks[i]),
+                                info.dli_fname ? strrchr(info.dli_fname, '/') + 1 : "?",
+                                (unsigned long) ((char *) [delegate methodForSelector: hooks[i]] - (char *) info.dli_fbase)];
+        }
+    [text appendString: @"]"];
+    return text;
+}
+
+static void appendMenuDescription(NSMutableString *text, NSMenu *menu, int depth) {
+    for (NSMenuItem *item in [menu itemArray]) {
+        [text appendFormat: @"%*s%@ %@ key=%@ hidden=%d enabled=%d tag=%ld action=%@ target=%@\n",
+                            depth * 2, "", [item class], [item isSeparatorItem] ? @"---" : [item title],
+                            [item keyEquivalent], [item isHidden], [item isEnabled], (long) [item tag],
+                            NSStringFromSelector([item action]), [[item target] class]];
+        if ([item submenu] != nil) {
+            [text appendFormat: @"%*s%@\n", depth * 2 + 2, "", menuDescription([item submenu])];
+            appendMenuDescription(text, [item submenu], depth + 1);
+        }
+    }
+}
+
 static void installViewDump(void) {
     const char *directory = getenv("ORIEL_VIEW_DUMP");
 
@@ -1607,6 +1642,8 @@ static void installViewDump(void) {
     dispatch_source_t source = dispatch_source_create(DISPATCH_SOURCE_TYPE_SIGNAL, SIGUSR2, 0,
                                                       dispatch_get_main_queue());
 
+    [[NSFileManager defaultManager] createDirectoryAtPath: path withIntermediateDirectories: YES
+                                               attributes: nil error: NULL];
     signal(SIGUSR2, SIG_IGN);
     dispatch_source_set_event_handler(source, ^{
         NSAutoreleasePool *pool = [NSAutoreleasePool new];
@@ -1622,6 +1659,12 @@ static void installViewDump(void) {
 
             [text writeToFile: file atomically: YES encoding: NSUTF8StringEncoding error: NULL];
         }
+
+        NSMutableString *menu = [NSMutableString string];
+        [menu appendFormat: @"%@\n", menuDescription([NSApp mainMenu])];
+        appendMenuDescription(menu, [NSApp mainMenu], 0);
+        [menu writeToFile: [path stringByAppendingPathComponent: @"menu.txt"] atomically: YES
+                 encoding: NSUTF8StringEncoding error: NULL];
         [pool release];
     });
     dispatch_resume(source);
