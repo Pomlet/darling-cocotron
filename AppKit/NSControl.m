@@ -19,6 +19,7 @@ CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE SOFTWARE. */
 
 #import "NSViewLayoutInternal.h"
 #import <AppKit/NSApplication.h>
+#import <AppKit/NSAttributedString.h>
 #import <AppKit/NSCell.h>
 #import <AppKit/NSClipView.h>
 #import <AppKit/NSControl.h>
@@ -703,8 +704,12 @@ static NSMutableDictionary *cellClassDictionary = nil;
     // do nothing
 }
 
-// The cell's size is that of the frame; the intrinsic size is that of the alignment rectangle.
+// The cell's size is that of the frame; the intrinsic size is that of the alignment rectangle. A control
+// without a cell has no intrinsic size, like a plain view (inferred).
 - (NSSize) intrinsicContentSize {
+    if ([self cell] == nil)
+        return [super intrinsicContentSize];
+
     NSSize size = [[self cell] cellSize];
     NSEdgeInsets insets = [self alignmentRectInsets];
 
@@ -728,6 +733,22 @@ static NSMutableDictionary *cellClassDictionary = nil;
     CGFloat descent = ceil(-[font descender]);
     CGFloat height = [self intrinsicContentSize].height;
 
+    // the line takes the tallest font of the value, which can differ from the control's font.
+    // Evidence: macOS (Oriel tests/appkit/BaselineAnchors.m, 72ec108ad).
+    NSAttributedString *value = [[self cell] attributedStringValue];
+    if ([value length] != 0) {
+        __block CGFloat valueAscent = 0, valueDescent = 0;
+
+        [value enumerateAttribute: NSFontAttributeName inRange: NSMakeRange(0, [value length]) options: 0
+                       usingBlock: ^(id runFont, NSRange range, BOOL *stop) {
+            runFont = runFont ?: font;
+            valueAscent = MAX(valueAscent, ceil([runFont ascender]));
+            valueDescent = MAX(valueDescent, ceil(-[runFont descender]));
+        }];
+        ascent = valueAscent;
+        descent = valueDescent;
+    }
+
     // The two offsets always add up to the control's height: when the
     // intrinsic height is less than the rounded-up ascent plus descent, the
     // descent gives way.
@@ -750,6 +771,12 @@ static NSMutableDictionary *cellClassDictionary = nil;
     CGFloat offset = [self _textBaselineSpaceAbove: NO];
 
     return offset >= 0 ? offset : [super lastBaselineOffsetFromBottom];
+}
+
+// a control's legacy offset is its last baseline, while NSView's stays 0. Evidence: macOS
+// (tests/appkit-view-fitting-size-baseline.m; Oriel tests/appkit/BaselineAnchors.m).
+- (CGFloat) baselineOffsetFromBottom {
+    return [self lastBaselineOffsetFromBottom];
 }
 
 - (void) sizeToFit {

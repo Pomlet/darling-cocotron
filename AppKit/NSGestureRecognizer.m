@@ -21,6 +21,7 @@
 #import <AppKit/AppKitIvarLayout.h>
 #import <AppKit/NSView.h>
 #import "NSGestureRecognizer-Private.h"
+#import <objc/runtime.h>
 
 // Private. Darling has no force touch input, so the recognizer never fires.
 @interface NSImmediateActionGestureRecognizer : NSGestureRecognizer {
@@ -95,7 +96,7 @@ static const struct {
 
 - (instancetype) initWithTarget: (id) target action: (SEL) action {
     if ((self = [super init])) {
-        _target = target;
+        objc_storeWeak(&_target, target);
         _action = action;
         _enabled = YES;
         _delayedEvents = [[self class] _defaultDelayedEvents];
@@ -132,8 +133,8 @@ static const struct {
         [NSException raise: NSInvalidArgumentException
                     format: @"-[%@ %s]: only keyed archiving is supported", [self class], sel_getName(_cmd)];
     // The name and the pressure configuration aren't archived.
-    if (_target != nil)
-        [coder encodeConditionalObject: _target forKey: @"NSGestureRecognizer.target"];
+    if ([self target] != nil)
+        [coder encodeConditionalObject: [self target] forKey: @"NSGestureRecognizer.target"];
     if (_action != NULL)
         [coder encodeObject: NSStringFromSelector(_action) forKey: @"NSGestureRecognizer.action"];
     if (!_enabled)
@@ -146,18 +147,22 @@ static const struct {
 }
 
 - (void) dealloc {
+    objc_storeWeak(&_target, nil);
+    objc_storeWeak((id *)&_delegate, nil);
     [_lastEvent release];
     [_pressureConfiguration release];
     [_name release];
     [super dealloc];
 }
 
+// target and delegate are weak, as Apple declares them; a deallocated one reads as nil.
+// Oriel ClickRegression.
 - (id) target {
-    return _target;
+    return objc_loadWeak(&_target);
 }
 
 - (void) setTarget: (id) target {
-    _target = target;
+    objc_storeWeak(&_target, target);
 }
 
 - (SEL) action {
@@ -169,11 +174,11 @@ static const struct {
 }
 
 - (id<NSGestureRecognizerDelegate>) delegate {
-    return _delegate;
+    return objc_loadWeak((id *)&_delegate);
 }
 
 - (void) setDelegate: (id<NSGestureRecognizerDelegate>) delegate {
-    _delegate = delegate;
+    objc_storeWeak((id *)&_delegate, delegate);
 }
 
 - (NSView *) view {
@@ -203,12 +208,14 @@ static const struct {
 - (void) setState: (NSGestureRecognizerState) state {
     BOOL starting = _state == NSGestureRecognizerStatePossible &&
                     (state == NSGestureRecognizerStateBegan || state == NSGestureRecognizerStateEnded);
-    if (starting && [_delegate respondsToSelector: @selector(gestureRecognizerShouldBegin:)] &&
-        ![_delegate gestureRecognizerShouldBegin: self])
+    id<NSGestureRecognizerDelegate> delegate = [self delegate];
+
+    if (starting && [delegate respondsToSelector: @selector(gestureRecognizerShouldBegin:)] &&
+        ![delegate gestureRecognizerShouldBegin: self])
         state = NSGestureRecognizerStateFailed;
     _state = state;
     if (state != NSGestureRecognizerStatePossible && state != NSGestureRecognizerStateFailed && _action != NULL)
-        [_target performSelector: _action withObject: self];
+        [[self target] performSelector: _action withObject: self];
 }
 
 - (void) reset {
@@ -340,8 +347,10 @@ static const struct {
 - (BOOL) _receiveEvent: (NSEvent *) event {
     if (!_enabled || _state == NSGestureRecognizerStateFailed)
         return NO;
-    if ([_delegate respondsToSelector: @selector(gestureRecognizer:shouldAttemptToRecognizeWithEvent:)] &&
-        ![_delegate gestureRecognizer: self shouldAttemptToRecognizeWithEvent: event])
+    id<NSGestureRecognizerDelegate> delegate = [self delegate];
+
+    if ([delegate respondsToSelector: @selector(gestureRecognizer:shouldAttemptToRecognizeWithEvent:)] &&
+        ![delegate gestureRecognizer: self shouldAttemptToRecognizeWithEvent: event])
         return NO;
     [event retain];
     [_lastEvent release];

@@ -35,4 +35,8 @@
 // The content hugging priority of a view whose priority was not set: NSLayoutPriorityDefaultLow,
 // unless the class (or its state, as a button's bezel) calls for another one.
 - (NSLayoutPriority) _defaultContentHuggingPriorityForOrientation: (NSLayoutConstraintOrientation) orientation;
+// The traversals behind -updateConstraintsForSubtreeIfNeeded and -layoutSubtreeIfNeeded; a container that
+// must see the update phase of its subtree overrides the first.
+- (void) _updateConstraintsInSubtree;
+- (void) _layoutSubtreeIfNeeded;
 @end

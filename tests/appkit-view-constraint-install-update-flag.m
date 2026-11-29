@@ -39,6 +39,11 @@ int main(void) {
         [view setWidth: 100];
         [content addSubview: view];
 
+        // A new view starts with a pending constraint update. Evidence: macOS (Oriel tests/appkit/IntrinsicSizeCache.m).
+        [content layoutSubtreeIfNeeded];
+        CHECK([view updates] == 1);
+        [view setUpdates: 0];
+
         NSLayoutConstraint *probe = [[view widthAnchor] constraintGreaterThanOrEqualToConstant: 1];
         [probe setActive: YES];
         CHECK(![view needsUpdateConstraints]);

@@ -111,6 +111,10 @@ const CFStringRef kCGSWindowTitle = CFSTR("WindowTitle");
     return kCGErrorNotImplemented;
 }
 
+- (CGError) setToplevelBackgroundRed: (CGFloat) red green: (CGFloat) green blue: (CGFloat) blue alpha: (CGFloat) alpha {
+    return kCGErrorNotImplemented;
+}
+
 - (CGSSurface *) createSurface {
     NSInvalidAbstractInvocation();
 }

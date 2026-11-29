@@ -62,6 +62,7 @@ CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE SOFTWARE. */
 #import <CoreGraphics/CGWindowPrivate.h>
 #include <math.h>
 #import "NSGestureRecognizer-Private.h"
+#import "NSViewLayoutInternal.h"
 #import "private-include/AppKit/NSEventTime.h"
 #import <AppKit/NSLayoutGuide.h>
 
@@ -1030,6 +1031,8 @@ static NSString *menuBarStylePreference(void) {
     objc_storeWeak(&NS_EXTRA(NSWindow, self)->_appearanceSource, nil);
     [_backgroundView _setWindow: nil];
     [_backgroundView release];
+    // Invalidating the platform window below reaches -platformWindowDidInvalidateCGContext:.
+    _backgroundView = nil;
     [NS_EXTRA(NSWindow, self)->_menu release];
     [NS_EXTRA(NSWindow, self)->_menuView release];
     [_contentView release];
@@ -1120,8 +1123,11 @@ static NSString *menuBarStylePreference(void) {
     return context;
 }
 
+// a new backing surface has none of the old pixels, so the whole window is drawn again.
+// Evidence: Oriel tests/appkit/WindowExposePixels.m (baa243c43).
 - (void) platformWindowDidInvalidateCGContext: (CGWindow *) window {
     [NS_EXTRA(NSWindow, self)->_threadToContext removeAllObjects];
+    [_backgroundView setNeedsDisplay: YES];
 }
 
 - (NSDictionary *) deviceDescription {
@@ -1897,16 +1903,43 @@ static NSString *menuBarStylePreference(void) {
     return NS_EXTRA(NSWindow, self)->_contentViewController;
 }
 
+// the window takes the size of the controller's view; removing the controller installs a
+// plain content view of the same frame, and installing another content view removes the controller.
+// Evidence: macOS (Oriel tests/appkit/WindowContentController.m, ce7c55b63).
 - (void) setContentViewController: (NSViewController *) controller {
-    [controller retain];
-    [NS_EXTRA(NSWindow, self)->_contentViewController release];
-    NS_EXTRA(NSWindow, self)->_contentViewController = controller;
-    if (controller != nil)
-        [self setContentView: [controller view]];
+    NSViewController *previous = NS_EXTRA(NSWindow, self)->_contentViewController;
+
+    if (controller == previous)
+        return;
+
+    NS_EXTRA(NSWindow, self)->_contentViewController = [controller retain];
+    @try {
+        if (controller != nil) {
+            NSView *view = [controller view];
+            NSSize size = [view frame].size;
+
+            [self setContentSize: size];
+            [self setContentView: view];
+            [view setFrameSize: size];
+        } else {
+            NSView *view = [[[NSView alloc] initWithFrame: [_contentView frame]] autorelease];
+
+            [self setContentView: view];
+        }
+    } @finally {
+        [previous release];
+    }
 }
 
 - (void) setContentView: (NSView *) view {
     view = [view retain];
+    NSViewController *controller = NS_EXTRA(NSWindow, self)->_contentViewController;
+
+    if (controller != nil && view != [controller view]) {
+        NS_EXTRA(NSWindow, self)->_contentViewController = nil;
+        [controller autorelease];
+    }
+
     // The initializer installs the first content view with its frame set.
     if (_contentView != nil)
         [view setFrame: [_contentView frame]];
@@ -1943,6 +1976,7 @@ static NSString *menuBarStylePreference(void) {
     color = [color copy];
     [_backgroundColor release];
     _backgroundColor = color;
+    [_platformWindow syncDelegateProperties];
     [_backgroundView setNeedsDisplay: YES];
 }
 
@@ -3178,7 +3212,7 @@ static NSRect constrainRectToScreen(NSRect rect, NSScreen *screen) {
 }
 
 - (void) updateConstraintsIfNeeded {
-    [_contentView updateConstraintsForSubtreeIfNeeded];
+    [_contentView _updateConstraintsInSubtree];
 }
 
 /* Resizes the window to the size its content view's constraints ask for. The window resists
@@ -3244,7 +3278,7 @@ static NSRect constrainRectToScreen(NSRect rect, NSScreen *screen) {
 - (void) _layoutAndDisplayIfNeeded {
     if ([self isVisible] && ![self isMiniaturized]) {
         [self _fitContentSizeToConstraints];
-        [_backgroundView layoutSubtreeIfNeeded];
+        [_backgroundView _layoutSubtreeIfNeeded];
     }
     [self displayIfNeeded];
 }
@@ -3252,7 +3286,7 @@ static NSRect constrainRectToScreen(NSRect rect, NSScreen *screen) {
 - (void) layoutIfNeeded {
     [self _fitContentSizeToConstraints];
     [self updateConstraintsIfNeeded];
-    [_contentView layoutSubtreeIfNeeded];
+    [_contentView _layoutSubtreeIfNeeded];
 }
 
 - (void) display {
@@ -4726,14 +4760,24 @@ static const NSTimeInterval FullScreenConfirmationTimeout = 3.0;
 // -viewWillDisappear before the window is shown or hidden, and the matching
 // -viewDid... call after, which the caller sends with
 // +[NSViewController _didPerformAppearanceTransitions:].
+// a controller whose view a -viewWill... callback inserts hears both calls too, so the
+// views are collected again until no callback adds one. Evidence: macOS (Oriel
+// tests/appkit/ViewControllerAppearance.m, 868936356).
 - (NSArray *) _willChangeViewAppearanceForVisible: (BOOL) visible {
-    NSArray *appearance = [NSViewController _appearanceTransitionsUnder: _backgroundView
-                                                                 window: self
-                                                          windowVisible: visible
-                                                          rootSuperview: nil
-                                                          useRootHidden: NO
-                                                             rootHidden: NO];
-    [NSViewController _willPerformAppearanceTransitions: appearance];
+    NSMutableArray *appearance = nil;
+    NSArray *pending;
+
+    while ((pending = [NSViewController _appearanceTransitionsUnder: _backgroundView
+                                                             window: self
+                                                      windowVisible: visible
+                                                      rootSuperview: nil
+                                                      useRootHidden: NO
+                                                         rootHidden: NO]) != nil) {
+        [NSViewController _willPerformAppearanceTransitions: pending];
+        if (appearance == nil)
+            appearance = [NSMutableArray array];
+        [appearance addObjectsFromArray: pending];
+    }
     return appearance;
 }
 

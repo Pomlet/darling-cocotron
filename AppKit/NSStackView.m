@@ -27,6 +27,7 @@
 #import <Foundation/NSKeyValueObserving.h>
 #import <Foundation/NSMapTable.h>
 #import <objc/runtime.h>
+#import "NSViewIntrinsicSize.h"
 #include <math.h>
 
 static void *const HiddenContext = (void *) &HiddenContext;
@@ -501,6 +502,12 @@ static void setPriorityFor(id object, const char *key, NSLayoutConstraintOrienta
     entry->visibilityPriority = NSStackViewVisibilityPriorityMustHold;
     entry->detached = [self _shouldDetach: entry];
     entry->naturalSize = entry->assignedSize = [view frame].size;
+    // an arranged view does not translate its autoresizing mask, even while this stack view
+    // arranges its views by frames. Evidence: macOS (Oriel tests/appkit/StackMembership.m, 9e6caf83d).
+    if ([view translatesAutoresizingMaskIntoConstraints]) {
+        [view setTranslatesAutoresizingMaskIntoConstraints: NO];
+        entry->tamicSetByStack = YES;
+    }
     [view addObserver: self forKeyPath: @"hidden" options: 0 context: HiddenContext];
     return entry;
 }
@@ -1405,7 +1412,11 @@ static const char constraintModeKey;
 
     if (![view translatesAutoresizingMaskIntoConstraints] && !entry->tamicSetByStack)
         return YES;
-    return [[view constraints] count] != 0;
+    // The constraints that hold a view's own intrinsic size do not place it.
+    for (NSLayoutConstraint *constraint in [view constraints])
+        if (![constraint isKindOfClass: [_NSViewIntrinsicSizeConstraint class]])
+            return YES;
+    return NO;
 }
 
 - (BOOL) _constraintArrangementIsActive {
@@ -1425,29 +1436,25 @@ static const char constraintModeKey;
 }
 
 // Arranged views of a constraint-arranged stack view are placed by constraints,
-// so their autoresizing translation is turned off; it is turned back on for
-// the views this stack view changed when it returns to frame arrangement.
+// so their autoresizing translation is turned off. A client can turn it back on.
 - (void) _applyArrangementMode: (BOOL) active {
     for (NSStackViewEntry *entry in _entries) {
         if (active && !entry->detached && [entry->view translatesAutoresizingMaskIntoConstraints]) {
             [entry->view setTranslatesAutoresizingMaskIntoConstraints: NO];
             entry->tamicSetByStack = YES;
-        } else if (!active && entry->tamicSetByStack) {
-            [entry->view setTranslatesAutoresizingMaskIntoConstraints: YES];
-            entry->tamicSetByStack = NO;
         }
     }
     objc_setAssociatedObject(self, &constraintModeKey, active ? @YES : nil, OBJC_ASSOCIATION_RETAIN_NONATOMIC);
 }
 
 // The constraints of an arranged view can change without telling the stack view.
-- (void) updateConstraintsForSubtreeIfNeeded {
+- (void) _updateConstraintsInSubtree {
     BOOL active = [self _constraintArrangementIsActive];
     BOOL was = objc_getAssociatedObject(self, &constraintModeKey) != nil;
 
     if (active != was)
         [self setNeedsUpdateConstraints: YES];
-    [super updateConstraintsForSubtreeIfNeeded];
+    [super _updateConstraintsInSubtree];
 }
 
 static NSLayoutConstraint *arrangeConstraint(id item, NSLayoutAttribute attribute, NSLayoutRelation relation,

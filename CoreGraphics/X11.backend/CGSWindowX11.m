@@ -857,6 +857,35 @@ static CGFloat toplevelDeviceExtent(CGFloat points, CGFloat scale)
 	return kCGSErrorSuccess;
 }
 
+// the X server paints an opaque background itself; a translucent one keeps the pixels the
+// window has. Evidence: Oriel tests/appkit/X11ResizeBackground.m (e4abee2f9).
+-(CGError) setToplevelBackgroundRed:(CGFloat) red green:(CGFloat) green blue:(CGFloat) blue alpha:(CGFloat) alpha
+{
+	if (!_toplevel)
+		return kCGErrorIllegalArgument;
+
+	// A window with an alpha visual keeps the transparent background it was made with.
+	if (alpha < 1.0)
+	{
+		if (_visualInfo == NULL || _visualInfo->depth != 32)
+			XSetWindowBackgroundPixmap(_display, _window, None);
+		XFlush(_display);
+		return kCGSErrorSuccess;
+	}
+
+	XColor color = {
+		.red = (unsigned short) lrint(fmin(1, fmax(0, red)) * 65535),
+		.green = (unsigned short) lrint(fmin(1, fmax(0, green)) * 65535),
+		.blue = (unsigned short) lrint(fmin(1, fmax(0, blue)) * 65535),
+		.flags = DoRed | DoGreen | DoBlue,
+	};
+	if (!XAllocColor(_display, _colormap, &color))
+		return kCGErrorFailure;
+	XSetWindowBackground(_display, _window, color.pixel);
+	XFlush(_display);
+	return kCGSErrorSuccess;
+}
+
 // The UI layer ends the window: the native window goes with its children, at once rather than when the last
 // reference to this object is gone.
 -(void) invalidate

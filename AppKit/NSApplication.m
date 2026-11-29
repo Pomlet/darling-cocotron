@@ -979,11 +979,20 @@ static NSImage *iconOfApplicationBundle(NSBundle *bundle) {
 - (NSApplicationOcclusionState) occlusionState {
     if (NS_EXTRA(NSApplication, self)->_isHidden)
         return 0;
-    for (NSWindow *window in [[_windows copy] autorelease]) {
-        if ([window occlusionState] & NSWindowOcclusionStateVisible)
-            return NSApplicationOcclusionStateVisible;
+    // pruning released windows asks for this, so the snapshot must not keep them alive.
+    NSArray *windows = [_windows copy];
+    NSApplicationOcclusionState state = 0;
+
+    @try {
+        for (NSWindow *window in windows)
+            if ([window occlusionState] & NSWindowOcclusionStateVisible) {
+                state = NSApplicationOcclusionStateVisible;
+                break;
+            }
+    } @finally {
+        [windows release];
     }
-    return 0;
+    return state;
 }
 
 // Called wherever something -occlusionState depends on may have changed (a window's occlusion
@@ -2247,9 +2256,16 @@ static BOOL terminateAfterLastWindowClosedSetting(void) {
 // toolbars validated), as documented. Test: tests/appkit-toolbar-closed-window-validation.m
 - (void) updateWindows {
     [[NSNotificationCenter defaultCenter] postNotificationName: NSApplicationWillUpdateNotification object: self];
-    for (NSWindow *window in [[_windows copy] autorelease])
-        if ([window isVisible])
-            [window update];
+    // callbacks may close or open windows; the snapshot lets go of them when the pass ends.
+    // Evidence: Word regression (Oriel tests/appkit/WindowCallbackSnapshot.m, e2a262777).
+    NSArray *windows = [_windows copy];
+    @try {
+        for (NSWindow *window in windows)
+            if ([window isVisible])
+                [window update];
+    } @finally {
+        [windows release];
+    }
     [[NSNotificationCenter defaultCenter] postNotificationName: NSApplicationDidUpdateNotification object: self];
 }
 

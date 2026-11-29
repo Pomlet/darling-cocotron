@@ -1,4 +1,4 @@
-// NSSplitView autosaveName: divider positions are saved to user defaults and restored by a
+// NSSplitView autosaveName: the pane frames are saved to user defaults in the macOS format and restored by a
 // split view that takes the same name.
 #import <AppKit/AppKit.h>
 #include <math.h>
@@ -35,7 +35,7 @@ int main(void)
     @autoreleasepool
     {
         NSString *name = @"DarlingSplitAutosaveTest";
-        NSString *key = @"NSSplitView Divider Fractions DarlingSplitAutosaveTest";
+        NSString *key = @"NSSplitView Subview Frames DarlingSplitAutosaveTest";
         NSUserDefaults *defaults = [NSUserDefaults standardUserDefaults];
         [defaults removeObjectForKey:key];
 
@@ -51,7 +51,7 @@ int main(void)
         expect(fabs(firstWidth(split) - 100) < 0.5, @"no saved layout leaves the dividers alone");
         [split setPosition:60 ofDividerAtIndex:0];
         expect(fabs(firstWidth(split) - 60) < 0.5, @"divider moved");
-        expect([[defaults arrayForKey:key] count] == 1, @"divider layout saved under the name");
+        expect([[defaults arrayForKey:key] count] == 2, @"a frame record per pane saved under the name");
 
         NSSplitView *other = makeSplitView();
         expect(fabs(firstWidth(other) - 150) < 0.5, @"a fresh split view starts evenly");

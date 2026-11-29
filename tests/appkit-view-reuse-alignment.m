@@ -53,11 +53,20 @@ int main(void)
         NSRect alignment = NSMakeRect(10, 20, 30, 40);
         expect(NSEqualRects([view frameForAlignmentRect:alignment], NSMakeRect(8, 17, 36, 44)),
                @"unflipped: the bottom inset lies at the origin");
+        // The superview's flippedness decides, not the view's own. Evidence: macOS (Oriel
+        // tests/appkit/AlignmentGeometryAPIs.m).
         view.flippedView = YES;
+        expect(NSEqualRects([view frameForAlignmentRect:alignment], NSMakeRect(8, 17, 36, 44)),
+               @"a flipped view without a superview: the bottom inset lies at the origin");
+        InsetView *parent = [[InsetView alloc] initWithFrame:NSMakeRect(0, 0, 100, 100)];
+        parent.flippedView = YES;
+        [parent addSubview:view];
         expect(NSEqualRects([view frameForAlignmentRect:alignment], NSMakeRect(8, 19, 36, 44)),
-               @"flipped: the top inset lies at the origin");
+               @"in a flipped superview: the top inset lies at the origin");
         expect(NSEqualRects([view alignmentRectForFrame:[view frameForAlignmentRect:alignment]], alignment),
                @"the two conversions are inverses");
+        [view removeFromSuperview];
+        [parent release];
 
         plain.alphaValue = 0.25;
         [plain setHidden: YES];

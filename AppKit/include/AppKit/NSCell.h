@@ -55,6 +55,8 @@ typedef NS_ENUM(NSUInteger, NSCellImagePosition) {
     NSImageBelow = 4,
     NSImageAbove = 5,
     NSImageOverlaps = 6,
+    NSImageLeading = 7,
+    NSImageTrailing = 8,
 };
 
 typedef NS_ENUM(NSUInteger, NSImageScaling) {

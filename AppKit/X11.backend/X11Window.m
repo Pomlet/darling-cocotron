@@ -1263,7 +1263,14 @@ static const int X11ChromelessCornerRadius = 5;
     if (_window != 0 && _delegate != nil && [_delegate alphaValue] != _appliedAlpha)
         [self setAlphaValue: [_delegate alphaValue]];
 
-    // TODO: background color
+    // evidence: Oriel tests/appkit/X11ResizeBackground.m (e4abee2f9).
+    if (_window != 0 && _delegate != nil) {
+        NSColor *background = [[_delegate backgroundColor] colorUsingColorSpaceName: NSDeviceRGBColorSpace];
+        CGFloat red = 0, green = 0, blue = 0, alpha = 0;
+
+        [background getRed: &red green: &green blue: &blue alpha: &alpha];
+        [_cgsWindow setToplevelBackgroundRed: red green: green blue: blue alpha: alpha];
+    }
 }
 
 // Window opacity through the EWMH _NET_WM_WINDOW_OPACITY property (a CARDINAL

@@ -3,6 +3,7 @@
 #import <AppKit/NSLayoutGuide.h>
 #import <AppKit/NSWindow.h>
 #import "NSViewLayoutInternal.h"
+#import "NSViewIntrinsicSize.h"
 #import <Foundation/NSException.h>
 #import <objc/runtime.h>
 #include "third_party/kiwi/kiwi.h"
@@ -269,7 +270,10 @@ private:
         geometry.emplace(view, Geometry());
         seen.insert(view);
         traversal.push_back(view);
-        [constraints addObjectsFromArray:[view constraints]];
+        // The intrinsic size constraints stand for inequalities that intrinsic() adds.
+        for (NSLayoutConstraint *constraint in [view constraints])
+            if (![constraint isKindOfClass:[_NSViewIntrinsicSizeConstraint class]])
+                [constraints addObject:constraint];
         NSMutableArray *viewGuides = [NSMutableArray arrayWithArray:[view layoutGuides]];
         NSWindow *window = [view window];
         if ([window contentView] == view && [window _contentLayoutGuideIfMade] != nil)
@@ -371,7 +375,8 @@ private:
     }
 
     void intrinsic(NSView *view, Geometry &g) {
-        NSSize size = [view _intrinsicContentSizeForLayout];
+        NSViewIntrinsicMetrics metrics = [view _intrinsicMetricsForLayout];
+        NSSize size = metrics.size;
         NSEdgeInsets insets = [view alignmentRectInsets];
         // The intrinsic size is that of the alignment rectangle.
         kiwi::Expression dimensions[] = {g.width - (insets.left + insets.right),
@@ -381,8 +386,8 @@ private:
             if (values[axis] == NSViewNoIntrinsicMetric) continue;
             if (!std::isfinite(values[axis]) || values[axis] < 0)
                 [NSException raise:NSInvalidArgumentException format:@"Invalid intrinsic size for %@", view];
-            double hugging = [view contentHuggingPriorityForOrientation:(NSLayoutConstraintOrientation)axis];
-            double compression = [view contentCompressionResistancePriorityForOrientation:(NSLayoutConstraintOrientation)axis];
+            double hugging = metrics.hugging[axis];
+            double compression = metrics.compression[axis];
             add((dimensions[axis] <= values[axis]) | hugging);
             add((dimensions[axis] >= values[axis]) | compression);
         }
@@ -512,6 +517,12 @@ private:
             generatedOrdinal = 1000;
             add((g.width == (double)target.width) | targetPriority);
             add((g.height == (double)target.height) | targetPriority);
+            // the root's alignment rect does not shrink below empty, so a view
+            // with alignment insets fits to at least those insets. Evidence: macOS (Oriel
+            // tests/appkit/NSImageViewSizing.m, f529a9cf3: a framed image view fits to 6 by 6).
+            NSEdgeInsets insets = [root alignmentRectInsets];
+            add((g.width >= insets.left + insets.right) | (double)(NSLayoutPriorityRequired - 1));
+            add((g.height >= insets.top + insets.bottom) | (double)(NSLayoutPriorityRequired - 1));
         }
     }
 

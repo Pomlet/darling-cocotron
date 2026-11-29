@@ -88,8 +88,10 @@ int main(void)
         NSTextField *plain = makeLabel([NSTextField class], host2, &below2);
         [host2 layoutSubtreeIfNeeded];
         CHECK([plain preferredMaxLayoutWidth] == 0);
-        CHECK(NSHeight([plain frame]) == [plain intrinsicContentSize].height);
-        CHECK(NSHeight([plain frame]) < wrapped.height);
+        // Built against the 10.11 SDK or later, it still wraps at the width layout gives it, while its intrinsic
+        // size stays unwrapped (tests/appkit-wrapping-label-automatic-width.m).
+        CHECK(NSHeight([plain frame]) == [[plain cell] cellSizeForBounds:NSMakeRect(0, 0, NSWidth([plain frame]), 1e7)].height);
+        CHECK(NSHeight([plain frame]) > [plain intrinsicContentSize].height);
 
         // 3. A maximum width change invalidates the intrinsic size, the same value does not.
         [plain setPreferredMaxLayoutWidth:150];

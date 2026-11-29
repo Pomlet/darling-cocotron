@@ -174,7 +174,8 @@ static BOOL _NSLayoutItemIsLegal(id item)
     if (![coder allowsKeyedCoding])
         return;
 
-    [coder encodeConditionalObject:NS_EXTRA(NSLayoutConstraint, self)->_firstItem forKey:@"NSFirstItem"];
+    // Through the getter: a subclass can hold its item weakly.
+    [coder encodeConditionalObject:[self firstItem] forKey:@"NSFirstItem"];
     [coder encodeInteger:NS_EXTRA(NSLayoutConstraint, self)->_firstAttribute forKey:@"NSFirstAttribute"];
     [coder encodeInteger:NS_EXTRA(NSLayoutConstraint, self)->_firstAttribute forKey:@"NSFirstAttributeV2"];
     if (NS_EXTRA(NSLayoutConstraint, self)->_relation != NSLayoutRelationEqual)
@@ -311,7 +312,7 @@ static void constraintDidChange(NSLayoutConstraint *self)
     static const char *const relations[] = { "<=", "==", ">=" };
     const char *relation = (NS_EXTRA(NSLayoutConstraint, self)->_relation >= -1 && NS_EXTRA(NSLayoutConstraint, self)->_relation <= 1) ? relations[NS_EXTRA(NSLayoutConstraint, self)->_relation + 1] : "?";
     return [NSString stringWithFormat:@"<%@ %p %@.%ld %s %@.%ld * %g + %g @%g>", [self class], self,
-            [NS_EXTRA(NSLayoutConstraint, self)->_firstItem class], (long)NS_EXTRA(NSLayoutConstraint, self)->_firstAttribute, relation, [NS_EXTRA(NSLayoutConstraint, self)->_secondItem class], (long)NS_EXTRA(NSLayoutConstraint, self)->_secondAttribute,
+            [[self firstItem] class], (long)NS_EXTRA(NSLayoutConstraint, self)->_firstAttribute, relation, [NS_EXTRA(NSLayoutConstraint, self)->_secondItem class], (long)NS_EXTRA(NSLayoutConstraint, self)->_secondAttribute,
             NS_EXTRA(NSLayoutConstraint, self)->_multiplier, NS_EXTRA(NSLayoutConstraint, self)->_constant, NS_EXTRA(NSLayoutConstraint, self)->_priority];
 }
 

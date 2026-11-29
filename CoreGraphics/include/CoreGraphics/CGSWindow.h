@@ -85,6 +85,9 @@
 -(CGError) setToplevelMinimumSize:(CGSize) minimum maximumSize:(CGSize) maximum;
 // The window's opacity, 0 to 1, for a window system that composites windows.
 -(CGError) setToplevelAlpha:(CGFloat) alpha;
+// the color the window system fills newly exposed parts of the window with before the
+// application draws them (during a resize, for example). A color that is not opaque leaves them as they are.
+-(CGError) setToplevelBackgroundRed:(CGFloat) red green:(CGFloat) green blue:(CGFloat) blue alpha:(CGFloat) alpha;
 
 // The window's own pixels. A process that has no GL surface for the window draws into it with
 // -drawImage:atPoint: and the window shows them. The contents are kept by the window, so they

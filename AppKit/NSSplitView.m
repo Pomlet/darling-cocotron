@@ -30,9 +30,11 @@ CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE SOFTWARE. */
 #import <AppKit/NSWindow.h>
 #import <Foundation/NSKeyedArchiver.h>
 #import <Foundation/NSRaise.h>
+#import <Foundation/NSScanner.h>
 #import <Foundation/NSUserDefaults.h>
 #import <AppKit/NSLayoutConstraint.h>
 #import <objc/runtime.h>
+#include <math.h>
 
 NSString *const NSSplitViewDidResizeSubviewsNotification =
         @"NSSplitViewDidResizeSubviewsNotification";
@@ -154,6 +156,7 @@ NSString *const NSSplitViewWillResizeSubviewsNotification =
 }
 
 - (void) _postNoteDidResize {
+    [self _autosaveSubviewLayoutIfNecessary];
     [[NSNotificationCenter defaultCenter]
             postNotificationName: NSSplitViewDidResizeSubviewsNotification
                           object: self];
@@ -224,25 +227,17 @@ NSString *const NSSplitViewWillResizeSubviewsNotification =
     return NS_EXTRA(NSSplitView, self)->_dividerStyle;
 }
 
-// The autosaved layout is this implementation's own format; Apple does not
-// document its format and applications only name the layout. A defaults array
-// holds, for every divider, the leading subview's length as a fraction of the
-// space not taken by dividers.
+// the autosaved layout is the one macOS writes, a defaults array under "NSSplitView Subview
+// Frames <name>" with one "x, y, width, height, hidden, NO" record per pane, so a layout saved by either reads in
+// the other. Evidence: macOS (Oriel tests/appkit/SplitViewAutosave.m, 7cac37ca3).
 static NSString *autosaveKey(NSString *name) {
-    return [@"NSSplitView Divider Fractions " stringByAppendingString: name];
+    return [@"NSSplitView Subview Frames " stringByAppendingString: name];
 }
 
 - (CGFloat) _lengthOfSubview: (NSView *) view {
     if ([self isSubviewCollapsed: view])
         return 0;
     return [self isVertical] ? NSWidth([view frame]) : NSHeight([view frame]);
-}
-
-- (CGFloat) _spaceForSubviews {
-    NSSize size = [self bounds].size;
-    CGFloat length = [self isVertical] ? size.width : size.height;
-
-    return length - [self dividerThickness] * ([[self _arrangedList] count] - 1);
 }
 
 - (NSString *) autosaveName {
@@ -259,39 +254,64 @@ static NSString *autosaveKey(NSString *name) {
 }
 
 - (void) _restoreDividerPositions {
-    NSUInteger i, count = [[self _arrangedList] count];
-    CGFloat space = [self _spaceForSubviews], position = 0;
+    NSArray *panes = [self _arrangedList];
     NSArray *saved;
 
-    if (NS_EXTRA(NSSplitView, self)->_autosaveName == nil || count < 2 || space <= 0)
+    if (NS_EXTRA(NSSplitView, self)->_autosaveName == nil)
         return;
-    // Each setPosition: below saves the layout again, replacing this entry.
-    saved = [[[[NSUserDefaults standardUserDefaults]
-            arrayForKey: autosaveKey(NS_EXTRA(NSSplitView, self)->_autosaveName)] retain] autorelease];
-    if ([saved count] != count - 1)
+    saved = [[NSUserDefaults standardUserDefaults]
+            arrayForKey: autosaveKey(NS_EXTRA(NSSplitView, self)->_autosaveName)];
+    if ([saved count] == 0 || [saved count] != [panes count])
         return;
-    for (id fraction in saved)
-        if (![fraction isKindOfClass: [NSNumber class]])
+
+    // Every record is checked before any pane moves; another program may have written the defaults.
+    NSMutableArray *frames = [NSMutableArray array];
+    NSMutableArray *hidden = [NSMutableArray array];
+
+    for (id record in saved) {
+        if (![record isKindOfClass: [NSString class]])
             return;
 
-    for (i = 0; i + 1 < count; i++) {
-        position += [[saved objectAtIndex: i] doubleValue] * space;
-        [self setPosition: position ofDividerAtIndex: i];
-        position += [self dividerThickness];
+        NSArray *parts = [record componentsSeparatedByString: @","];
+        double values[4];
+
+        if ([parts count] != 6)
+            return;
+        for (NSUInteger i = 0; i < 4; i++) {
+            NSScanner *scanner = [NSScanner scannerWithString: [parts objectAtIndex: i]];
+
+            if (![scanner scanDouble: &values[i]] || ![scanner isAtEnd] || !isfinite(values[i]))
+                return;
+        }
+        if (values[2] < 0 || values[3] < 0)
+            return;
+        [frames addObject: [NSValue valueWithRect: NSMakeRect(values[0], values[1], values[2], values[3])]];
+        [hidden addObject: [NSNumber numberWithBool: [[parts objectAtIndex: 4] boolValue]]];
     }
+
+    for (NSUInteger i = 0; i < [panes count]; i++) {
+        NSView *pane = [panes objectAtIndex: i];
+
+        [pane setFrame: [[frames objectAtIndex: i] rectValue]];
+        [pane setHidden: [[hidden objectAtIndex: i] boolValue]];
+    }
+    [self setNeedsDisplay: YES];
 }
 
 - (void) _autosaveSubviewLayoutIfNecessary {
-    NSUInteger i, count = [[self _arrangedList] count];
-    CGFloat space = [self _spaceForSubviews];
+    NSArray *panes = [self _arrangedList];
     NSMutableArray *saved;
 
-    if (NS_EXTRA(NSSplitView, self)->_autosaveName == nil || count < 2 || space <= 0)
+    if (NS_EXTRA(NSSplitView, self)->_autosaveName == nil || [panes count] == 0)
         return;
     saved = [NSMutableArray array];
-    for (i = 0; i + 1 < count; i++)
-        [saved addObject: [NSNumber numberWithDouble:
-                        [self _lengthOfSubview: [[self _arrangedList] objectAtIndex: i]] / space]];
+    for (NSView *pane in panes) {
+        NSRect frame = [pane frame];
+
+        [saved addObject: [NSString stringWithFormat: @"%f, %f, %f, %f, %@, NO",
+                frame.origin.x, frame.origin.y, frame.size.width, frame.size.height,
+                [pane isHidden] ? @"YES" : @"NO"]];
+    }
     [[NSUserDefaults standardUserDefaults] setObject: saved
                                               forKey: autosaveKey(NS_EXTRA(NSSplitView, self)->_autosaveName)];
 }
@@ -650,10 +670,15 @@ static const char preferredLengthKey;
     [self _recordPreferredLengthOfSubview: view];
     if (explicit != nil)
         [explicit removeObjectIdenticalTo: view];
-    if (before != nil)
-        [super addSubview: view positioned: NSWindowBelow relativeTo: before];
-    else
-        [super addSubview: view];
+    // with only explicit panes, moving a subview in the arrangement keeps its place among
+    // the subviews. Evidence: Apple, insertArrangedSubview(_:at:): "This change doesn't affect the view's
+    // index in the split view's subviews array."
+    if (explicit == nil || [view superview] != self) {
+        if (before != nil)
+            [super addSubview: view positioned: NSWindowBelow relativeTo: before];
+        else
+            [super addSubview: view];
+    }
     if (explicit != nil)
         [explicit insertObject: view atIndex: MIN((NSUInteger) index, [explicit count])];
     [self setNeedsUpdateConstraints: YES];

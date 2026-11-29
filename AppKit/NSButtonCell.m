@@ -51,6 +51,18 @@ CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE SOFTWARE. */
 // Margin between an image and the Button interior borders
 static const CGFloat kImageMargin = 2.;
 
+// The leading and trailing positions follow the layout direction of the control, or of a cell without one.
+static NSCellImagePosition physicalImagePosition(NSCell *cell, NSCellImagePosition position) {
+    if (position != NSImageLeading && position != NSImageTrailing)
+        return position;
+
+    NSView *view = [cell controlView];
+    NSUserInterfaceLayoutDirection direction = [view isKindOfClass: [NSView class]] ? [view userInterfaceLayoutDirection]
+                                                                                    : [cell userInterfaceLayoutDirection];
+    BOOL rightToLeft = direction == NSUserInterfaceLayoutDirectionRightToLeft;
+    return (position == NSImageLeading) != rightToLeft ? NSImageLeft : NSImageRight;
+}
+
 // The button flags of a keyed archive, the inverse of
 // -_applyButtonCellAppleFlags:flags2:.
 - (unsigned) _buttonCellAppleFlags {
@@ -58,7 +70,7 @@ static const CGFloat kImageMargin = 2.;
     NSInteger highlightsBy = NS_EXTRA(NSButtonCell, self)->_highlightsBy;
     NSInteger showsStateBy = NS_EXTRA(NSButtonCell, self)->_showsStateBy;
 
-    switch (NS_EXTRA(NSButtonCell, self)->_imagePosition) {
+    switch (physicalImagePosition(self, NS_EXTRA(NSButtonCell, self)->_imagePosition)) {
     case NSImageOnly:
         flags |= 0x00400000;
         break;
@@ -1676,7 +1688,7 @@ static NSSize scaledImageSizeInFrameSize(NSSize imageSize, NSSize frameSize,
         titleRect.size.width = whole.size.width;
     }
     BOOL drawImage = YES, drawTitle = YES;
-    NSCellImagePosition imagePosition = [self imagePosition];
+    NSCellImagePosition imagePosition = physicalImagePosition(self, [self imagePosition]);
 
     if ([self isTransparent])
         return;
@@ -1747,6 +1759,52 @@ static NSSize scaledImageSizeInFrameSize(NSSize imageSize, NSSize frameSize,
         break;
     }
 
+    // A button whose image hugs its title places both as one group, aligned like the title.
+    if ([controlView isKindOfClass: [NSButton class]] && [(NSButton *) controlView imageHugsTitle] && image != nil &&
+        [title length] > 0) {
+        if (imagePosition == NSImageLeft || imagePosition == NSImageRight) {
+            const CGFloat gap = 2;
+            CGFloat width = MIN(ceil(titleSize.width), MAX(0, frame.size.width - imageSize.width - gap));
+            CGFloat groupWidth = imageSize.width + gap + width;
+            CGFloat x = frame.origin.x;
+            NSTextAlignment alignment = [self alignment];
+
+            if (alignment == NSNaturalTextAlignment)
+                alignment = [self userInterfaceLayoutDirection] == NSUserInterfaceLayoutDirectionRightToLeft
+                                    ? NSRightTextAlignment
+                                    : NSLeftTextAlignment;
+            if (alignment == NSCenterTextAlignment)
+                x += (frame.size.width - groupWidth) / 2;
+            else if (alignment == NSRightTextAlignment)
+                x += frame.size.width - groupWidth;
+
+            titleRect.size.width = width;
+            if (imagePosition == NSImageLeft) {
+                imageOrigin.x = x;
+                titleRect.origin.x = x + imageSize.width + gap;
+            } else {
+                titleRect.origin.x = x;
+                imageOrigin.x = x + width + gap;
+            }
+        } else if (imagePosition == NSImageAbove || imagePosition == NSImageBelow) {
+            CGFloat height = MIN(ceil(titleSize.height), MAX(0, frame.size.height - imageSize.height));
+            CGFloat y = frame.origin.y + floor((frame.size.height - height - imageSize.height) / 2);
+            BOOL imageAtTop = imagePosition == NSImageAbove;
+
+            if ([controlView isFlipped])
+                imageAtTop = !imageAtTop;
+
+            titleRect.size.height = height;
+            if (imageAtTop) {
+                titleRect.origin.y = y;
+                imageOrigin.y = y + height;
+            } else {
+                imageOrigin.y = y;
+                titleRect.origin.y = y + imageSize.height;
+            }
+        }
+    }
+
     if (![self isBordered]) {
         if ([self isVisuallyHighlighted]) {
             [[NSColor whiteColor] setFill];
@@ -1801,7 +1859,7 @@ static NSSize scaledImageSizeInFrameSize(NSSize imageSize, NSSize frameSize,
     } else {
         titleSize = [title size];
     }
-    switch (NS_EXTRA(NSButtonCell, self)->_bezelStyle == NSDisclosureBezelStyle ? NSImageOnly : [self imagePosition]) {
+    switch (NS_EXTRA(NSButtonCell, self)->_bezelStyle == NSDisclosureBezelStyle ? NSImageOnly : physicalImagePosition(self, [self imagePosition])) {
 
     case NSNoImage:
         result = titleSize;
@@ -1875,7 +1933,7 @@ static NSSize scaledImageSizeInFrameSize(NSSize imageSize, NSSize frameSize,
     BOOL isSwitch = [[image name] isEqualToString: @"NSSwitch"];
     BOOL isRadio = [[image name] isEqualToString: @"NSRadioButton"];
 
-    if ((isSwitch || isRadio) && [self imagePosition] == NSImageLeft) {
+    if ((isSwitch || isRadio) && physicalImagePosition(self, [self imagePosition]) == NSImageLeft) {
         NSEdgeInsets insets = [self _toggleAlignmentInsets];
 
         // QUIRK: the cell of a check box or radio button is as wide as the title plus the padding above and the
