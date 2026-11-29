@@ -514,8 +514,9 @@ static void runPendingSourcesDuringDrag(NSTimeInterval budget) {
 - (void) _windowWasOrderedOut: (NSWindow *) window;
 @end
 
-// The guide of a titled window's content layout rect, in its content view's coordinates. The window
-// sets it; layout reads it and places nothing on it.
+// the guide of a titled window's content layout rect, owned by its frame view as on
+// macOS, so it stays the same object when the content view is replaced. The window sets it; layout reads
+// it and places nothing on it.
 @interface _NSWindowContentLayoutGuide : NSLayoutGuide {
 @public
     NSWindow *_window;
@@ -525,14 +526,14 @@ static void runPendingSourcesDuringDrag(NSTimeInterval budget) {
 @implementation _NSWindowContentLayoutGuide
 
 - (NSView *) owningView {
-    return [_window contentView];
+    return [_window _backgroundView];
 }
 
 - (NSRect) frame {
-    NSView *contentView = [_window contentView];
-    if (contentView == nil)
+    NSView *frameView = [self owningView];
+    if (frameView == nil)
         return NSZeroRect;
-    return [contentView convertRect: [_window contentLayoutRect] fromView: nil];
+    return [frameView convertRect: [_window contentLayoutRect] fromView: nil];
 }
 
 - (void) setFrame: (NSRect) frame {
@@ -3286,7 +3287,7 @@ static NSRect constrainRectToScreen(NSRect rect, NSScreen *screen) {
 - (void) layoutIfNeeded {
     [self _fitContentSizeToConstraints];
     [self updateConstraintsIfNeeded];
-    [_contentView _layoutSubtreeIfNeeded];
+    [_backgroundView _layoutSubtreeIfNeeded];
 }
 
 - (void) display {
@@ -5744,11 +5745,10 @@ static const NSTimeInterval FullScreenConfirmationTimeout = 3.0;
     return result;
 }
 
-// A window without a title bar lays its content out against the content view itself (Oriel
-// 732db7967 used the window's frame view, which upstream layout does not reach).
+// A window without a title bar answers its frame view, as macOS does.
 - (id) contentLayoutGuide {
     if (!(NS_EXTRA(NSWindow, self)->_styleMask & NSWindowStyleMaskTitled))
-        return [self contentView];
+        return _backgroundView;
 
     if (NS_EXTRA(NSWindow, self)->_contentLayoutGuide == nil) {
         _NSWindowContentLayoutGuide *guide = [[_NSWindowContentLayoutGuide alloc] init];

@@ -1,7 +1,7 @@
 // Copyright (C) 2026 Lubos Dolezel
 // A titled window's contentLayoutGuide is a layout guide over its content layout rect, owned by the
-// content view; constraints against it place views like constraints against that rect. A window
-// without a title bar returns its content view.
+// frame view; constraints against it place views like constraints against that rect. A window
+// without a title bar returns its frame view.
 #import <Cocoa/Cocoa.h>
 #include <stdio.h>
 
@@ -21,8 +21,8 @@ int main(void)
         NSLayoutGuide *guide = [window contentLayoutGuide];
         CHECK([guide isKindOfClass:[NSLayoutGuide class]]);
         CHECK([window contentLayoutGuide] == guide);
-        CHECK([guide owningView] == content);
-        CHECK(NSEqualRects([guide frame], [content bounds]));
+        CHECK([guide owningView] == [content superview]);
+        CHECK(NSEqualRects([content convertRect:[guide frame] fromView:[guide owningView]], [content bounds]));
 
         NSView *child = [[[NSView alloc] initWithFrame:NSZeroRect] autorelease];
         [child setTranslatesAutoresizingMaskIntoConstraints:NO];
@@ -41,7 +41,7 @@ int main(void)
         NSWindow *borderless = [[NSWindow alloc] initWithContentRect:NSMakeRect(0, 0, 100, 100)
                                                             styleMask:NSWindowStyleMaskBorderless
                                                               backing:NSBackingStoreBuffered defer:YES];
-        CHECK([borderless contentLayoutGuide] == [borderless contentView]);
+        CHECK([borderless contentLayoutGuide] == [[borderless contentView] superview]);
 
         [window release];
         [borderless release];

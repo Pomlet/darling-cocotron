@@ -237,6 +237,7 @@ private:
         passGeneration = DarlingLayoutGeneration(root);
         constraints = [[NSMutableArray alloc] init];
         collect(root);
+        collectFromAncestors();
         findRelevant();
     }
 
@@ -276,8 +277,11 @@ private:
                 [constraints addObject:constraint];
         NSMutableArray *viewGuides = [NSMutableArray arrayWithArray:[view layoutGuides]];
         NSWindow *window = [view window];
-        if ([window contentView] == view && [window _contentLayoutGuideIfMade] != nil)
-            [viewGuides addObject:[window _contentLayoutGuideIfMade]];
+        // The frame view owns the content guide; a pass rooted at the content view still reaches it.
+        NSLayoutGuide *contentGuide = [window _contentLayoutGuideIfMade];
+        if (contentGuide != nil && ([contentGuide owningView] == view ||
+                                    ([window contentView] == view && !seen.count([contentGuide owningView]))))
+            [viewGuides addObject:contentGuide];
         if ([view _safeAreaLayoutGuideIfMade] != nil)
             [viewGuides addObject:[view _safeAreaLayoutGuideIfMade]];
         for (NSLayoutGuide *guide in viewGuides) {
@@ -286,6 +290,17 @@ private:
             guides.push_back(guide);
         }
         for (NSView *child in [view subviews]) collect(child);
+    }
+
+    // an ancestor holds the constraints between a subtree's views and a guide it owns,
+    // such as the window's content guide; those that only relate items of the subtree take part in its pass.
+    void collectFromAncestors() {
+        auto inSubtree = [&](id item) { return item == nil || seen.count(item); };
+        for (NSView *view = [root superview]; view != nil; view = [view superview])
+            for (NSLayoutConstraint *constraint in [view constraints])
+                if (![constraint isKindOfClass:[_NSViewIntrinsicSizeConstraint class]] &&
+                    inSubtree([constraint firstItem]) && inSubtree([constraint secondItem]))
+                    [constraints addObject:constraint];
     }
 
     // the views whose geometry can matter to the pass: the root, views laid out with
@@ -479,11 +494,17 @@ private:
             generatedOwner = guide;
             generatedOrdinal = 0;
             NSView *owner = [guide owningView];
-            if (hasFixedLayoutFrame(guide) && owner != nil && seen.count(owner)) {
+            if (hasFixedLayoutFrame(guide) && owner != nil) {
                 // Held at its current insets from the owning view, so it follows the owner's size
-                // while the owner is being fitted. y runs downwards in the solver.
+                // while the owner is being fitted; an owner outside the subtree holds it to the root.
+                // y runs downwards in the solver.
+                NSRect frame = [guide frame];
+                if (!seen.count(owner)) {
+                    frame = [root convertRect:frame fromView:owner];
+                    owner = root;
+                }
                 Geometry &p = geometry.at(owner);
-                NSRect frame = [guide frame], bounds = [owner bounds];
+                NSRect bounds = [owner bounds];
                 double left = NSMinX(frame) - NSMinX(bounds), right = NSMaxX(bounds) - NSMaxX(frame);
                 double top = [owner isFlipped] ? NSMinY(frame) - NSMinY(bounds) : NSMaxY(bounds) - NSMaxY(frame);
                 double bottom = [owner isFlipped] ? NSMaxY(bounds) - NSMaxY(frame) : NSMinY(frame) - NSMinY(bounds);
