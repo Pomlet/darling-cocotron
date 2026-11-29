@@ -24,6 +24,7 @@ CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE SOFTWARE. */
 #import <AppKit/NSImageView.h>
 #import <AppKit/NSRaise.h>
 #import <objc/runtime.h>
+#include <math.h>
 
 static char contentTintColorKey;
 
@@ -68,7 +69,10 @@ static char contentTintColorKey;
     return self;
 }
 
+// the factory requires an image. Evidence: macOS (Oriel tests/appkit/NSImageViewSizing.m,
+// 614c69845); the SDK declares the parameter nonnull.
 + (NSImageView *) imageViewWithImage: (NSImage *) image {
+    NSParameterAssert(image != nil);
     return [[[self alloc] initWithImage: image] autorelease];
 }
 
@@ -140,9 +144,11 @@ static char contentTintColorKey;
     if ([self imageFrameStyle] != NSImageFrameNone)
         return NSMakeSize(NSViewNoIntrinsicMetric, NSViewNoIntrinsicMetric);
 
-    NSImage *image = [self image];
+    // whole points, rounded up. Evidence: macOS (Oriel tests/appkit/NSImageViewSizing.m,
+    // f529a9cf3: a 100.5 by 70.25 image gives 101 by 71).
+    NSSize size = [[self image] size];
 
-    return image != nil ? [image size] : NSZeroSize;
+    return NSMakeSize(ceil(size.width), ceil(size.height));
 }
 
 - (NSImageScaling) imageScaling {
@@ -171,9 +177,14 @@ static char contentTintColorKey;
     [_cell setEditable: flag];
 }
 
+// the intrinsic size is invalidated only when the image or frame style changes.
+// Evidence: macOS (Oriel tests/appkit/NSImageViewSizing.m, f529a9cf3).
 - (void) setImage: (NSImage *) image {
+    BOOL changed = [_cell image] != image;
+
     [_cell setImage: image];
-    [self invalidateIntrinsicContentSize];
+    if (changed)
+        [self invalidateIntrinsicContentSize];
     [self setNeedsDisplay: YES];
 }
 
@@ -198,8 +209,11 @@ static char contentTintColorKey;
 }
 
 - (void) setImageFrameStyle: (NSImageFrameStyle) frameStyle {
+    BOOL changed = [_cell imageFrameStyle] != frameStyle;
+
     [_cell setImageFrameStyle: frameStyle];
-    [self invalidateIntrinsicContentSize];
+    if (changed)
+        [self invalidateIntrinsicContentSize];
     [self setNeedsDisplay: YES];
 }
 

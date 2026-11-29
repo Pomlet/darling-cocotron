@@ -1668,9 +1668,8 @@ static void releasePatternInfo(void *info) {
 }
 
 // QUIRK: the effects change a color the way a control's pressed, rolled-over and disabled states
-// do, by numbers macOS does not document. Pressed is about c * 0.92 - 0.08 per RGB channel with the
-// alpha moved 59% of the way to opaque, deep pressed and rollover about c * 0.86 - 0.14 with an
-// opaque alpha, disabled 0.35 of the alpha; fitted to the results of macOS 10.14.4 and 26.7.3 for
+// do, by numbers macOS does not document. For an opaque color, pressed is about c * 0.92 - 0.08 per
+// RGB channel, deep pressed and rollover about c * 0.86 - 0.14, disabled 0.35 of the alpha; fitted to the results of macOS 10.14.4 and 26.7.3 for
 // sRGB and system colors in the Aqua appearance, within 0.01. The result is a dynamic (catalog)
 // color, as on macOS, so it follows the appearance of what it is applied to.
 // Evidence: black-box observation (tier 2, MAC-EVIDENCE V615, probe v615_color_values.m).
@@ -1718,18 +1717,18 @@ static NSColor *colorWithEffect(NSColor *color, NSColorSystemEffect effect, BOOL
     if (dark)
         return colorWithDarkEffect(r, g, b, a, effect);
 
-    CGFloat slope = 1.0, offset = 0.0, alpha = a;
+    CGFloat slope = 1.0, offset = 0.0, alpha = a, amount = 0.0;
     switch (effect) {
     case NSColorSystemEffectPressed:
         slope = 0.9226;
         offset = -0.0795;
-        alpha = a + (1.0 - a) * 0.59;
+        amount = 0.08;
         break;
     case NSColorSystemEffectDeepPressed:
     case NSColorSystemEffectRollover:
         slope = 0.8598;
         offset = -0.1422;
-        alpha = 1.0;
+        amount = 0.14;
         break;
     case NSColorSystemEffectDisabled:
         alpha = a * 0.35;
@@ -1738,6 +1737,18 @@ static NSColor *colorWithEffect(NSColor *color, NSColorSystemEffect effect, BOOL
     default:
         break;
     }
+
+    // QUIRK: a translucent color keeps its premultiplied RGB scaled by 1 - amount, without the
+    // offset, and its alpha becomes a * (1 - amount) + 2 * amount (at most opaque).
+    // Evidence: Oriel 509a930f0's macOS sRGB samples of (0.2, 0.4, 0.6, 0.5); agrees with the
+    // translucent black samples above.
+    // Test: tests/appkit/SystemColorEffect.m
+    if (amount > 0.0 && a < 1.0)
+        return constantRGB(quantizedComponent(r * a * (1.0 - amount)), quantizedComponent(g * a * (1.0 - amount)),
+                           quantizedComponent(b * a * (1.0 - amount)),
+                           quantizedComponent(a * (1.0 - amount) + 2.0 * amount));
+    if (amount > 0.0)
+        alpha = 1.0;
     return constantRGB(MAX(0.0, r * slope + offset), MAX(0.0, g * slope + offset),
                        MAX(0.0, b * slope + offset), alpha);
 }

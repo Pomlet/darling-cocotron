@@ -38,6 +38,7 @@ CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE SOFTWARE. */
 #import <AppKit/NSPasteboard.h>
 #import "NSPasteboardAliases.h"
 #import <AppKit/NSRaise.h>
+#import <CoreGraphics/CoreGraphicsPrivate.h>
 #import <Foundation/NSKeyedArchiver.h>
 #include <math.h>
 
@@ -2001,9 +2002,23 @@ static NSUInteger scaledRepCacheBytes(NSArray *cache) {
 }
 
 - (NSImageDrawingCache *) _drawingHandlerCache {
-    if (NS_EXTRA(NSImage, self)->_drawingHandlerRepCache == nil)
-        NS_EXTRA(NSImage, self)->_drawingHandlerRepCache = [NSImageDrawingCache new];
-    return NS_EXTRA(NSImage, self)->_drawingHandlerRepCache;
+    // Threads that draw one image share its cache.
+    @synchronized(self) {
+        if (NS_EXTRA(NSImage, self)->_drawingHandlerRepCache == nil)
+            NS_EXTRA(NSImage, self)->_drawingHandlerRepCache = [NSImageDrawingCache new];
+        return NS_EXTRA(NSImage, self)->_drawingHandlerRepCache;
+    }
+}
+
+// a drawing handler's raster is reused for any destination of the same density and color
+// space, not only the context it was drawn for. The density is in the destination transform; color spaces
+// compare by value. Evidence: macOS (Oriel tests/appkit/ImageDrawingCache.m,
+// 159c0c380); Apple: "If the pixel density or color space of the destination graphics context changes, though,
+// the image representation throws away any caches".
+static id drawingDestinationKey(NSGraphicsContext *context) {
+    id space = [(id) CGContextCopyDeviceColorSpace([context CGContext]) autorelease];
+
+    return space ?: (id) context;
 }
 
 // Nine-part drawing. The cap insets cut the image into four corners, four edges and a centre.
@@ -2199,7 +2214,7 @@ static NSUInteger scaledRepCacheBytes(NSArray *cache) {
                         NS_EXTRA(NSImage, self)->_cacheMode != NSImageCacheNever &&
                         [NSGraphicsContext currentContext] != nil) {
                         drawingCacheKey = @[
-                            uncached, [NSGraphicsContext currentContext],
+                            uncached, drawingDestinationKey([NSGraphicsContext currentContext]),
                             [NSValue valueWithRect: source], [NSValue valueWithRect: rect],
                             [NSValue valueWithSize: [self size]],
                             [NSValue valueWithSize: uncachedSize],

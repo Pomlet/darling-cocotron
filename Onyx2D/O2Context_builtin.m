@@ -269,6 +269,9 @@ static void O2ContextClearSavedClips(O2Context_builtin *self);
                                              blur: 0.
                                             color: nil];
     O2GStateSetAlpha(O2ContextCurrentGState(self), 1.);
+    // the clip applies once, when the completed layer is composited.
+    // Evidence: macOS (Oriel tests/appkit/ViewOffscreenPixels.m, 29983c97c).
+    O2ContextResetClip(self);
 }
 
 - (void) endTransparencyLayer {

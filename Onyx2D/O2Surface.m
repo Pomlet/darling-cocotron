@@ -710,7 +710,9 @@ static int bitsPerPixelForParameters(size_t bitsPerComponent,
     // Both local rejection and superclass initialization failure call dealloc.
     // Establish the mutex before either path can destroy it.
     pthread_mutex_init(&_lock, NULL);
-    if (width > SIZE_MAX / (size_t)bitsPerPixel) {
+    // An empty surface has no pixels to draw into, and pixel coordinates are ints.
+    if (width == 0 || height == 0 || width > INT_MAX || height > INT_MAX ||
+        width > SIZE_MAX / (size_t)bitsPerPixel) {
         [self release];
         return nil;
     }
@@ -719,7 +721,9 @@ static int bitsPerPixelForParameters(size_t bitsPerComponent,
     if (bytes == NULL && effectiveRowBytes < minimumRowBytes)
         effectiveRowBytes = minimumRowBytes;
     if ((bytes != NULL && bytesPerRow < minimumRowBytes) ||
-        (effectiveRowBytes != 0 && height > SIZE_MAX / effectiveRowBytes)) {
+        (effectiveRowBytes != 0 && height > SIZE_MAX / effectiveRowBytes) ||
+        // Owned storage is an NSMutableData, whose length stays below 2 GiB.
+        (bytes == NULL && effectiveRowBytes * height >= 0x80000000ULL)) {
         [self release];
         return nil;
     }
