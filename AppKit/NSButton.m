@@ -31,6 +31,7 @@ CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE SOFTWARE. */
 #import <AppKit/NSWindow.h>
 #import <AppKit/NSGraphicsContext.h>
 #import <QuartzCore/CALayer.h>
+#import <objc/runtime.h>
 
 @interface NSButtonCell (NSButtonBorderTracking)
 - (void) _setMouseInside: (BOOL) inside;
@@ -174,6 +175,28 @@ static NSString *const NSButtonBorderTrackingKey = @"NSButtonBorderTracking";
         [NS_EXTRA(NSButton, self)->_contentLayer release];
     }
     [super dealloc];
+}
+
+static BOOL overrides(Class class, Class base, SEL selector) {
+    return class_getMethodImplementation(class, selector) != class_getMethodImplementation(base, selector);
+}
+
+// standard controls update their layers unless their drawing is overridden
+// (AppKit release notes for macOS 10.12 and earlier). This button's bezel is drawn by -drawRect:, so
+// only a layer-backed subclass that implements -updateLayer itself takes that path; its cell still
+// draws the title above. Evidence: Microsoft AutoUpdate's notice button paints its blue fill there.
+// Test: tests/appkit/LayerButtonPixels.m
+- (BOOL) wantsUpdateLayer {
+    Class cell = [[self cell] class];
+
+    return ([self wantsLayer] || [self layer] != nil) &&
+           overrides([self class], [NSButton class], @selector(updateLayer)) &&
+           !overrides([self class], [NSButton class], @selector(drawRect:)) &&
+           !overrides(cell, [NSButtonCell class], @selector(drawWithFrame:inView:)) &&
+           !overrides(cell, [NSButtonCell class], @selector(drawInteriorWithFrame:inView:)) &&
+           !overrides(cell, [NSButtonCell class], @selector(drawBezelWithFrame:inView:)) &&
+           !overrides(cell, [NSButtonCell class], @selector(drawTitle:withFrame:inView:)) &&
+           !overrides(cell, [NSButtonCell class], @selector(drawImage:withFrame:inView:));
 }
 
 // a button that updates its layer itself (-wantsUpdateLayer) still shows its

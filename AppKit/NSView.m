@@ -107,6 +107,7 @@ const NSViewFullScreenModeOptionKey NSFullScreenModeAllScreens =
 - (void) _createLayersInTreeIfNeeded;
 - (void) _removeLayerBackedViewsFromTree;
 - (void) _createLayerContextIfNeeded;
+- (void) _drawContentOverUpdatedLayer;
 @end
 
 @interface CALayer (NSViewUpdateLayerRendering)
@@ -1441,6 +1442,7 @@ static void drawUpdatedLayer(NSView *view, CGContextRef port) {
         [view _createLayersInTreeIfNeeded];
     drawInAppearance(view, ^{
         [view updateLayer];
+        [view _drawContentOverUpdatedLayer];
     });
 
     NSMutableArray *subviewLayers = [NSMutableArray array];
