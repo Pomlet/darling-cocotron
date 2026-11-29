@@ -1591,7 +1591,8 @@ static void applicationDelegateNotifications(NSDelegateNotification notes[16]) {
 
 // with ORIEL_VIEW_DUMP naming a directory, SIGUSR2 writes the view tree of
 // every window there, one file per window number, from the main queue. tools/word-session views
-// sends the signal.
+// sends the signal once the file "enabled" there is newer than the process, since SIGUSR2 otherwise
+// terminates it.
 static void installViewDump(void) {
     const char *directory = getenv("ORIEL_VIEW_DUMP");
 
@@ -1620,6 +1621,7 @@ static void installViewDump(void) {
         [pool release];
     });
     dispatch_resume(source);
+    [[NSData data] writeToFile: [path stringByAppendingPathComponent: @"enabled"] atomically: NO];
 }
 
 - (void) finishLaunching {
