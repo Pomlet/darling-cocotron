@@ -62,7 +62,12 @@ CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE SOFTWARE. */
 #import <objc/message.h>
 #import <pthread.h>
 #include <notify.h>
+#include <signal.h>
 #include <mach-o/dyld_priv.h>
+
+@interface NSView (NSViewSubtreeDescription)
+- (NSString *) _subtreeDescription;
+@end
 
 @interface NSApplication (AppearancePrivate)
 - (void) _systemAppearanceDidChange;
@@ -1584,6 +1589,39 @@ static void applicationDelegateNotifications(NSDelegateNotification notes[16]) {
     return NS_EXTRA(NSApplication, self)->_finishedLaunching;
 }
 
+// with ORIEL_VIEW_DUMP naming a directory, SIGUSR2 writes the view tree of
+// every window there, one file per window number, from the main queue. tools/word-session views
+// sends the signal.
+static void installViewDump(void) {
+    const char *directory = getenv("ORIEL_VIEW_DUMP");
+
+    if (directory == NULL || *directory == '\0')
+        return;
+
+    NSString *path = [[NSString alloc] initWithUTF8String: directory];
+    dispatch_source_t source = dispatch_source_create(DISPATCH_SOURCE_TYPE_SIGNAL, SIGUSR2, 0,
+                                                      dispatch_get_main_queue());
+
+    signal(SIGUSR2, SIG_IGN);
+    dispatch_source_set_event_handler(source, ^{
+        NSAutoreleasePool *pool = [NSAutoreleasePool new];
+
+        for (NSWindow *window in [NSApp windows]) {
+            NSView *top = [[window contentView] superview] ?: [window contentView];
+            NSString *text = [NSString stringWithFormat: @"%@ %p f=%@ visible=%d level=%ld\n%@",
+                                       [window class], window, NSStringFromRect([window frame]),
+                                       [window isVisible], (long) [window level],
+                                       [top _subtreeDescription] ?: @""];
+            NSString *file = [path stringByAppendingPathComponent:
+                    [NSString stringWithFormat: @"window-%ld.txt", (long) [window windowNumber]]];
+
+            [text writeToFile: file atomically: YES encoding: NSUTF8StringEncoding error: NULL];
+        }
+        [pool release];
+    });
+    dispatch_resume(source);
+}
+
 - (void) finishLaunching {
     // The launch notifications are delivered once. Applications may call
     // this themselves before -run, which calls it as well.
@@ -1591,6 +1629,7 @@ static void applicationDelegateNotifications(NSDelegateNotification notes[16]) {
         return;
     NS_EXTRA(NSApplication, self)->_finishedLaunching = YES;
     launchActivationPending = YES;
+    installViewDump();
 
     NSAutoreleasePool *pool = [NSAutoreleasePool new];
 

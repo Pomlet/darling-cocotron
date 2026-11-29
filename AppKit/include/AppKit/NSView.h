@@ -143,6 +143,9 @@ APPKIT_EXPORT const NSViewFullScreenModeOptionKey NSFullScreenModeAllScreens;
         NSRect _visibleRect;
         // where the view's subviews may paint, in its coordinates.
         NSRect _paintRect;
+        // display-pass draws and the last area drawn, for -_subtreeDescription.
+        NSUInteger _displayCount;
+        NSRect _lastDisplayRect;
         NSFocusRingType _focusRingType;
 
         BOOL _wantsLayer;

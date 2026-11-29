@@ -73,6 +73,8 @@ CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE SOFTWARE. */
 #import "DarlingLayout.h"
 #import "NSGraphics-Private.h"
 #import <AppKit/NSToolTipWindow.h>
+#import <AppKit/NSButton.h>
+#import <AppKit/NSAttributedString.h>
 
 @class IBMetricsTable;
 
@@ -4224,6 +4226,8 @@ static void displaySubviewsInRect(NSView *self, NSRect rect) {
     else if ([self canDraw]) {
         // This view must be locked/unlocked prior to drawing subviews otherwise
         // gState changes may affect subviews.
+        NS_EXTRA(NSView, self)->_displayCount++;
+        NS_EXTRA(NSView, self)->_lastDisplayRect = rect;
         [self lockFocus];
 
         NSGraphicsContext *context = [NSGraphicsContext currentContext];
@@ -4831,6 +4835,63 @@ static CGFloat backingScaleFactor(NSView *view) {
 - (NSString *) description {
     return [NSString stringWithFormat: @"<%@[%p] frame: %@>", [self class],
                                        self, NSStringFromRect(_frame)];
+}
+
+// macOS's private debugging aid, one line per view of the subtree. It reads
+// only stored state, so it does not lay out or draw. tools/word-session views calls it in Word.
+static void describeSubtree(NSView *view, NSUInteger depth, NSMutableString *result) {
+    [result appendFormat: @"%*s%@ %p f=%@", (int) depth * 2, "", [view class], view,
+                          NSStringFromRect([view frame])];
+    if ([view isHidden])
+        [result appendString: @" hidden"];
+    if ([view alphaValue] < 1)
+        [result appendFormat: @" alpha=%g", [view alphaValue]];
+    if ([view clipsToBounds])
+        [result appendString: @" clips"];
+    if (![view translatesAutoresizingMaskIntoConstraints])
+        [result appendString: @" autolayout"];
+    if ([view isOpaque])
+        [result appendString: @" opaque"];
+    if (NS_EXTRA(NSView, view)->_displayCount != 0)
+        [result appendFormat: @" draws=%lu last=%@", (unsigned long) NS_EXTRA(NSView, view)->_displayCount,
+                              NSStringFromRect(NS_EXTRA(NSView, view)->_lastDisplayRect)];
+    if ([view isKindOfClass: [NSControl class]]) {
+        NSFont *font = [(NSControl *) view font];
+        NSString *text = [view isKindOfClass: [NSButton class]] ? [(NSButton *) view title]
+                                                                : [(NSControl *) view stringValue];
+
+        if (font != nil)
+            [result appendFormat: @" font=%@/%g", [font fontName], [font pointSize]];
+        if ([text length] > 40)
+            text = [[text substringToIndex: 40] stringByAppendingString: @"…"];
+        if ([text length] != 0)
+            [result appendFormat: @" text=\"%@\"", text];
+
+        // A text with several fonts lists where each font starts.
+        NSAttributedString *styled = [view isKindOfClass: [NSButton class]] ? nil
+                                                                            : [(NSControl *) view attributedStringValue];
+        NSUInteger index = 0;
+
+        while (index < [styled length]) {
+            NSRange run;
+            NSFont *runFont = [styled attribute: NSFontAttributeName atIndex: index effectiveRange: &run];
+
+            if (run.length == [styled length])
+                break;
+            [result appendFormat: @" run@%lu=%@/%g", (unsigned long) index, [runFont fontName], [runFont pointSize]];
+            index = NSMaxRange(run);
+        }
+    }
+    [result appendString: @"\n"];
+    for (NSView *child in [view subviews])
+        describeSubtree(child, depth + 1, result);
+}
+
+- (NSString *) _subtreeDescription {
+    NSMutableString *result = [NSMutableString string];
+
+    describeSubtree(self, 0, result);
+    return result;
 }
 
 // XXX: this probably shouldn't be here, but it's a convenient way for CALayers to request a re-render
