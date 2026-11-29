@@ -38,8 +38,8 @@
 //  - Small images are packed into shared "ZZZZPackedAsset" renditions (layout
 //    1004); an image's own rendition (layout 1003) then has a link record
 //    (TLV 1010, starting with the bytes "KLNI") with the frame within the
-//    packed image (top-left origin) and the attribute/value pairs of the
-//    packed rendition's key.
+//    packed image (bottom-left origin, see docs/coreui-lossless-bitmaps.md)
+//    and the attribute/value pairs of the packed rendition's key.
 //  - A PDF rendition (layout 9) holds the PDF in a "DWAR" record after a flags
 //    word and a length.
 
@@ -607,8 +607,12 @@ static NSBitmapImageRep *bitmapFromPixels(NSData *pixels, size_t stride, uint32_
         decoded = [NSArray arrayWithObjects: pixels, [NSNumber numberWithUnsignedLong: stride], nil];
         [_packedImages setObject: decoded forKey: cacheKey];
     }
+    // the frame is measured from the bottom; the rows are top first.
+    uint32_t packedHeight = le32(packed->value.bytes + 16);
+    if (height > packedHeight || y > packedHeight - height)
+        return nil;
     return bitmapFromPixels([decoded objectAtIndex: 0], [[decoded objectAtIndex: 1] unsignedLongValue],
-                            le32(packed->value.bytes + 24), x, y, width, height, scale);
+                            le32(packed->value.bytes + 24), x, packedHeight - y - height, width, height, scale);
 }
 
 - (NSImageRep *) _representation: (NSAssetCatalogRendition *) rendition format: (const KeyFormat *) format {

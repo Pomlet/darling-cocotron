@@ -98,6 +98,10 @@ static void test_bundle_images(const char *car) {
     CHECK(sizeIs(translucent, 12, 12));
     CHECK(hasBitmap(translucent, 12, 12));
     CHECK(pixelIs(render(translucent), 10, 10, 0, 128, 0, 128));
+    // read from the top, the packed image's frame in its 20-row shared image would be 4 rows
+    // off, and one edge would come out clear.
+    CHECK(pixelIs(render(translucent), 1, 1, 0, 128, 0, 128));
+    CHECK(pixelIs(render(translucent), 1, 18, 0, 128, 0, 128));
 
     NSImage *gray = [bundle imageForResource: @"Gray"];
     CHECK(sizeIs(gray, 16, 16));
