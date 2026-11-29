@@ -2670,6 +2670,12 @@ static NSString *menuBarStylePreference(void) {
     return result;
 }
 
+// where the window holds its content view, in its frame view, also when the
+// content view is laid out with constraints. Used by DarlingLayout.
+- (NSRect) _contentViewFrame {
+    return contentRectInFrame(self, (NSRect) {NSZeroPoint, _frame.size});
+}
+
 - (NSRect) contentRectForFrameRect: (NSRect) frameRect {
     return contentRectInFrame(self, frameRect);
 }

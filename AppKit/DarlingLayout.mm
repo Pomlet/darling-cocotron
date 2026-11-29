@@ -27,6 +27,7 @@
 @interface NSWindow (DarlingLayout)
 - (NSLayoutGuide *) _contentLayoutGuideIfMade;
 - (uint64_t *) _layoutGenerationStorage;
+- (NSRect) _contentViewFrame;
 @end
 
 @interface NSView (DarlingLayoutSafeArea)
@@ -477,6 +478,16 @@ private:
                     rootSize.push_back(g.width == bounds.size.width);
                     rootSize.push_back(g.height == bounds.size.height);
                 }
+            } else if (mode == LayoutMode && [[view window] contentView] == view && [view superview] != nil) {
+                // the window holds its content view at the content rect even when
+                // the view is laid out with constraints, so centring a subview in it moves the subview.
+                // Its size gives way, as the root's does, to required constraints of its content.
+                // Evidence: Microsoft AutoUpdate's notice window centres its stack this way.
+                // Test: tests/appkit/WindowContentViewConstraints.m
+                NSRect frame = solverRect([[view superview] convertRect:[[view window] _contentViewFrame] toView:root]);
+                add(g.x == frame.origin.x); add(g.y == frame.origin.y);
+                add((g.width == frame.size.width) | rootSizeStrength);
+                add((g.height == frame.size.height) | rootSizeStrength);
             } else if ([view translatesAutoresizingMaskIntoConstraints] && [view superview] &&
                        seen.count([view superview])) {
                 autoresizing(view, g);
