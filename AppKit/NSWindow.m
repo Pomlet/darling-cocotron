@@ -1402,12 +1402,12 @@ static NSString *menuBarStylePreference(void) {
     return _initialFirstResponder;
 }
 
-- (void) removeObserver: (NSNotificationName) name selector: (SEL) selector {
-    if ([[self delegate] respondsToSelector: selector]) {
-        [[NSNotificationCenter defaultCenter] removeObserver: [self delegate]
-                                                        name: name
-                                                      object: self];
-    }
+// unconditional, as a delegate may stop responding after it was registered: Microsoft Word's
+// CUIDocumentShellWindowDelegate forwards to an inner delegate, and kept its stale registration otherwise.
+- (void) removeObserver: (NSNotificationName) name {
+    [[NSNotificationCenter defaultCenter] removeObserver: [self delegate]
+                                                    name: name
+                                                  object: self];
 }
 
 - (void) addObserver: (NSNotificationName) name selector: (SEL) selector {
@@ -1480,7 +1480,7 @@ static NSString *menuBarStylePreference(void) {
     @autoreleasepool {
         if ([self delegate] != nil) {
             for (struct note *note = &notes[0]; note->name != nil; note++) {
-                [self removeObserver: note->name selector: note->selector];
+                [self removeObserver: note->name];
             }
         }
 
