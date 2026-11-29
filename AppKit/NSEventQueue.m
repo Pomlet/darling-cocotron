@@ -437,6 +437,9 @@ CGEventRef _NSEventCreateCGEvent(NSEvent *event, CGFloat mainScreenMaxY) {
 NSEvent *_NSEventCreateFromCGEvent(CGEventRef cgEvent) {
     CGEventType type = CGEventGetType(cgEvent);
     NSEventModifierFlags flags = (NSEventModifierFlags) CGEventGetFlags(cgEvent);
+    // The user's key mapping applies to the keyboard, not to events an application made.
+    if (CGEventGetIntegerValueField(cgEvent, kCGEventSourceStateID) == kCGEventSourceStateHIDSystemState)
+        flags = [[NSDisplay currentDisplay] mappedModifierFlags: flags];
     NSTimeInterval timestamp = CGEventGetTimestamp(cgEvent) / 1e9;
     NSEvent *result = nil;
 

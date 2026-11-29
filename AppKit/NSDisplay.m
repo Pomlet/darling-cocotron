@@ -553,6 +553,32 @@ static void displaysReconfigured(CGDirectDisplayID display, CGDisplayChangeSumma
     return NO;
 }
 
+// NSModifierFlagMapping names the flag each physical Control and Option key stands for (by default the
+// left Control key is Command). The device bits of the flags tell the left and right keys apart; flags
+// without them count as the left key.
+- (NSEventModifierFlags) mappedModifierFlags: (NSEventModifierFlags) flags {
+    static const struct {
+        NSEventModifierFlags flag, leftDevice, rightDevice;
+        NSString *left, *right;
+    } keys[] = {
+        {NSControlKeyMask, 0x0001, 0x2000, @"LeftControl", @"RightControl"},
+        {NSAlternateKeyMask, 0x0020, 0x0040, @"LeftAlt", @"RightAlt"},
+    };
+
+    NSEventModifierFlags result = flags & ~(NSControlKeyMask | NSAlternateKeyMask);
+    for (unsigned i = 0; i < sizeof(keys) / sizeof(keys[0]); i++) {
+        if (!(flags & keys[i].flag))
+            continue;
+
+        BOOL right = (flags & keys[i].rightDevice) != 0;
+        if ((flags & keys[i].leftDevice) || !right)
+            result |= [self modifierForDefault: keys[i].left standard: keys[i].flag];
+        if (right)
+            result |= [self modifierForDefault: keys[i].right standard: keys[i].flag];
+    }
+    return result;
+}
+
 - (void) beep {
     NSInvalidAbstractInvocation();
 }

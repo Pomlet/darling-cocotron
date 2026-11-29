@@ -210,3 +210,93 @@ void _CGSEventStreamSetReadySource(CFRunLoopSourceRef source, CFRunLoopRef runLo
 			CFRelease(runLoop);
 	}
 }
+
+// window system events that post no event (damage, geometry) still end the reader's wait,
+// so that the application lays out and redraws what they invalidated. Evidence: Oriel
+// tests/appkit/X11NativeEventWakeup.m (ae661a8f1, 15022df4c).
+void _CGSEventStreamWakeReader(void)
+{
+	pthread_mutex_lock(&g_streamLock);
+	CFRunLoopSourceRef source = g_readySource ? (CFRunLoopSourceRef) CFRetain(g_readySource) : NULL;
+	CFRunLoopRef runLoop = g_readyRunLoop ? (CFRunLoopRef) CFRetain(g_readyRunLoop) : NULL;
+	pthread_mutex_unlock(&g_streamLock);
+
+	if (source && runLoop)
+	{
+		CFRunLoopSourceSignal(source);
+		CFRunLoopWakeUp(runLoop);
+	}
+	if (source)
+		CFRelease(source);
+	if (runLoop)
+		CFRelease(runLoop);
+}
+
+// The run loop sources and observers through which the window system reaches the main run loop: the
+// connection's socket and what reads the client library's queue before a wait. The backends add them
+// in the common modes; the window server's events arrive in whichever mode the application waits, so
+// a reader that waits in another mode adds them there too.
+#define kWindowSystemSourceLimit 8
+static CFTypeRef g_windowSystemSources[kWindowSystemSourceLimit];
+
+void _CGSEventStreamAddWindowSystemSource(CFTypeRef sourceOrObserver)
+{
+	pthread_mutex_lock(&g_streamLock);
+	for (int i = 0; i < kWindowSystemSourceLimit; i++)
+	{
+		if (g_windowSystemSources[i] == NULL)
+		{
+			g_windowSystemSources[i] = CFRetain(sourceOrObserver);
+			break;
+		}
+	}
+	pthread_mutex_unlock(&g_streamLock);
+}
+
+void _CGSEventStreamRemoveWindowSystemSource(CFTypeRef sourceOrObserver)
+{
+	CFTypeRef removed = NULL;
+
+	pthread_mutex_lock(&g_streamLock);
+	for (int i = 0; i < kWindowSystemSourceLimit; i++)
+	{
+		if (g_windowSystemSources[i] == sourceOrObserver)
+		{
+			removed = g_windowSystemSources[i];
+			g_windowSystemSources[i] = NULL;
+			break;
+		}
+	}
+	pthread_mutex_unlock(&g_streamLock);
+
+	if (removed)
+		CFRelease(removed);
+}
+
+void _CGSEventStreamWillWaitInMode(CFRunLoopRef runLoop, CFStringRef mode)
+{
+	CFTypeRef sources[kWindowSystemSourceLimit];
+	int count = 0;
+
+	pthread_mutex_lock(&g_streamLock);
+	for (int i = 0; i < kWindowSystemSourceLimit; i++)
+	{
+		if (g_windowSystemSources[i] != NULL)
+			sources[count++] = CFRetain(g_windowSystemSources[i]);
+	}
+	pthread_mutex_unlock(&g_streamLock);
+
+	for (int i = 0; i < count; i++)
+	{
+		if (CFGetTypeID(sources[i]) == CFRunLoopSourceGetTypeID())
+		{
+			if (!CFRunLoopContainsSource(runLoop, (CFRunLoopSourceRef) sources[i], mode))
+				CFRunLoopAddSource(runLoop, (CFRunLoopSourceRef) sources[i], mode);
+		}
+		else if (!CFRunLoopContainsObserver(runLoop, (CFRunLoopObserverRef) sources[i], mode))
+		{
+			CFRunLoopAddObserver(runLoop, (CFRunLoopObserverRef) sources[i], mode);
+		}
+		CFRelease(sources[i]);
+	}
+}

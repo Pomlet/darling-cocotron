@@ -301,6 +301,7 @@ static const CGEventFlags kHotKeyModifierMask =
         return nil;
     }
     CFRunLoopAddSource(CFRunLoopGetMain(), _source, kCFRunLoopCommonModes);
+    _CGSEventStreamAddWindowSystemSource(_source);
 
     // Another process asks for the activation of this one's windows with a libnotify notification named
     // after this process (see _CGSActivateProcess). Only the process can ask the compositor for it, with
@@ -352,7 +353,9 @@ static const CGEventFlags kHotKeyModifierMask =
     if (_assertionsNotifyRegistered)
         notify_cancel(_assertionsNotifyToken);
     if (_source != NULL) {
-        CFRunLoopRemoveSource(CFRunLoopGetMain(), _source, kCFRunLoopCommonModes);
+        _CGSEventStreamRemoveWindowSystemSource(_source);
+        // Invalidating also takes it out of the modes a reader added it to.
+        CFRunLoopSourceInvalidate(_source);
         CFRelease(_source);
     }
     if (_cfSocket != NULL) {

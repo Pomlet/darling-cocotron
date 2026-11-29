@@ -17,6 +17,7 @@
  along with Darling.  If not, see <http://www.gnu.org/licenses/>.
 */
 #import "CGSConnectionX11.h"
+#import <CoreGraphics/CoreGraphicsPrivate.h>
 #import "CGSWindowX11.h"
 #import "CGSX11Keyboard.h"
 #import "CGSX11Pointer.h"
@@ -106,10 +107,21 @@ static void socketCallback(CFSocketRef s, CFSocketCallBackType type, CFDataRef a
 // Xlib while the connection has nothing left to read and the socket source never fires. Requests may
 // also still sit in Xlib's output buffer. Flush and drain both before the main run loop goes to sleep;
 // handling an event that posts something wakes the run loop again.
+//
+// events handled here run no source, so a wait that only ends after a source would
+// sleep through them; the reader is woken. Through the socket source the wait ends anyway, and waking it
+// there too would end the next wait at once. Evidence: Oriel tests/appkit/X11NativeEventWakeup.m
+// (ae661a8f1, 15022df4c).
+static unsigned long g_processedEvents;
+
 static void beforeWaitingCallback(CFRunLoopObserverRef observer, CFRunLoopActivity activity, void *info)
 {
     CGSConnectionX11* self = (CGSConnectionX11*) info;
+    unsigned long processed = g_processedEvents;
+
     [self processPendingEvents];
+    if (g_processedEvents != processed)
+        _CGSEventStreamWakeReader();
 }
 
 -(instancetype) initWithConnectionID:(CGSConnectionID)connId
@@ -163,11 +175,13 @@ static void beforeWaitingCallback(CFRunLoopObserverRef observer, CFRunLoopActivi
     _cfSocket = CFSocketCreateWithNative(kCFAllocatorDefault, fd, kCFSocketReadCallBack, socketCallback, &context);
     _source = CFSocketCreateRunLoopSource(kCFAllocatorDefault, _cfSocket, 0);
     CFRunLoopAddSource(CFRunLoopGetMain(), _source, kCFRunLoopCommonModes);
+    _CGSEventStreamAddWindowSystemSource(_source);
 
 	CFRunLoopObserverContext observerContext = { .version = 0, .info = self };
 	_beforeWaitingObserver = CFRunLoopObserverCreate(kCFAllocatorDefault, kCFRunLoopBeforeWaiting, true, 0,
 		beforeWaitingCallback, &observerContext);
 	CFRunLoopAddObserver(CFRunLoopGetMain(), _beforeWaitingObserver, kCFRunLoopCommonModes);
+	_CGSEventStreamAddWindowSystemSource(_beforeWaitingObserver);
 
 	int errorBase;
 	if (XRRQueryExtension(_display, &_xrrEventBase, &errorBase))
@@ -226,6 +240,7 @@ static void beforeWaitingCallback(CFRunLoopObserverRef observer, CFRunLoopActivi
 	// The observer uses the connection, so it goes before XCloseDisplay().
 	if (_beforeWaitingObserver != NULL)
 	{
+		_CGSEventStreamRemoveWindowSystemSource(_beforeWaitingObserver);
 		CFRunLoopObserverInvalidate(_beforeWaitingObserver);
 		CFRelease(_beforeWaitingObserver);
 	}
@@ -233,10 +248,13 @@ static void beforeWaitingCallback(CFRunLoopObserverRef observer, CFRunLoopActivi
 	if (_display)
 		XCloseDisplay(_display);
 
-	CFRunLoopRemoveSource(CFRunLoopGetMain(), _source, kCFRunLoopCommonModes);
-
 	if (_source != NULL)
+	{
+		_CGSEventStreamRemoveWindowSystemSource(_source);
+		// Invalidating also takes it out of the modes a reader added it to.
+		CFRunLoopSourceInvalidate(_source);
 		CFRelease(_source);
+	}
 	if (_cfSocket != NULL)
 		CFRelease(_cfSocket);
 
@@ -1219,6 +1237,7 @@ static NSArray<NSNumber*>* rootWindowList(Display* display, const char* name);
 
 		if (XNextEvent(_display, &event) != Success)
 			continue;
+		g_processedEvents++;
 		if (![self processXEvent: &event] && observesEvents)
 			[observer nativeConnectionEvent: &event];
 	}

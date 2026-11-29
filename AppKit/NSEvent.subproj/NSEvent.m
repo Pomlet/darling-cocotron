@@ -340,6 +340,8 @@ NSEvent *NSEventApplyLocalMonitors(NSEvent *event) {
             charactersIgnoringModifiers: charactersIgnoringModifiers
                               isARepeat: isARepeat
                                 keyCode: keyCode] autorelease];
+    // A window number names a window of the window server, which may belong to another application.
+    event->_windowNumber = windowNumber;
     event->_timestamp = timestamp;
     return event;
 }

@@ -124,6 +124,8 @@ static NSInteger defaultButtonNumber(NSEventType type) {
                  modifierFlags: modifierFlags
                         window: [NSApp windowWithWindowNumber: windowNumber]];
     if (self != nil) {
+        // A window number names a window of the window server, which may belong to another application.
+        _windowNumber = windowNumber;
         _timestamp = timestamp;
         _eventNumber = eventNumber;
         _trackingNumber = tracking;
@@ -146,6 +148,7 @@ static NSInteger defaultButtonNumber(NSEventType type) {
                  location: location
             modifierFlags: modifierFlags
                    window: [NSApp windowWithWindowNumber: windowNumber]];
+    _windowNumber = windowNumber;
     _timestamp = timestamp;
     _buttonNumber = defaultButtonNumber(type);
     _pressure = pressure;

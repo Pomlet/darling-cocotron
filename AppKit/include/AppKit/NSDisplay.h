@@ -134,6 +134,8 @@ CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE SOFTWARE. */
 
 - (NSEventModifierFlags) modifierForDefault: (NSString *) key
                                    standard: (NSEventModifierFlags) standard;
+// The flags of a keyboard or pointer event with NSModifierFlagMapping applied.
+- (NSEventModifierFlags) mappedModifierFlags: (NSEventModifierFlags) flags;
 
 // Whether the host keyboard chord with these modifier flags (as the backend
 // reports them for a key press) and this key is delivered to the application
