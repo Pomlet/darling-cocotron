@@ -96,11 +96,22 @@ static int errorHandler(Display* display, XErrorEvent* errorEvent)
 	return 0;
 }
 
+static unsigned long g_processedEvents;
+static bool g_inSocketCallback;
+
 static void socketCallback(CFSocketRef s, CFSocketCallBackType type, CFDataRef address,
     const void *data, void *info)
 {
     CGSConnectionX11* self = (CGSConnectionX11*) info;
+    unsigned long processed = g_processedEvents;
+
+    g_inSocketCallback = true;
     [self processPendingEvents];
+    g_inSocketCallback = false;
+    // Xlib may have read the events already, after the socket was found readable; such a
+    // wake is not one for the reader. Evidence: Oriel tests/appkit/X11NativeEventWakeup.m (idle wait).
+    if (g_processedEvents == processed)
+        _CGSEventStreamNoteIdleWake();
 }
 
 // Xlib reads events into its own queue whenever it waits for a reply, so events can be pending in
@@ -108,20 +119,11 @@ static void socketCallback(CFSocketRef s, CFSocketCallBackType type, CFDataRef a
 // also still sit in Xlib's output buffer. Flush and drain both before the main run loop goes to sleep;
 // handling an event that posts something wakes the run loop again.
 //
-// events handled here run no source, so a wait that only ends after a source would
-// sleep through them; the reader is woken. Through the socket source the wait ends anyway, and waking it
-// there too would end the next wait at once. Evidence: Oriel tests/appkit/X11NativeEventWakeup.m
-// (ae661a8f1, 15022df4c).
-static unsigned long g_processedEvents;
-
 static void beforeWaitingCallback(CFRunLoopObserverRef observer, CFRunLoopActivity activity, void *info)
 {
     CGSConnectionX11* self = (CGSConnectionX11*) info;
-    unsigned long processed = g_processedEvents;
 
     [self processPendingEvents];
-    if (g_processedEvents != processed)
-        _CGSEventStreamWakeReader();
 }
 
 -(instancetype) initWithConnectionID:(CGSConnectionID)connId
@@ -1231,6 +1233,8 @@ static NSArray<NSNumber*>* rootWindowList(Display* display, const char* name);
 	SEL eventSelector = @selector(nativeConnectionEvent:);
 	BOOL observesEvents = [observer respondsToSelector: eventSelector];
 
+	unsigned long processed = g_processedEvents;
+
 	while (XPending(_display) > 0)
 	{
 		XEvent event;
@@ -1253,6 +1257,12 @@ static NSArray<NSNumber*>* rootWindowList(Display* display, const char* name);
 	}
 	if ([observer respondsToSelector: @selector(nativeConnectionDidProcessEvents)])
 		[observer nativeConnectionDidProcessEvents];
+
+	// events handled outside the socket source run no source, so a wait that only ends
+	// after a source would sleep through them; the reader is woken. Through the socket source the wait ends
+	// anyway. Evidence: Oriel tests/appkit/X11NativeEventWakeup.m (ae661a8f1, 15022df4c).
+	if (g_processedEvents != processed && !g_inSocketCallback && pthread_main_np())
+		_CGSEventStreamWakeReader();
 }
 
 +(int) nativeConnectionKind

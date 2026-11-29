@@ -507,8 +507,17 @@ extern void _CGSEventStreamRemoveWindowSystemSource(CFTypeRef sourceOrObserver);
 // For the reader: adds the window system's sources and observers to a mode it is about to wait in, so its
 // events arrive in any mode, not only the common ones.
 extern void _CGSEventStreamWillWaitInMode(CFRunLoopRef runLoop, CFStringRef mode);
-// For the window system backends: ends the reader's wait after window system events that posted no event.
+// For the reader: the source of the ready run loop that _CGSEventStreamWakeReader() signals. The reader replaces
+// it when a wait ended without running it, so that a wake meant for one wait does not end the next one.
+extern void _CGSEventStreamSetWakeSource(CFRunLoopSourceRef _Nullable source);
+// For the window system backends, on the main thread: ends the reader's wait after window system events that
+// posted no event.
 extern void _CGSEventStreamWakeReader(void);
+// For the window system backends, on the main thread: a source of theirs ran, ending the wait, but found
+// nothing to do.
+extern void _CGSEventStreamNoteIdleWake(void);
+// For the reader: whether an idle wake was noted since the last call.
+extern bool _CGSEventStreamTakeIdleWake(void);
 
 // Interim (darlinghq/darling#937, until the window system backends live in CoreGraphics): the
 // poster of a window system event can attach an object to it, which the framework that reads the

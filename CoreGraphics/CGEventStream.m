@@ -27,6 +27,7 @@
 
 #include <CoreGraphics/CoreGraphicsPrivate.h>
 #include <pthread.h>
+#include <stdatomic.h>
 #include <stdlib.h>
 #include "CGEventTapInternal.h"
 #import "CGEventObjC.h"
@@ -39,6 +40,7 @@ static CGEventRef* g_ring;
 static size_t g_ringCapacity, g_ringHead, g_ringCount;
 static CFRunLoopSourceRef g_readySource;
 static CFRunLoopRef g_readyRunLoop;
+static CFRunLoopSourceRef g_wakeSource;
 // The reader has been told that there is something to read and has not seen the stream empty since.
 static bool g_signalled;
 
@@ -211,13 +213,30 @@ void _CGSEventStreamSetReadySource(CFRunLoopSourceRef source, CFRunLoopRef runLo
 	}
 }
 
+void _CGSEventStreamSetWakeSource(CFRunLoopSourceRef source)
+{
+	if (source)
+		CFRetain(source);
+
+	pthread_mutex_lock(&g_streamLock);
+	CFRunLoopSourceRef old = g_wakeSource;
+	g_wakeSource = source;
+	pthread_mutex_unlock(&g_streamLock);
+
+	if (old)
+		CFRelease(old);
+}
+
+static atomic_bool g_idleWake;
+
 // window system events that post no event (damage, geometry) still end the reader's wait,
 // so that the application lays out and redraws what they invalidated. Evidence: Oriel
 // tests/appkit/X11NativeEventWakeup.m (ae661a8f1, 15022df4c).
 void _CGSEventStreamWakeReader(void)
 {
+	atomic_store(&g_idleWake, false);
 	pthread_mutex_lock(&g_streamLock);
-	CFRunLoopSourceRef source = g_readySource ? (CFRunLoopSourceRef) CFRetain(g_readySource) : NULL;
+	CFRunLoopSourceRef source = g_wakeSource ? (CFRunLoopSourceRef) CFRetain(g_wakeSource) : NULL;
 	CFRunLoopRef runLoop = g_readyRunLoop ? (CFRunLoopRef) CFRetain(g_readyRunLoop) : NULL;
 	pthread_mutex_unlock(&g_streamLock);
 
@@ -230,6 +249,16 @@ void _CGSEventStreamWakeReader(void)
 		CFRelease(source);
 	if (runLoop)
 		CFRelease(runLoop);
+}
+
+void _CGSEventStreamNoteIdleWake(void)
+{
+	atomic_store(&g_idleWake, true);
+}
+
+bool _CGSEventStreamTakeIdleWake(void)
+{
+	return atomic_exchange(&g_idleWake, false);
 }
 
 // The run loop sources and observers through which the window system reaches the main run loop: the
