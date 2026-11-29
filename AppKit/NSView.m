@@ -1901,8 +1901,11 @@ NSRect _NSAlignRectToPixelGrid(NSRect rect, NSAlignmentOptions options) {
     return rect;
 }
 
-// clipping to no rects leaves the clip alone, so an empty list clips to an empty rect.
+// no list means nothing is known beyond the rect being displayed. Clipping to no rects
+// leaves the clip alone, so an empty list clips to an empty rect.
 static void clipToRectsBeingDrawn(CGContextRef port, const NSRect *rects, NSInteger count) {
+    if (rects == NULL)
+        return;
     if (count == 0)
         CGContextClipToRect(port, CGRectZero);
     else
@@ -4202,7 +4205,8 @@ static void displaySubviewsInRect(NSView *self, NSRect rect) {
 
     // a layer whose contents no longer fit the view starts from an empty bitmap (see
     // -_lockFocusInContext:), so all of it is drawn (tests/appkit/BackingDamage.m, b8ea128e3).
-    if (layerContentsNeedFullRedraw(self))
+    BOOL fullRedraw = layerContentsNeedFullRedraw(self);
+    if (fullRedraw)
         rect = NSUnionRect(rect, [self bounds]);
 
     // Subviews paint in all of the paint rect, the view itself in its visible rect
@@ -4251,8 +4255,8 @@ static void displaySubviewsInRect(NSView *self, NSRect rect) {
         [self getRectsBeingDrawn: &rects count: &rectsCount];
         // rect only bounds the rects being drawn; a view under an opaque view that redraws
         // several areas may lie in just one of them, or in none, and must not paint over the parts its
-        // ancestor did not erase (tests/appkit/RepeatedRedrawErases.m).
-        if (!getenv("TOD_NOCLIP"))
+        // ancestor did not erase (tests/appkit/RepeatedRedrawErases.m). A full redraw draws all of rect.
+        if (!fullRedraw && !getenv("TOD_NOCLIP"))
             clipToRectsBeingDrawn(graphicsPort, rects, rectsCount);
 
         // A layer keeps its earlier contents (see -_lockFocusInContext:), so
@@ -4262,7 +4266,8 @@ static void displaySubviewsInRect(NSView *self, NSRect rect) {
         if (_layer != nil && viewBeingPrinted == nil && ![self wantsUpdateLayer]) {
             CGContextSaveGState(graphicsPort);
             CGContextResetClip(graphicsPort);
-            clipToRectsBeingDrawn(graphicsPort, rects, rectsCount);
+            if (!fullRedraw)
+                clipToRectsBeingDrawn(graphicsPort, rects, rectsCount);
             CGContextClearRect(graphicsPort, rect);
             CGContextRestoreGState(graphicsPort);
         }
