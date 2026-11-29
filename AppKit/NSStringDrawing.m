@@ -163,6 +163,20 @@ static NSRect inkBounds(NSAttributedString *text) {
     return bounds;
 }
 
+// Without NSStringDrawingUsesLineFragmentOrigin the rect origin is the baseline of the only line
+// (the documentation of -boundingRectWithSize:options:attributes:context:), so the text ends at
+// its first line break.
+static NSAttributedString *firstLineOf(NSAttributedString *text) {
+    static NSCharacterSet *breaks;
+    if (breaks == nil)
+        breaks = [[NSCharacterSet characterSetWithCharactersInString: @"\n\r\u2028\u2029"] retain];
+
+    NSRange found = [[text string] rangeOfCharacterFromSet: breaks];
+    if (found.location == NSNotFound)
+        return text;
+    return [text attributedSubstringFromRange: NSMakeRange(0, found.location)];
+}
+
 // Bounding rect relative to the rect origin the string would be drawn at.
 // *drawn receives the string that is actually laid out (it differs from text
 // when the last visible line is truncated).
@@ -175,6 +189,8 @@ static NSRect boundsOf(NSAttributedString *text, NSSize size, NSStringDrawingOpt
         (options & NSStringDrawingTruncatesLastVisibleLine) != 0 &&
         limit.height < NSStringDrawerLargeDimension)
         text = truncateLastVisibleLine(text, limit);
+    if (!lineFragmentOrigin)
+        text = firstLineOf(text);
     if (drawn != NULL)
         *drawn = text;
 

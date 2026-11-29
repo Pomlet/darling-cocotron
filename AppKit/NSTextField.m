@@ -125,6 +125,8 @@ NS_EXTRA_DEALLOC(NSTextField)
     [label setSelectable: YES];
     [label setFont: [NSFont systemFontOfSize: [NSFont systemFontSize]]];
     [label setLineBreakMode: NSLineBreakByWordWrapping];
+    // Sized to its text like the other label factories (inferred from them; not observed for this one)
+    [label sizeToFit];
     return label;
 }
 
@@ -194,10 +196,19 @@ NS_EXTRA_DEALLOC(NSTextField)
 }
 
 // With a preferred maximum width, the cell's text wraps at that width: the intrinsic height is
-// that of the wrapped lines and the width that of the widest of them.
+// that of the wrapped lines and the width that of the widest of them. An editable field has no
+// intrinsic width and the height of its unwrapped text: it scrolls its text instead (Apple Frameworks
+// Engineer, developer forums thread 99836; the height is inferred, Oriel b7923072c).
 - (NSSize) intrinsicContentSize {
     CGFloat maxWidth = NS_EXTRA(NSTextField, self)->_preferredMaxLayoutWidth;
     NSCell *cell = [self cell];
+
+    if ([self isEditable]) {
+        NSSize size = [super intrinsicContentSize];
+
+        size.width = NSViewNoIntrinsicMetric;
+        return size;
+    }
 
     if (maxWidth > 0 && [cell wraps]) {
         NSSize size = [cell cellSizeForBounds: NSMakeRect(0, 0, maxWidth, NSStringDrawerLargeDimension)];
@@ -412,9 +423,9 @@ NS_EXTRA_DEALLOC(NSTextField)
 }
 
 // Only an editable field accepts the keys; a selectable one takes them when pressed (macOS 10.14.4 and 26.7.3; test:
-// appkit-textfield-label-mouse-down.m)
+// appkit-textfield-label-mouse-down.m). A disabled field takes no keys (inferred: it takes no clicks either).
 - (BOOL) acceptsFirstResponder {
-    return [self isEditable];
+    return [self isEditable] && [self isEnabled] && ![self refusesFirstResponder];
 }
 
 - (BOOL) canBecomeKeyView {
@@ -644,8 +655,12 @@ NS_EXTRA_DEALLOC(NSTextField)
 }
 
 - (void) setEditable: (BOOL) flag {
+    BOOL changed = [self isEditable] != flag;
+
     [super setEditable: flag];
     [NS_EXTRA(NSControl, self)->_currentEditor setEditable: [self isEditable]];
+    if (changed)
+        [self invalidateIntrinsicContentSize];
 }
 
 - (void) setSelectable: (BOOL) flag {

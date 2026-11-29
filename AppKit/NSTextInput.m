@@ -60,7 +60,9 @@ BOOL DarlingInterpretKeyEvent(id client, NSEvent *event, BOOL textInputContextRu
     if (client == nil || event == nil)
         return NO;
 
-    if (textInputContextRules && [event type] != NSKeyDown)
+    // a text input context interprets key-up events as it does key-down ones; other events are
+    // not its. Evidence: macOS (Oriel tests/appkit/TextInputClient.m, efa7185c2, passed on a native Mac).
+    if (textInputContextRules && [event type] != NSKeyDown && [event type] != NSKeyUp)
         return NO;
 
     NSString *bindingString = [event charactersIgnoringModifiers];
@@ -91,11 +93,17 @@ BOOL DarlingInterpretKeyEvent(id client, NSEvent *event, BOOL textInputContextRu
 
     // A client of a text input context gets text only, never control or
     // function key codes (merge of both sides' filters).
+    // a legacy NSTextInput client of a context gets the text through -insertText:. Evidence:
+    // macOS (Oriel tests/appkit/TextInputClient.m, efa7185c2).
     if (textInputContextRules) {
-        if (([event modifierFlags] & NSControlKeyMask) || !isInsertableText(string) ||
-            ![client respondsToSelector:@selector(insertText:replacementRange:)])
+        if (([event modifierFlags] & NSControlKeyMask) || !isInsertableText(string))
             return NO;
-        [client insertText:string replacementRange:NSMakeRange(NSNotFound, 0)];
+        if ([client respondsToSelector:@selector(insertText:replacementRange:)])
+            [client insertText:string replacementRange:NSMakeRange(NSNotFound, 0)];
+        else if ([client respondsToSelector:@selector(insertText:)])
+            [client insertText:string];
+        else
+            return NO;
         return YES;
     }
     if ([client respondsToSelector:@selector(insertText:)]) {

@@ -307,6 +307,7 @@ typedef NS_ENUM(NSInteger, NSTextScalingType) {
 #pragma mark Private
 
 CGFloat NSKernAttributeInDictionary(NSDictionary *dictionary);
+BOOL NSKernAttributeIsSetInDictionary(NSDictionary *dictionary);
 NSFont *NSFontAttributeInDictionary(NSDictionary *dictionary);
 NSColor *NSForegroundColorAttributeInDictionary(NSDictionary *dictionary);
 NSParagraphStyle *

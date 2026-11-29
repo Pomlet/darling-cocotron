@@ -509,8 +509,6 @@ set(AppKit_resources
 	Info.plist Info.plist
 
 	StandardKeyBindings.keyBindings NSKeyboardBinding/StandardKeyBindings.keybindings
-	UNIDATA/UnicodeData.txt UNIDATA/UnicodeData.txt
-	UNIDATA/BidiMirroring.txt UNIDATA/BidiMirroring.txt
 
 	NSRulerMarkerTab.tiff NSRulerMarkerTab.tiff
 	NSBrowserCellArrow.tiff NSBrowserCellArrow.tiff
