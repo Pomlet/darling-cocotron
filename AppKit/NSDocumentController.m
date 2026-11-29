@@ -297,7 +297,13 @@ static NSDocumentController *shared = nil;
     [_documents addObject: document];
 }
 
+// the list may hold the last reference to a document that is closing, and the caller,
+// such as Microsoft Word's -canCloseDocumentWithDelegate:... override, keeps using it after -close; it stays
+// alive until the autorelease pool drains. A listed document is never being deallocated.
 - (void) removeDocument: (NSDocument *) document {
+    if ([_documents indexOfObjectIdenticalTo: document] == NSNotFound)
+        return;
+    [[document retain] autorelease];
     [_documents removeObjectIdenticalTo: document];
 }
 
