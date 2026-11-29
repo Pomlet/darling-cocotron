@@ -460,6 +460,7 @@ static void drawSunkenBorder(NSRect rect) {
     NSArray *items = [self visibleItems];
 
     if (_selectedItemIndex == [items count]) {
+        [[self menu] _willOpenAsBranch];
         NSMenuWindow *branch =
                 [[NSMenuWindow alloc] initWithMenu: [self menu]
                                    overflowAtIndex: [self overflowIndex]];
@@ -474,8 +475,14 @@ static void drawSunkenBorder(NSRect rect) {
         NSMenuItem *item = [items objectAtIndex: _selectedItemIndex];
 
         if ([item hasSubmenu]) {
-            [[item submenu] _updateWithoutSubmenus];
-            if ([[[item submenu] itemArray] count] > 0) {
+            NSMenu *submenu = [item submenu];
+
+            [submenu _willOpenAsBranch];
+            if ([[submenu itemArray] count] == 0) {
+                // nothing to show; the delegate's -menuWillOpen: is balanced.
+                if ([[submenu delegate] respondsToSelector: @selector(menuDidClose:)])
+                    [[submenu delegate] menuDidClose: submenu];
+            } else {
                 NSMenuWindow *branch =
                         [[NSMenuWindow alloc] initWithMenu: [item submenu]];
 

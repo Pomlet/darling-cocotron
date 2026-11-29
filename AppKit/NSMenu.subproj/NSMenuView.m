@@ -270,12 +270,9 @@ const NSTimeInterval kMouseMovementThreshold = .001f;
                           object: menu];
 }
 
+// The branch's menu has had -menuWillOpen: (-_willOpenAsBranch) before its window was made.
 - (void) _pushBranch: (NSMenuView *) branch onto: (NSMutableArray *) stack {
-    NSMenu *menu = [branch menu];
-
     [stack addObject: branch];
-    if ([[menu delegate] respondsToSelector: @selector(menuWillOpen:)])
-        [[menu delegate] menuWillOpen: menu];
 }
 
 - (void) _popBranch: (NSMutableArray *) stack {

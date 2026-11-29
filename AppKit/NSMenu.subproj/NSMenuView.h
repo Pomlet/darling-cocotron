@@ -25,6 +25,7 @@ CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE SOFTWARE. */
 // side structure, never to a larger ivar block.
 @interface NSMenu (NSMenuViewUpdate)
 - (void) _updateWithoutSubmenus;
+- (void) _willOpenAsBranch;
 @end
 
 @interface NSMenuView : NSView {

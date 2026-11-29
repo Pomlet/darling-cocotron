@@ -435,7 +435,7 @@ static NSRect boundsToTitleAreaRect(NSRect rect) {
         NSMenuItem *item = [items objectAtIndex: _selectedItemIndex];
 
         if ([item hasSubmenu]) {
-            [[item submenu] _updateWithoutSubmenus];
+            [[item submenu] _willOpenAsBranch];
 
             NSMenuWindow *branch =
                     [[NSMenuWindow alloc] initWithMenu: [item submenu]];
