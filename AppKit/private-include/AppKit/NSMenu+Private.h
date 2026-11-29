@@ -33,4 +33,8 @@
 // first.
 - (NSArray *) _shownItemsWithModifierFlags: (NSEventModifierFlags) flags;
 
+// What a menu about to be shown needs: the delegate's update, then the
+// validation of its own items.
+- (void) _updateWithoutSubmenus;
+
 @end

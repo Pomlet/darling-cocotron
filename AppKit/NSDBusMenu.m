@@ -1049,8 +1049,8 @@ static NSArray *integerArray(DBusMessageIter *iter) {
     [self buildLayout];
 
     NSMenu *menu = [self menuForIdentifier: identifier];
-    // Updating asks the delegate (-menuNeedsUpdate:) and validates the items.
-    [menu update];
+    // a menu about to be shown asks its delegate first; -update only validates.
+    [menu _updateWithoutSubmenus];
 
     NSDictionary *after = [self buildLayout];
     return before == nil || ![after isEqual: before];
