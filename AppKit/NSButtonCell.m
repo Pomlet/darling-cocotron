@@ -1622,6 +1622,15 @@ static NSSize scaledImageSizeInFrameSize(NSSize imageSize, NSSize frameSize,
     }
 }
 
+// whether a class outside AppKit lays out the given rectangle itself.
+static BOOL overridesRect(NSButtonCell *cell, SEL selector)
+{
+    IMP imp = [cell methodForSelector: selector];
+
+    return imp != [NSButtonCell instanceMethodForSelector: selector] &&
+           imp != [NSPopUpButtonCell instanceMethodForSelector: selector];
+}
+
 - (void) drawInteriorWithFrame: (NSRect) frame inView: (NSView *) controlView {
     /* This method gets the original button frame. We have to compensate for
        borders. There is some duplication of rect calculation which can be split
@@ -1804,6 +1813,18 @@ static NSSize scaledImageSizeInFrameSize(NSSize imageSize, NSSize frameSize,
             }
         }
     }
+
+    // the cell draws in the rectangles these methods return, as documented; a subclass that
+    // places the image and title itself (Microsoft's FluentUI buttons center both in the bounds) gets them as
+    // given rather than moved apart again.
+    if (overridesRect(self, @selector(imageRectForBounds:))) {
+        NSRect rect = [self imageRectForBounds: wholeFrame];
+
+        imageOrigin = rect.origin;
+        imageSize = rect.size;
+    }
+    if (overridesRect(self, @selector(titleRectForBounds:)))
+        titleRect = [self titleRectForBounds: wholeFrame];
 
     if (![self isBordered]) {
         if ([self isVisuallyHighlighted]) {
