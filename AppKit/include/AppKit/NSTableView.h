@@ -182,6 +182,7 @@ typedef NS_ENUM(NSInteger, NSTableRowActionEdge) {
         NSInteger _numberOfRows;
         NSInteger _updatesNestingCount;
         BOOL _selectionChangedDuringUpdates;  // posted once by the outermost -endUpdates
+        BOOL _reloadDuringUpdates;            // done once by the outermost -endUpdates
         NSRect _editingFrame, _editingBorder;
         NSArray *_sortDescriptors;
 
@@ -197,6 +198,7 @@ typedef NS_ENUM(NSInteger, NSTableRowActionEdge) {
 
         NSMutableDictionary *_registeredNibs;
         NSMutableDictionary *_cellViews;    // views in the table, keyed by cell position
+        NSUInteger _cellViewGeneration;     // counts reloads of all cell views
         NSMutableDictionary *_reuseQueues;  // identifier -> views waiting for reuse
         NSMutableDictionary *_rowViews;     // row -> NSTableRowView in the table
         NSString *_typeSelectString;

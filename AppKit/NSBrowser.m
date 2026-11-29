@@ -998,7 +998,10 @@ NSString *const NSBrowserColumnConfigurationDidChangeNotification = @"NSBrowserC
 
     if ([self _usesItemDelegate]) {
         id parent = [self parentForItemsInColumn: column];
-        NSInteger count = MAX(0, [_delegate browser: self numberOfChildrenOfItem: parent]);
+        // Asked once: MAX would evaluate the message twice.
+        NSInteger count = [_delegate browser: self numberOfChildrenOfItem: parent];
+
+        count = MAX(0, count);
         NSMutableArray *items = [NSMutableArray arrayWithCapacity: count];
 
         [matrix renewRows: count columns: 1];

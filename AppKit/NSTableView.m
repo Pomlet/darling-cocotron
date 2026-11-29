@@ -1534,6 +1534,11 @@ static CGFloat rowHeightAtIndex(NSTableView *self, NSInteger index) {
     if (NS_EXTRA(NSTableView, self)->_updatesNestingCount > 0) {
         NS_EXTRA(NSTableView, self)->_updatesNestingCount--;
         if (NS_EXTRA(NSTableView, self)->_updatesNestingCount == 0) {
+            if (NS_EXTRA(NSTableView, self)->_reloadDuringUpdates) {
+                NS_EXTRA(NSTableView, self)->_reloadDuringUpdates = NO;
+                [self _recycleAllCellViews];
+                [_headerView setNeedsDisplay: YES];
+            }
             [self noteNumberOfRowsChanged];
             [self setNeedsDisplay: YES];
 
@@ -1614,6 +1619,9 @@ static CGFloat rowHeightAtIndex(NSTableView *self, NSInteger index) {
 }
 
 - (void) noteNumberOfRowsChanged {
+    if (NS_EXTRA(NSTableView, self)->_updatesNestingCount > 0)
+        return;
+
     NSSize size = [self frame].size;
     NSSize headerSize = [_headerView frame].size;
 
@@ -1683,7 +1691,13 @@ static CGFloat rowHeightAtIndex(NSTableView *self, NSInteger index) {
         [self _setSelectedRowIndexes: selection];
 }
 
+// inside an update group, reloads and row count changes wait for the outermost -endUpdates,
+// which reads the data source once. Evidence: Word regression (Oriel tests/appkit/TableUpdateGroups.m, 3ddf2ec1f).
 - (void) reloadData {
+    if (NS_EXTRA(NSTableView, self)->_updatesNestingCount > 0) {
+        NS_EXTRA(NSTableView, self)->_reloadDuringUpdates = YES;
+        return;
+    }
     [self _recycleAllCellViews];
     [self noteNumberOfRowsChanged];
     [self setNeedsDisplay: YES];
@@ -2550,7 +2564,10 @@ static CGFloat rowHeightAtIndex(NSTableView *self, NSInteger index) {
     NSInteger clickedColumn = NS_EXTRA(NSTableView, self)->_clickedColumn;
     NSTableColumn *clickedColumnObject = clickedColumn >= 0 ? [_tableColumns objectAtIndex: clickedColumn] : nil;
 
-    NSCell *clickedCell = [clickedColumnObject dataCellForRow: NS_EXTRA(NSTableView, self)->_clickedRow];
+    // A view-based table's cells are its cell views; the column's archived data cell is neither shown nor
+    // tracked, and the click selects the row.
+    BOOL usesCellViews = [self _delegateMakesCellViews];
+    NSCell *clickedCell = usesCellViews ? nil : [clickedColumnObject dataCellForRow: NS_EXTRA(NSTableView, self)->_clickedRow];
 
     [clickedCell setControlView: self];
 
@@ -2775,7 +2792,7 @@ static CGFloat rowHeightAtIndex(NSTableView *self, NSInteger index) {
         id binder = [clickedColumnObject _binderForBinding: @"value"
                                                     create: NO];
         BOOL interpretedAsEdit = NO;
-        if ([clickedColumnObject isEditable]) {
+        if (!usesCellViews && [clickedColumnObject isEditable]) {
             if ([self dataSourceCanSetObjectValue] ||
                 [binder allowsEditingForRow: NS_EXTRA(NSTableView, self)->_clickedRow]) {
                 if (NS_EXTRA(NSTableView, self)->_clickedColumn != -1 && NS_EXTRA(NSTableView, self)->_clickedRow != -1) {
@@ -3453,6 +3470,8 @@ static NSNumber *CellViewKey(NSInteger row, NSInteger column, BOOL group) {
 - (void) _recycleAllCellViews {
     NSMutableDictionary *views = NS_EXTRA(NSTableView, self)->_cellViews;
 
+    NS_EXTRA(NSTableView, self)->_cellViewGeneration++;
+
     for (NSNumber *key in [views allKeys])
         [self _recycleView: [views objectForKey: key]];
     [views removeAllObjects];
@@ -3647,7 +3666,15 @@ static NSNumber *CellViewKey(NSInteger row, NSInteger column, BOOL group) {
     // A group row has its view in the first column only
     if (column != 0 && [self _isGroupRow: row])
         return nil;
-    return [self _cellViewAtColumn: column row: row make: makeIfNecessary];
+
+    NSUInteger generation = NS_EXTRA(NSTableView, self)->_cellViewGeneration;
+    NSView *view = [[[self _cellViewAtColumn: column row: row make: makeIfNecessary] retain] autorelease];
+
+    // a delegate that reloaded the table while making the view made a view of the old
+    // data. Evidence: Oriel tests/appkit/TableCellViews.m (f2191f5e8).
+    if (generation != NS_EXTRA(NSTableView, self)->_cellViewGeneration)
+        return nil;
+    return view;
 }
 
 // The view of a row of a view-based table: the one shown, else (makeIfNecessary)
@@ -3659,7 +3686,13 @@ static NSNumber *CellViewKey(NSInteger row, NSInteger column, BOOL group) {
                     format: @"Row index %ld out of row range (numberOfRows: %ld) for %@", (long) row, (long) [self numberOfRows], self];
     if (![self _delegateMakesCellViews])
         return nil;
-    return [self _rowViewForRow: row make: makeIfNecessary];
+
+    NSUInteger generation = NS_EXTRA(NSTableView, self)->_cellViewGeneration;
+    NSTableRowView *rowView = [[[self _rowViewForRow: row make: makeIfNecessary] retain] autorelease];
+
+    if (generation != NS_EXTRA(NSTableView, self)->_cellViewGeneration)
+        return nil;
+    return rowView;
 }
 
 - (void) enumerateAvailableRowViewsUsingBlock: (void (NS_NOESCAPE ^)(__kindof NSTableRowView *rowView, NSInteger row)) handler {
