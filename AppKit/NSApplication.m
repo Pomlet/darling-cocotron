@@ -2347,8 +2347,18 @@ static BOOL activationInProgress;
 - (void) yieldActivationToApplicationWithBundleIdentifier: (NSString *) bundleIdentifier {
 }
 
+// -stopModalWithCode: can come from any thread while the main thread begins and ends
+// sessions, so the stack is read and changed under its lock. Evidence: Oriel tests/appkit/ModalIdleSDK.m.
+- (NSModalSessionX *) _currentModalSession {
+    NSMutableArray *stack = NS_EXTRA(NSApplication, self)->_modalStack;
+
+    @synchronized (stack) {
+        return [[[stack lastObject] retain] autorelease];
+    }
+}
+
 - (NSWindow *) modalWindow {
-    return [[NS_EXTRA(NSApplication, self)->_modalStack lastObject] modalWindow];
+    return [[self _currentModalSession] modalWindow];
 }
 
 - (NSModalSession) beginModalSessionForWindow: (NSWindow *) window {
@@ -2356,7 +2366,9 @@ static BOOL activationInProgress;
 
     NSModalSessionX *session = [NSModalSessionX sessionWithWindow: window];
 
-    [NS_EXTRA(NSApplication, self)->_modalStack addObject: session];
+    @synchronized (NS_EXTRA(NSApplication, self)->_modalStack) {
+        [NS_EXTRA(NSApplication, self)->_modalStack addObject: session];
+    }
 
     // The platform window can exist before the session begins.
     CGWindow *platform = [window platformWindow];
@@ -2441,12 +2453,13 @@ static BOOL isModalWindowOrItsSheet(NSWindow *window, NSWindow *modalWindow) {
 }
 
 - (void) endModalSession: (NSModalSession) session {
-    if (session != [NS_EXTRA(NSApplication, self)->_modalStack lastObject])
+    NSModalSessionX *current = [self _currentModalSession];
+
+    if (session != current)
         [NSException
                  raise: NSInvalidArgumentException
-                format: @"-[%@ %s] modal session %@ is not the current one %@",
-                        [self class], sel_getName(_cmd), session,
-                        [NS_EXTRA(NSApplication, self)->_modalStack lastObject]];
+                format: @"-[%%@ %%s] modal session %%@ is not the current one %%@",
+                        [self class], sel_getName(_cmd), session, current];
 
     for (NSEvent *requeue in [session unprocessedEvents]) {
         [self postEvent: requeue atStart: YES];
@@ -2454,7 +2467,9 @@ static BOOL isModalWindowOrItsSheet(NSWindow *window, NSWindow *modalWindow) {
 
     NSWindow *window = [session modalWindow];
     [window _showMenuViewIfNeeded];
-    [NS_EXTRA(NSApplication, self)->_modalStack removeLastObject];
+    @synchronized (NS_EXTRA(NSApplication, self)->_modalStack) {
+        [NS_EXTRA(NSApplication, self)->_modalStack removeLastObject];
+    }
 
     // The window can still be modal: a session of it can be further down the stack.
     CGWindow *platform = [window platformWindow];
@@ -2465,7 +2480,7 @@ static BOOL isModalWindowOrItsSheet(NSWindow *window, NSWindow *modalWindow) {
 - (void) stopModalWithCode: (NSModalResponse) code {
     // This should silently ignore any attempt to end a session when there is
     // none.
-    [[NS_EXTRA(NSApplication, self)->_modalStack lastObject] stopModalWithCode: code];
+    [[self _currentModalSession] stopModalWithCode: code];
 }
 
 - (void) _mainThreadRunModalForWindow: (NSMutableDictionary *) values {
@@ -2682,7 +2697,7 @@ static BOOL isModalWindowOrItsSheet(NSWindow *window, NSWindow *modalWindow) {
 }
 
 - (void) stop: sender {
-    if ([NS_EXTRA(NSApplication, self)->_modalStack lastObject] != nil) {
+    if ([self _currentModalSession] != nil) {
         [self stopModal];
         return;
     }

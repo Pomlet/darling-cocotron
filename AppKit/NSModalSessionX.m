@@ -39,8 +39,9 @@ CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE SOFTWARE. */
     return [[[self alloc] initWithWindow: window] autorelease];
 }
 
+// set from any thread, read by the modal loop on the main thread.
 - (void) stopModalWithCode: (NSModalResponse) code {
-    _stopCode = code;
+    __atomic_store_n(&_stopCode, code, __ATOMIC_RELEASE);
 }
 
 - (NSWindow *) modalWindow {
@@ -48,7 +49,7 @@ CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE SOFTWARE. */
 }
 
 - (NSModalResponse) stopCode {
-    return _stopCode;
+    return __atomic_load_n(&_stopCode, __ATOMIC_ACQUIRE);
 }
 
 - (void) addUnprocessedEvent: (NSEvent *) event {
