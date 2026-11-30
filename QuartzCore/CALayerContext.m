@@ -523,8 +523,10 @@ static BOOL layerTreeNeedsAnotherFrame(CALayer *layer) {
 
     [_renderer endFrame];
 
-    // Animation frames aren't part of a view display pass, so present them here.
-    [self flush];
+    // Animation frames aren't part of a view display pass, so present them here. A context without a
+    // surface has nothing to present.
+    if (_cglWindow != NULL)
+        [self flush];
 
     // beginFrameAtTime: drops finished animations. Once none are left, the frame
     // just drawn shows the final values: stop until an animation is added again,

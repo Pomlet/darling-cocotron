@@ -204,6 +204,10 @@ APPKIT_EXPORT const NSViewFullScreenModeOptionKey NSFullScreenModeAllScreens;
         NSViewController *_viewController;
         // Set when the layer came from -setLayer: (the view hosts it) rather than from -makeBackingLayer.
         BOOL _layerIsHosted;
+        // Set when -setLayer: came before -setWantsLayer: (a layer-hosting view): the app owns the layer's contents.
+        BOOL _layerContentsAreOwned;
+        // Set when only the view's software layer tree changed: displaying it composes the tree without drawing the view.
+        BOOL _layerTreeOnlyNeedsComposition;
     NS_EXTRA_IVARS_END(NSView)
 }
 

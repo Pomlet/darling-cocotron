@@ -3476,6 +3476,7 @@ static char inputContextKey;
     if (_layer == nil) {
         _layer = [[self makeBackingLayer] retain];
         NS_EXTRA(NSView, self)->_layerIsHosted = NO;
+        NS_EXTRA(NSView, self)->_layerContentsAreOwned = NO;
         [_layer setOpacity: NS_EXTRA(NSView, self)->_alphaValue];
         configureLayerGeometry(self);
     }
@@ -3506,6 +3507,7 @@ static char inputContextKey;
 
     if (value != _layer) {
         NS_EXTRA(NSView, self)->_layerIsHosted = value != nil;
+        NS_EXTRA(NSView, self)->_layerContentsAreOwned = value != nil && !NS_EXTRA(NSView, self)->_wantsLayer;
         [_subviews makeObjectsPerformSelector: @selector
                    (_removeLayerFromSuperlayer)];
 
@@ -3695,8 +3697,19 @@ static void clearNeedsDisplay(NSView *self) {
     return link;
 }
 
+// views marked for display while a display pass draws, while not retained. They are drawn in
+// the next pass, not again in this one. Test: tests/appkit-window-invalidation-during-display.m
+static CFMutableSetRef viewsInvalidatedDuringDisplay;
+static int displayPassDepth;
+
+static void noteInvalidationDuringDisplay(NSView *view) {
+    if (viewsInvalidatedDuringDisplay != NULL)
+        CFSetAddValue(viewsInvalidatedDuringDisplay, view);
+}
+
 - (void) setNeedsDisplay: (BOOL) flag {
     NS_EXTRA(NSView, self)->_needsDisplay = flag;
+    NS_EXTRA(NSView, self)->_layerTreeOnlyNeedsComposition = NO;
 
     // We removed them for YES to indicate entire view, and NO for obvious
     // reasons
@@ -3704,6 +3717,7 @@ static void clearNeedsDisplay(NSView *self) {
 
     if (NS_EXTRA(NSView, self)->_needsDisplay) {
         NS_EXTRA(NSView, self)->_invalidationCount++;
+        noteInvalidationDuringDisplay(self);
         // What is behind a view that does not fill its bounds is part of what has to be redrawn, as for
         // -setNeedsDisplayInRect:. Without it an opaque ancestor that already has a smaller area
         // invalid clips the redraw to that area, and the new content is drawn over the old.
@@ -3716,7 +3730,9 @@ static void clearNeedsDisplay(NSView *self) {
 }
 
 - (void) setNeedsDisplayInRect: (NSRect) rect {
+    NS_EXTRA(NSView, self)->_layerTreeOnlyNeedsComposition = NO;
     NS_EXTRA(NSView, self)->_invalidationCount++;
+    noteInvalidationDuringDisplay(self);
     invalidateRenderedAncestor(self);
     // We only add rects if its not the entire view
     if (!NS_EXTRA(NSView, self)->_needsDisplay || NS_EXTRA(NSView, self)->_invalidRects != NULL) {
@@ -3849,6 +3865,9 @@ static __thread NSView *softwareDisplayRoot;
 - (void) _drawContentOverUpdatedLayer {
 }
 
+// Tags the bitmap context -lockFocus makes for a view's layer with the view
+static char layerFocusKey;
+
 - (void) _lockFocusInContext: (NSGraphicsContext *) context {
     NSGraphicsContext *windowContext = [_window graphicsContext];
 
@@ -3880,6 +3899,7 @@ static __thread NSView *softwareDisplayRoot;
             context = [NSGraphicsContext
                     graphicsContextWithGraphicsPort: graphicsPort
                                             flipped: NO];
+            objc_setAssociatedObject(context, &layerFocusKey, self, OBJC_ASSOCIATION_ASSIGN);
             CGColorSpaceRelease(colorSpace);
             CGContextRelease(graphicsPort); // we'll re-fetch it below
         } else {
@@ -3943,7 +3963,11 @@ static __thread NSView *softwareDisplayRoot;
     NSGraphicsContext *graphicsContext = [NSGraphicsContext currentContext];
     CGContextRef context = [graphicsContext graphicsPort];
 
-    if (viewBeingPrinted == nil && _layer != nil && ![self wantsUpdateLayer] && context != NULL) {
+    // only drawing into the bitmap -lockFocus made for the layer becomes its contents, not
+    // drawing into a context the caller passed, and AppKit doesn't draw into the layer of a layer-hosting view,
+    // whose contents the app sets. Tests: tests/appkit/LayerContextOwnership.m, LayerFramePresentation.m
+    BOOL layerFocus = objc_getAssociatedObject(graphicsContext, &layerFocusKey) == self;
+    if (layerFocus && _layer != nil && context != NULL && !NS_EXTRA(NSView, self)->_layerContentsAreOwned) {
         CGImageRef image = CGBitmapContextCreateImage(context);
         [_layer setContents:(id)image];
         CGImageRelease(image);
@@ -4112,7 +4136,10 @@ static void releaseSubviewSnapshot(SubviewSnapshot *snapshot) {
 }
 
 - (void) _displayIfNeededWithoutViewWillDraw {
-    if ([self needsDisplay]) {
+    if (displayPassDepth++ == 0)
+        viewsInvalidatedDuringDisplay = CFSetCreateMutable(NULL, 0, NULL);
+
+    if ([self needsDisplay] && !CFSetContainsValue(viewsInvalidatedDuringDisplay, self)) {
         [self displayRect: unionOfInvalidRects(self)];
         clearNeedsDisplay(self);
     }
@@ -4124,6 +4151,11 @@ static void releaseSubviewSnapshot(SubviewSnapshot *snapshot) {
         [subView _displayIfNeededWithoutViewWillDraw];
     }
     releaseSubviewSnapshot(&snapshot);
+
+    if (--displayPassDepth == 0) {
+        CFRelease(viewsInvalidatedDuringDisplay);
+        viewsInvalidatedDuringDisplay = NULL;
+    }
 }
 
 - (void) displayIfNeeded {
@@ -4276,8 +4308,11 @@ static void displaySubviewsInRect(NSView *self, NSRect rect) {
     NSUInteger invalidations = NS_EXTRA(NSView, self)->_invalidationCount;
 
     BOOL shouldFlush = NO;
+    BOOL onlyCompose = softwareRoot == self && NS_EXTRA(NSView, self)->_layerTreeOnlyNeedsComposition &&
+                       [_layer contents] != nil;
+    NS_EXTRA(NSView, self)->_layerTreeOnlyNeedsComposition = NO;
 
-    if ([self canDraw] && NSIsEmptyRect(rect))
+    if ([self canDraw] && (NSIsEmptyRect(rect) || onlyCompose))
         displaySubviewsInRect(self, region);
     else if ([self canDraw]) {
         // This view must be locked/unlocked prior to drawing subviews otherwise
@@ -4388,10 +4423,16 @@ static void displaySubviewsInRect(NSView *self, NSRect rect) {
 }
 
 // the tree of this view's software layer context changed outside a display of
-// the view (a layer property, an animation frame), so the view is displayed again to draw it.
+// the view (a layer property, an animation frame), so the view is displayed again to compose it. What the view
+// drew is in its layer already, so unless it is marked for display too it isn't drawn again, which would replace
+// contents the app gave the layer. Test: tests/appkit/LayerFramePresentation.m
 - (void) layerContextNeedsDisplay: (CALayerContext *) context {
-    if (context == NS_EXTRA(NSView, self)->_layerContext)
-        [self setNeedsDisplay: YES];
+    if (context != NS_EXTRA(NSView, self)->_layerContext)
+        return;
+
+    BOOL drawn = !NS_EXTRA(NSView, self)->_needsDisplay;
+    [self setNeedsDisplay: YES];
+    NS_EXTRA(NSView, self)->_layerTreeOnlyNeedsComposition = drawn;
 }
 
 // Draws the view tree as -cacheDisplayInRect:toBitmapImageRep: does, in the context's current
