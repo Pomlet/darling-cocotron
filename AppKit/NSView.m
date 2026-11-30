@@ -811,16 +811,30 @@ static CGAffineTransform concatViewTransform(CGAffineTransform result,
     return result;
 }
 
+// the scale from the view's bounds to its frame, which a backing layer applies on screen.
+static CGSize boundsScale(NSView *self) {
+    NSSize bounds = self->_bounds.size;
+    NSSize frame = self->_frame.size;
+
+    return CGSizeMake(bounds.width != 0 ? frame.width / bounds.width : 1,
+                      bounds.height != 0 ? frame.height / bounds.height : 1);
+}
+
+// maps the bounds into the frame-sized bitmap a layer-backed view draws into, so bounds
+// smaller or larger than the frame are scaled as when the view draws into its window.
+// Test: tests/appkit/BackingComposition.m (checkGeometry, scaled).
 - (CGAffineTransform) createTransformToLayer {
     CGAffineTransform result = CGAffineTransformIdentity;
     NSRect bounds = [self bounds];
+    CGSize scale = boundsScale(self);
 
     if ([self isFlipped]) {
         CGAffineTransform flip =
-                CGAffineTransformMake(1, 0, 0, -1, 0, bounds.size.height);
+                CGAffineTransformMake(1, 0, 0, -1, 0, _frame.size.height);
 
         result = CGAffineTransformConcat(flip, result);
     }
+    result = CGAffineTransformScale(result, scale.width, scale.height);
     result = CGAffineTransformTranslate(result, -bounds.origin.x,
                                         -bounds.origin.y);
 
@@ -883,6 +897,14 @@ static inline void configureLayerGeometry(NSView *self) {
 
     configureLayerPosition(self);
     [layer setBounds: self->_bounds];
+    // the layer keeps the view's coordinates; its transform scales them to the frame, so
+    // it covers the frame in its superlayer. A hosted layer's transform is the application's, as is one that
+    // does more than scale.
+    CGAffineTransform transform = [layer affineTransform];
+    CGSize scale = boundsScale(self);
+    if (!NS_EXTRA(NSView, self)->_layerIsHosted && transform.b == 0 && transform.c == 0 &&
+        transform.tx == 0 && transform.ty == 0 && (transform.a != scale.width || transform.d != scale.height))
+        [layer setAffineTransform: CGAffineTransformMakeScale(scale.width, scale.height)];
     [CATransaction commit];
 }
 
@@ -2394,10 +2416,11 @@ static int setWindowDepth;
     // loses it again when the view above stops being layer-backed, or when it
     // is moved into a view that is not layer-backed. This holds
     // whether the view above wants its layer or got it from its own superview
-    // (black-box observation on macOS 10.14.4 and 26.7.3).
-    // Test: tests/appkit-layer-backed-subviews.m
+    // (black-box observation on macOS 10.14.4 and 26.7.3). the backing layer of a
+    // -wantsUpdateLayer view counts too, so a late subview joins its group.
+    // Tests: tests/appkit-layer-backed-subviews.m, tests/appkit/BackingComposition.m (checkGroup)
     if (_layer != nil && [view layer] == nil &&
-        (NS_EXTRA(NSView, self)->_wantsLayer || [_superview layer] != nil))
+        (NS_EXTRA(NSView, self)->_wantsLayer || [_superview layer] != nil || drawsThroughUpdatedLayer(self)))
         [view _createLayersInTreeIfNeeded];
     else if (_layer == nil && ![view wantsLayer] && [[view layer] isKindOfClass: [NSViewBackingLayer class]])
         [view _removeLayerBackedViewsFromTree];
@@ -3367,6 +3390,12 @@ static char inputContextKey;
     if (_layer == nil) {
         return;
     }
+    // a rendered group's image holds its subviews, so their layers stay out of the tree
+    // and are not composed a second time. Test: tests/appkit/BackingComposition.m (checkCompletedSubtree).
+    if (renderedAncestor(self) != nil) {
+        [self _removeLayerFromSuperlayer];
+        return;
+    }
     CALayer *superlayer = [_superview layer];
     if (superlayer != nil) {
         if ([_layer superlayer] != superlayer || NS_EXTRA(NSView, self)->_layerContext != nil) {
@@ -3671,6 +3700,7 @@ static void clearNeedsDisplay(NSView *self) {
     clearInvalidRects(self);
 
     if (NS_EXTRA(NSView, self)->_needsDisplay) {
+        NS_EXTRA(NSView, self)->_invalidationCount++;
         // What is behind a view that does not fill its bounds is part of what has to be redrawn, as for
         // -setNeedsDisplayInRect:. Without it an opaque ancestor that already has a smaller area
         // invalid clips the redraw to that area, and the new content is drawn over the old.
@@ -3683,6 +3713,7 @@ static void clearNeedsDisplay(NSView *self) {
 }
 
 - (void) setNeedsDisplayInRect: (NSRect) rect {
+    NS_EXTRA(NSView, self)->_invalidationCount++;
     invalidateRenderedAncestor(self);
     // We only add rects if its not the entire view
     if (!NS_EXTRA(NSView, self)->_needsDisplay || NS_EXTRA(NSView, self)->_invalidRects != NULL) {
@@ -4203,6 +4234,11 @@ static void displaySubviewsInRect(NSView *self, NSRect rect) {
         return;
     }
 
+    // a view drawn through -updateLayer gets its backing layer before it is displayed, as
+    // when drawn into a context (see drawsThroughUpdatedLayer()). Test: tests/appkit/BackingComposition.m.
+    if (_layer == nil && viewBeingPrinted == nil && drawsThroughUpdatedLayer(self))
+        [self _createLayersInTreeIfNeeded];
+
     NSRect visibleRect = renderedVisibleRect(self);
 
     // a layer whose contents no longer fit the view starts from an empty bitmap (see
@@ -4233,6 +4269,8 @@ static void displaySubviewsInRect(NSView *self, NSRect rect) {
     NSView *previousDisplayRoot = softwareDisplayRoot;
     if (softwareRoot == self)
         softwareDisplayRoot = self;
+
+    NSUInteger invalidations = NS_EXTRA(NSView, self)->_invalidationCount;
 
     BOOL shouldFlush = NO;
 
@@ -4324,7 +4362,10 @@ static void displaySubviewsInRect(NSView *self, NSRect rect) {
 
     // Don't do anything to interfere with what will be drawn in non-debug mode
     if ([NSGraphicsContext inQuartzDebugMode] == NO) {
-        removeRectFromInvalidInVisibleRect(self, rect, visibleRect);
+        // what was invalidated while the view drew stays for the next pass, as on macOS.
+        // Test: tests/appkit/BackingComposition.m (checkGroup).
+        if (NS_EXTRA(NSView, self)->_invalidationCount == invalidations)
+            removeRectFromInvalidInVisibleRect(self, rect, visibleRect);
 
         // Rects being drawn are only valid while we redraw
         clearRectsBeingRedrawn(self);

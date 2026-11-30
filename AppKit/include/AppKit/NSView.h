@@ -146,6 +146,8 @@ APPKIT_EXPORT const NSViewFullScreenModeOptionKey NSFullScreenModeAllScreens;
         // display-pass draws and the last area drawn, for -_subtreeDescription.
         NSUInteger _displayCount;
         NSRect _lastDisplayRect;
+        // counts invalidations, so display keeps those made while the view draws.
+        NSUInteger _invalidationCount;
         NSFocusRingType _focusRingType;
 
         BOOL _wantsLayer;
