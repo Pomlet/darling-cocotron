@@ -54,6 +54,7 @@ CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE SOFTWARE. */
 #import <CoreGraphics/CGWindowPrivate.h>
 #import <Foundation/NSKeyedArchiver.h>
 #import <Onyx2D/O2Context.h>
+#import <Onyx2D/O2Image.h>
 #import <QuartzCore/CABase.h>
 #import <QuartzCore/CALayerContext.h>
 #import <QuartzCore/CATransaction.h>
@@ -3868,6 +3869,35 @@ static __thread NSView *softwareDisplayRoot;
 // Tags the bitmap context -lockFocus makes for a view's layer with the view
 static char layerFocusKey;
 
+// a layer's contents image made by -unlockFocus shares the pixels of the bitmap context the
+// view drew into instead of copying them; the image keeps that context alive and nothing draws into it again.
+// The next -lockFocus copies those pixels into a new bitmap. Test: tests/appkit/LayerFocusPixels.m
+static char layerSnapshotKey;
+
+static void releaseLayerPixels(void *info, void *data) {
+    free(data);
+}
+
+static void releaseLayerContext(void *info, const void *data, size_t size) {
+    CGContextRelease((CGContextRef) info);
+}
+
+static CGImageRef createLayerSnapshot(CGContextRef context) {
+    size_t height = CGBitmapContextGetHeight(context);
+    size_t bytesPerRow = CGBitmapContextGetBytesPerRow(context);
+    CGDataProviderRef provider = CGDataProviderCreateWithData(
+            CGContextRetain(context), CGBitmapContextGetData(context), bytesPerRow * height, releaseLayerContext);
+    CGImageRef image = CGImageCreate(
+            CGBitmapContextGetWidth(context), height, CGBitmapContextGetBitsPerComponent(context),
+            CGBitmapContextGetBitsPerPixel(context), bytesPerRow, CGBitmapContextGetColorSpace(context),
+            CGBitmapContextGetBitmapInfo(context), provider, NULL, false, kCGRenderingIntentDefault);
+
+    CGDataProviderRelease(provider);
+    if (image != NULL)
+        objc_setAssociatedObject((id) image, &layerSnapshotKey, (id) kCFBooleanTrue, OBJC_ASSOCIATION_ASSIGN);
+    return image;
+}
+
 - (void) _lockFocusInContext: (NSGraphicsContext *) context {
     NSGraphicsContext *windowContext = [_window graphicsContext];
 
@@ -3878,24 +3908,34 @@ static char layerFocusKey;
             CGColorSpaceRef colorSpace = CGColorSpaceCreateDeviceRGB();
             CGFloat width = _frame.size.width;
             CGFloat height = _frame.size.height;
-            CGContextRef graphicsPort = CGBitmapContextCreate(
-                    NULL, width, height, 8, 0, colorSpace,
-                    kCGImageAlphaPremultipliedFirst | kCGBitmapByteOrder32Host);
+            size_t pixelsWide = width > 0 ? width : 0;
+            size_t pixelsHigh = height > 0 ? height : 0;
+            size_t bytesPerRow = pixelsWide * 4;
             // The layer keeps what the view drew before: drawing (a redisplay
             // of a dirty rect, or a lockFocus of the view) only changes the
             // part it draws, as in a window's backing store.
             id previous = [_layer contents];
-            if (graphicsPort != NULL && previous != nil &&
-                CFGetTypeID((CFTypeRef) previous) == CGImageGetTypeID()) {
-                CGImageRef image = (CGImageRef) previous;
-                size_t pixelsWide = CGBitmapContextGetWidth(graphicsPort);
-                size_t pixelsHigh = CGBitmapContextGetHeight(graphicsPort);
-                if (CGImageGetWidth(image) == pixelsWide &&
-                    CGImageGetHeight(image) == pixelsHigh)
-                    CGContextDrawImage(graphicsPort,
-                                       CGRectMake(0, 0, pixelsWide, pixelsHigh),
-                                       image);
-            }
+            CGImageRef image = NULL;
+            if (previous != nil && CFGetTypeID((CFTypeRef) previous) == CGImageGetTypeID() &&
+                CGImageGetWidth((CGImageRef) previous) == pixelsWide &&
+                CGImageGetHeight((CGImageRef) previous) == pixelsHigh)
+                image = (CGImageRef) previous;
+            const void *previousPixels = NULL;
+            if (image != NULL && objc_getAssociatedObject(previous, &layerSnapshotKey) != nil &&
+                CGImageGetBytesPerRow(image) == bytesPerRow)
+                previousPixels = [(O2Image *) image directBytes];
+            void *pixels = NULL;
+            if (pixelsWide > 0 && pixelsHigh > 0)
+                pixels = previousPixels != NULL ? malloc(bytesPerRow * pixelsHigh)
+                                                : calloc(pixelsHigh, bytesPerRow);
+            if (pixels != NULL && previousPixels != NULL)
+                memcpy(pixels, previousPixels, bytesPerRow * pixelsHigh);
+            CGContextRef graphicsPort = CGBitmapContextCreateWithData(
+                    pixels, pixelsWide, pixelsHigh, 8, bytesPerRow, colorSpace,
+                    kCGImageAlphaPremultipliedFirst | kCGBitmapByteOrder32Host,
+                    pixels != NULL ? releaseLayerPixels : NULL, NULL);
+            if (graphicsPort != NULL && image != NULL && (pixels == NULL || previousPixels == NULL))
+                CGContextDrawImage(graphicsPort, CGRectMake(0, 0, pixelsWide, pixelsHigh), image);
             context = [NSGraphicsContext
                     graphicsContextWithGraphicsPort: graphicsPort
                                             flipped: NO];
@@ -3968,7 +4008,7 @@ static char layerFocusKey;
     // whose contents the app sets. Tests: tests/appkit/LayerContextOwnership.m, LayerFramePresentation.m
     BOOL layerFocus = objc_getAssociatedObject(graphicsContext, &layerFocusKey) == self;
     if (layerFocus && _layer != nil && context != NULL && !NS_EXTRA(NSView, self)->_layerContentsAreOwned) {
-        CGImageRef image = CGBitmapContextCreateImage(context);
+        CGImageRef image = createLayerSnapshot(context);
         [_layer setContents:(id)image];
         CGImageRelease(image);
     }
