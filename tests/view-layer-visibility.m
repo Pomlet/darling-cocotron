@@ -8,6 +8,12 @@
 @implementation VisibilitySink
 - (void)setHidden:(BOOL)value { hidden=value; updates++; }
 @end
+// the view also places its layer, so the layer sink is a real layer.
+@interface VisibilityLayer : CALayer { @public BOOL hidden; }
+@end
+@implementation VisibilityLayer
+- (void)setHidden:(BOOL)value { hidden=value; [super setHidden:value]; }
+@end
 @interface VisibilityView : NSView
 - (void)attachLayer:(id)layer context:(id)context;
 - (void)detachSinks;
@@ -21,7 +27,8 @@ int main(void) {
   VisibilityView *parent=[[VisibilityView alloc] initWithFrame:NSMakeRect(0,0,100,100)];
   VisibilityView *child=[[VisibilityView alloc] initWithFrame:NSMakeRect(0,0,50,50)];
   [parent addSubview:child];
-  VisibilitySink *layer=[VisibilitySink new], *context=[VisibilitySink new];
+  VisibilityLayer *layer=[VisibilityLayer new];
+  VisibilitySink *context=[VisibilitySink new];
   [child attachLayer:layer context:context];
   [parent setHidden:YES]; assert(layer->hidden && context->hidden && context->updates);
   [parent setHidden:NO]; assert(!layer->hidden && !context->hidden);
