@@ -404,9 +404,33 @@ static NSInteger compareZIndex(id first, id second, void *context)
     [super setFrameSize: size];
 }
 
+// a data source may lay the view out again while it is asked for an item. The nested pass
+// waits for the one in progress, which would otherwise replace the items the nested pass shows without queueing them
+// for reuse, and the pass then runs once more. Test: appkit-collection-view-nested-layout.m
+- (void) _layoutItems {
+    if (_layingOutItems) {
+        _itemLayoutPending = YES;
+        return;
+    }
+
+    _layingOutItems = YES;
+    @try {
+        for (int pass = 0; pass < 4; pass++) {
+            _itemLayoutPending = NO;
+            [self _layoutItemsOnce];
+            if (!_itemLayoutPending)
+                break;
+        }
+    } @finally {
+        _layingOutItems = NO;
+    }
+    if (_itemLayoutPending)
+        [self setNeedsLayout: YES];
+}
+
 // Sizes the view for its content, then shows an item for each element of the layout in the visible rect: the items
 // already shown keep their views, the others come from the data source, and the rest go back for reuse.
-- (void) _layoutItems {
+- (void) _layoutItemsOnce {
     if (_collectionViewLayout == nil)
         return;
     for (int pass = 0; pass < 3; pass++) {
