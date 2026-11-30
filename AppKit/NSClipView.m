@@ -276,27 +276,45 @@ CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE SOFTWARE. */
     return [self convertRect: [self bounds] toView: _docView];
 }
 
-- (NSPoint) constrainScrollPoint: (NSPoint) point {
-    NSRect bounds = [self bounds];
-    NSRect docFrame = [[self documentView] frame];
-
+static NSPoint constrainOrigin(NSPoint point, NSSize size, NSRect docFrame) {
     if (point.y < docFrame.origin.y)
         point.y = docFrame.origin.y;
 
     if (point.x < docFrame.origin.x)
         point.x = docFrame.origin.x;
 
-    if (docFrame.size.height < bounds.size.height)
+    if (docFrame.size.height < size.height)
         point.y = docFrame.origin.y;
-    else if (point.y + bounds.size.height > NSMaxY(docFrame))
-        point.y = NSMaxY(docFrame) - bounds.size.height;
+    else if (point.y + size.height > NSMaxY(docFrame))
+        point.y = NSMaxY(docFrame) - size.height;
 
-    if (docFrame.size.width < bounds.size.width)
+    if (docFrame.size.width < size.width)
         point.x = docFrame.origin.x;
-    else if (point.x + bounds.size.width > NSMaxX(docFrame))
-        point.x = NSMaxX(docFrame) - bounds.size.width;
+    else if (point.x + size.width > NSMaxX(docFrame))
+        point.x = NSMaxX(docFrame) - size.width;
 
     return point;
+}
+
+- (NSPoint) constrainScrollPoint: (NSPoint) point {
+    return constrainOrigin(point, [self bounds].size, [[self documentView] frame]);
+}
+
+// macOS 10.9 and later constrain the bounds through -constrainBoundsRect:, which subclasses override
+// to centre a small document. A subclass's override of the deprecated -constrainScrollPoint: still decides the origin.
+- (NSRect) constrainBoundsRect: (NSRect) proposedBounds {
+    SEL legacy = @selector(constrainScrollPoint:);
+
+    if ([self methodForSelector: legacy] != [NSClipView instanceMethodForSelector: legacy])
+        proposedBounds.origin = [self constrainScrollPoint: proposedBounds.origin];
+    else
+        proposedBounds.origin = constrainOrigin(proposedBounds.origin, proposedBounds.size, [[self documentView] frame]);
+    return proposedBounds;
+}
+
+- (void) setFrameSize: (NSSize) size {
+    [super setFrameSize: size];
+    [self scrollToPoint: [self bounds].origin];
 }
 
 - (NSPoint) _scrollPoint {
@@ -403,7 +421,10 @@ CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE SOFTWARE. */
 }
 
 - (void) scrollToPoint: (NSPoint) point {
-    point = [self constrainScrollPoint: point];
+    NSRect bounds = [self bounds];
+
+    bounds.origin = point;
+    point = [self constrainBoundsRect: bounds].origin;
     // Not need for more work and a full redislay if we don't really scroll
     if (!NSEqualPoints(point, _bounds.origin)) {
         [self setBoundsOrigin: point];

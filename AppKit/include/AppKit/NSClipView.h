@@ -60,6 +60,7 @@ NS_ASSUME_NONNULL_BEGIN
 - (NSRect) documentRect;
 - (NSRect) documentVisibleRect;
 
+- (NSRect) constrainBoundsRect: (NSRect) proposedBounds;
 - (NSPoint) constrainScrollPoint: (NSPoint) point;
 
 - (void) viewBoundsChanged: (NSNotification *) note;
