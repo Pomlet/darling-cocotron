@@ -31,9 +31,12 @@ typedef O2Layer *O2LayerRef;
     O2Size _size;
     NSDictionary *_unused;
     O2Surface *_surface;
+    O2Rect _outerDamage;
 }
 
 O2Surface *O2LayerGetSurface(O2LayerRef self);
+O2Rect O2LayerGetOuterDamage(O2LayerRef self);
+void O2LayerSetOuterDamage(O2LayerRef self, O2Rect damage);
 
 O2LayerRef O2LayerCreateWithContext(O2ContextRef context, O2Size size,
                                     NSDictionary *unused);

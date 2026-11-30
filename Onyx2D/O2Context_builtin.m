@@ -255,6 +255,8 @@ static void O2ContextClearSavedClips(O2Context_builtin *self);
     O2LayerRef layer = O2LayerCreateWithContext(self, [self size], unused);
 
     [self->_layerStack addObject: layer];
+    // the damage collected until the layer ends is what was drawn into it.
+    O2LayerSetOuterDamage(layer, O2ContextBuiltinTakeDamage(self));
     O2LayerRelease(layer);
     O2ContextSaveGState(self);
 
@@ -279,6 +281,9 @@ static void O2ContextClearSavedClips(O2Context_builtin *self);
 
     O2ContextRestoreGState(self);
     [self->_layerStack removeLastObject];
+
+    O2Rect drawn = O2ContextBuiltinTakeDamage(self);
+    self->_damage = O2LayerGetOuterDamage(layer);
 
     O2Size size = [self size];
 
@@ -309,8 +314,25 @@ static void O2ContextClearSavedClips(O2Context_builtin *self);
         [shadow release];
     }
 
-    O2ContextDrawLayerInRect(self, O2RectMake(0, 0, size.width, size.height),
-                             layer);
+    // in the normal blend mode the pixels nothing was drawn into stay as they are, so only the
+    // part drawn is composited: the clip is realized first, then the viewport narrowed to that part for the draw.
+    // Test: tests/coregraphics/TransparencyLayerDamage.m
+    O2GState *composite = O2ContextCurrentGState(self);
+    if (composite->_blendMode == kO2BlendModeNormal) {
+        if (drawn.size.width > 0 && drawn.size.height > 0) {
+            [self clipToState: O2GStateClipState(composite)];
+            int vpx = self->_vpx, vpy = self->_vpy, vpwidth = self->_vpwidth, vpheight = self->_vpheight;
+            O2Rect narrowed = O2RectIntersection(O2RectMake(vpx, vpy, vpwidth, vpheight), O2RectIntegral(drawn));
+            if (narrowed.size.width > 0 && narrowed.size.height > 0) {
+                O2RasterizerSetViewport(self, narrowed.origin.x, narrowed.origin.y, narrowed.size.width,
+                                        narrowed.size.height);
+                O2ContextDrawLayerInRect(self, O2RectMake(0, 0, size.width, size.height), layer);
+                O2RasterizerSetViewport(self, vpx, vpy, vpwidth, vpheight);
+            }
+        }
+    } else
+        O2ContextDrawLayerInRect(self, O2RectMake(0, 0, size.width, size.height),
+                                 layer);
     O2ContextRestoreGState(self);
     O2LayerRelease(layer);
 }
@@ -1137,9 +1159,9 @@ static BOOL copyBitsPixel(O2Float value, long *pixel) {
 
     if (fromLeft >= fromRight || fromTop >= fromBottom)
         return;
-    if (surface == _surface)
-        O2ContextBuiltinAddDamage(self, O2RectMake(fromLeft + dx, fromTop + dy, fromRight - fromLeft,
-                                                   fromBottom - fromTop));
+    // also in a transparency layer, whose damage decides what it composites.
+    O2ContextBuiltinAddDamage(self, O2RectMake(fromLeft + dx, fromTop + dy, fromRight - fromLeft,
+                                               fromBottom - fromTop));
 
     // rows are copied in the order that never reads one already written
     for (long i = 0; i < fromBottom - fromTop; i++) {
