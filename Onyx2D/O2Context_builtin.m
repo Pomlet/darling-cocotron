@@ -114,10 +114,10 @@ static void O2ContextClearSavedClips(O2Context_builtin *self);
 
     _damage = O2RectMake(0, 0, width, O2ImageGetHeight(_surface));
 
-    if (self->_winding != NULL)
-        free(self->_winding);
-    // +1 is so we can modify the the next winding value without a bounds check
-    self->_winding = calloc((width * MAX_SAMPLES) + 1, sizeof(int));
+    // the rasterizer allocates the winding for the samples it uses.
+    free(self->_winding);
+    self->_winding = NULL;
+    self->_windingLength = 0;
     if (self->_increase != NULL)
         free(self->_increase);
     self->_increase = malloc(width * sizeof(int));
@@ -2289,9 +2289,21 @@ void O2DContextFillEdgesOnSurface(O2Context_builtin *self, O2Surface *surface,
 
     int scany;
 
-    int *winding = self->_winding;
     int numberOfSamples = self->numSamples;
     int shiftNumberOfSamples = self->sampleSizeShift;
+
+    // one winding per sample of each column, zero between fills, allocated for the samples in
+    // use: all MAX_SAMPLES of every column took megabytes to clear for each new context.
+    // +1 is so we can modify the the next winding value without a bounds check
+    size_t windingLength = ((size_t) O2ImageGetWidth(self->_surface) << shiftNumberOfSamples) + 1;
+    if (self->_windingLength < windingLength) {
+        free(self->_winding);
+        self->_winding = calloc(windingLength, sizeof(int));
+        self->_windingLength = self->_winding != NULL ? windingLength : 0;
+        if (self->_winding == NULL)
+            return;
+    }
+    int *winding = self->_winding;
     int totalActiveEdges = 0;
     int totalActiveVerticalEdgesFullCoverage = 0;
 

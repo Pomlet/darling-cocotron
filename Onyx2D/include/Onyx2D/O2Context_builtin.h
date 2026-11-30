@@ -119,6 +119,7 @@ typedef struct {
     Edge **_sortCache;
 
     int *_winding;
+    size_t _windingLength;
     int *_increase;
 
     int sampleSizeShift;
