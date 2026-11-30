@@ -37,6 +37,9 @@
 #import <Onyx2D/O2Shading.h>
 #import <Onyx2D/O2Surface.h>
 #import <Onyx2D/VGPath.h>
+#if defined(__SSE2__)
+#include <emmintrin.h>
+#endif
 
 #define MAX_SAMPLES COVERAGE_MULTIPLIER
 
@@ -1251,6 +1254,62 @@ createImageToSurfaceTransform(O2ImageRef image, O2Rect rect,
     return result;
 }
 
+/* Premultiplied source over, each channel s + d * (1 - a), of a row of
+   pixels in the surface's order; RGBA sources are swapped first. */
+static inline uint32_t sourceOverPixel(uint32_t pixel, uint32_t under) {
+    uint32_t keep = 255 - (pixel >> 24);
+    uint32_t rb = (under & 0x00FF00FF) * keep + 0x00800080;
+    rb = ((rb + ((rb >> 8) & 0x00FF00FF)) >> 8) & 0x00FF00FF;
+    uint32_t ag = ((under >> 8) & 0x00FF00FF) * keep + 0x00800080;
+    ag = (ag + ((ag >> 8) & 0x00FF00FF)) & 0xFF00FF00;
+    return pixel + rb + ag;
+}
+
+static inline uint32_t swapRedBlue(uint32_t pixel) {
+    return (pixel & 0xFF00FF00) | ((pixel & 0xFF) << 16) | ((pixel >> 16) & 0xFF);
+}
+
+static void sourceOverRow(uint32_t *to, const uint32_t *from, int count, BOOL swap) {
+    int i = 0;
+#if defined(__SSE2__)
+    // four pixels at a time, with the same arithmetic as sourceOverPixel; window layers are
+    // composited this way on every frame. Test: tests/onyx2d-image-pixel-blend-wide.c
+    const __m128i zero = _mm_setzero_si128();
+    const __m128i opaque = _mm_set1_epi32((int) 0xFF000000);
+    const __m128i half = _mm_set1_epi16(0x80);
+    const __m128i ag = _mm_set1_epi32((int) 0xFF00FF00);
+    const __m128i low = _mm_set1_epi32(0xFF);
+    for (; i + 4 <= count; i += 4) {
+        __m128i s = _mm_loadu_si128((const __m128i *) (from + i));
+        if (swap)
+            s = _mm_or_si128(_mm_and_si128(s, ag),
+                             _mm_or_si128(_mm_slli_epi32(_mm_and_si128(s, low), 16),
+                                          _mm_and_si128(_mm_srli_epi32(s, 16), low)));
+        if (_mm_movemask_epi8(_mm_cmpeq_epi32(s, zero)) == 0xFFFF)
+            continue;
+        if (_mm_movemask_epi8(_mm_cmpeq_epi32(_mm_and_si128(s, opaque), opaque)) == 0xFFFF) {
+            _mm_storeu_si128((__m128i *) (to + i), s);
+            continue;
+        }
+        __m128i d = _mm_loadu_si128((const __m128i *) (to + i));
+        __m128i keep = _mm_sub_epi32(low, _mm_srli_epi32(s, 24));
+        keep = _mm_or_si128(keep, _mm_slli_epi32(keep, 16));
+        __m128i lo = _mm_add_epi16(_mm_mullo_epi16(_mm_unpacklo_epi8(d, zero), _mm_unpacklo_epi32(keep, keep)), half);
+        __m128i hi = _mm_add_epi16(_mm_mullo_epi16(_mm_unpackhi_epi8(d, zero), _mm_unpackhi_epi32(keep, keep)), half);
+        lo = _mm_srli_epi16(_mm_add_epi16(lo, _mm_srli_epi16(lo, 8)), 8);
+        hi = _mm_srli_epi16(_mm_add_epi16(hi, _mm_srli_epi16(hi, 8)), 8);
+        _mm_storeu_si128((__m128i *) (to + i), _mm_add_epi32(s, _mm_packus_epi16(lo, hi)));
+    }
+#endif
+    for (; i < count; i++) {
+        uint32_t pixel = swap ? swapRedBlue(from[i]) : from[i];
+        if (pixel >> 24 == 255)
+            to[i] = pixel;
+        else if (pixel != 0)
+            to[i] = sourceOverPixel(pixel, to[i]);
+    }
+}
+
 /* An image drawn pixel for pixel (moved by whole pixels, perhaps flipped)
    and clipped to a rectangle, as a GL frame or a window's contents are: its
    rows are copied, not resampled and blended a pixel at a time. Images in
@@ -1359,26 +1418,7 @@ ONYX2D_STATIC BOOL drawImagePixelForPixel(O2Context_builtin *self,
                         ((pixel >> 16) & 0xFF);
             }
         else
-            for (int i = 0; i < count; i++) {
-                uint32_t pixel = from[i];
-                if (swap)
-                    pixel = (pixel & 0xFF00FF00) | ((pixel & 0xFF) << 16) |
-                            ((pixel >> 16) & 0xFF);
-                uint32_t a = pixel >> 24;
-                if (a == 255) {
-                    to[i] = pixel;
-                    continue;
-                }
-                if (pixel == 0)
-                    continue;
-                /* Premultiplied source over: each channel s + d * (1 - a). */
-                uint32_t under = to[i], keep = 255 - a;
-                uint32_t rb = (under & 0x00FF00FF) * keep + 0x00800080;
-                rb = ((rb + ((rb >> 8) & 0x00FF00FF)) >> 8) & 0x00FF00FF;
-                uint32_t ag = ((under >> 8) & 0x00FF00FF) * keep + 0x00800080;
-                ag = (ag + ((ag >> 8) & 0x00FF00FF)) & 0xFF00FF00;
-                to[i] = pixel + rb + ag;
-            }
+            sourceOverRow(to, from, count, swap);
     }
     return YES;
 }
