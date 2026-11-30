@@ -689,6 +689,13 @@ static void roundedRectOutline(CGRect r, CGFloat radius, BOOL continuous,
 // the outline the GL renderer fills, as a path, so that
 // software-rendered corners match (continuous curves, maskedCorners).
 CGPathRef CARendererCreateRoundedRectPath(CALayer *layer, CGRect rect, CGFloat radius) {
+    // without a rounded corner the outline is the rectangle itself, as a rectangle path: a clip
+    // to it then only narrows where drawing goes instead of building a mask that slows down every later draw.
+    // Test: tests/quartzcore/MasksToBoundsClip.m
+    if (!(radius > 0) || (layer.maskedCorners & (kCALayerMinXMinYCorner | kCALayerMaxXMinYCorner |
+                                                 kCALayerMinXMaxYCorner | kCALayerMaxXMaxYCorner)) == 0)
+        return CGPathCreateWithRect(rect, NULL);
+
     GLfloat xy[2 * kRoundedRectPoints];
     CGMutablePathRef path = CGPathCreateMutable();
 
