@@ -80,6 +80,9 @@ static void O2FontDoneFace(FT_Face face) {
 // with an empty glyph cache, and the system font is asked for on every display pass. Registering fonts
 // drops it, since that can change what a name resolves to.
 static NSMutableDictionary *namedFontCache = nil;
+// the substitutes O2FontCreateWithCodePointCoverage found, by its query; NSNull for none.
+// Text layout asks for the same ones on every pass, and each new face reread its file and all its advances.
+static NSMutableDictionary *coverageFontCache = nil;
 enum { O2FONT_NAMED_CACHE_LIMIT = 256 };
 
 O2FontRef O2FontCreateWithFontName_platform(NSString *name) {
@@ -312,6 +315,7 @@ O2FontRegistrationResult O2FontRegisterFontFile(NSString *path) {
         [standardFamilyCache removeAllObjects];
         [fontFileCache removeAllObjects];
         [namedFontCache removeAllObjects];
+        [coverageFontCache removeAllObjects];
     }
     return O2FontRegistrationSucceeded;
 }
@@ -667,12 +671,9 @@ static bool fontconfigLanguage(const char *tag, char *out, size_t size) {
     return true;
 }
 
-O2FontRef O2FontCreateWithCodePointCoverage(const uint32_t *codePoints,
-                                           size_t count, FT_Face baseFace,
-                                           const char *language) {
-    if (codePoints == NULL || count == 0)
-        return nil;
-
+static O2FontRef createWithCodePointCoverage(const uint32_t *codePoints,
+                                             size_t count, FT_Face baseFace,
+                                             const char *language) {
     FcPattern *pattern = FcPatternCreate();
     FcCharSet *characters = FcCharSetCreate();
     if (pattern == NULL || characters == NULL) {
@@ -768,6 +769,46 @@ O2FontRef O2FontCreateWithCodePointCoverage(const uint32_t *codePoints,
     O2Font_freetype *font = [[O2Font_freetype alloc] initWithFace: face];
     font->_sourcePath = sourcePath;
     font->_sourceFaceIndex = faceIndex;
+    return font;
+}
+
+O2FontRef O2FontCreateWithCodePointCoverage(const uint32_t *codePoints,
+                                           size_t count, FT_Face baseFace,
+                                           const char *language) {
+    if (codePoints == NULL || count == 0)
+        return nil;
+
+    // The query: the code points and what ranks the candidates.
+    NSMutableData *key = [NSMutableData dataWithBytes: codePoints length: count * sizeof(*codePoints)];
+    if (baseFace != NULL) {
+        long style[2] = { baseFace->style_flags, FT_IS_FIXED_WIDTH(baseFace) ? 1 : 0 };
+        [key appendBytes: style length: sizeof(style)];
+        if (baseFace->family_name != NULL)
+            [key appendBytes: baseFace->family_name length: strlen(baseFace->family_name) + 1];
+    }
+    if (language != NULL)
+        [key appendBytes: language length: strlen(language) + 1];
+
+    id cached;
+    @synchronized([O2Font_freetype class]) {
+        cached = [[coverageFontCache objectForKey: key] retain];
+    }
+    if (cached != nil) {
+        if (cached == [NSNull null]) {
+            [cached release];
+            return nil;
+        }
+        return cached;
+    }
+
+    O2FontRef font = createWithCodePointCoverage(codePoints, count, baseFace, language);
+    @synchronized([O2Font_freetype class]) {
+        if (coverageFontCache == nil)
+            coverageFontCache = [[NSMutableDictionary alloc] init];
+        if ([coverageFontCache count] >= O2FONT_NAMED_CACHE_LIMIT)
+            [coverageFontCache removeAllObjects];
+        [coverageFontCache setObject: font != nil ? (id) font : [NSNull null] forKey: key];
+    }
     return font;
 }
 
