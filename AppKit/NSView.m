@@ -3874,6 +3874,10 @@ static char layerFocusKey;
 // The next -lockFocus copies those pixels into a new bitmap. Test: tests/appkit/LayerFocusPixels.m
 static char layerSnapshotKey;
 
+// Set while -display redraws and clears all of a layer, so -lockFocus starts it from a clear
+// bitmap instead of copying the pixels that are about to be cleared. Test: tests/appkit/LayerDisplayPixels.m
+static BOOL layerFocusRedrawsAll;
+
 static void releaseLayerPixels(void *info, void *data) {
     free(data);
 }
@@ -3920,6 +3924,8 @@ static CGImageRef createLayerSnapshot(CGContextRef context) {
                 CGImageGetWidth((CGImageRef) previous) == pixelsWide &&
                 CGImageGetHeight((CGImageRef) previous) == pixelsHigh)
                 image = (CGImageRef) previous;
+            if (layerFocusRedrawsAll)
+                image = NULL;
             const void *previousPixels = NULL;
             if (image != NULL && objc_getAssociatedObject(previous, &layerSnapshotKey) != nil &&
                 CGImageGetBytesPerRow(image) == bytesPerRow)
@@ -4359,7 +4365,16 @@ static void displaySubviewsInRect(NSView *self, NSRect rect) {
         // gState changes may affect subviews.
         NS_EXTRA(NSView, self)->_displayCount++;
         NS_EXTRA(NSView, self)->_lastDisplayRect = rect;
+        const NSRect *rects;
+        NSInteger rectsCount;
+        [self getRectsBeingDrawn: &rects count: &rectsCount];
+        NSRect bounds = [self bounds];
+        layerFocusRedrawsAll = viewBeingPrinted == nil && ![self wantsUpdateLayer] && NSContainsRect(rect, bounds);
+        for (NSInteger i = 0; layerFocusRedrawsAll && !fullRedraw && i < rectsCount; i++)
+            layerFocusRedrawsAll = i == 0 && NSContainsRect(rects[i], bounds);
+        layerFocusRedrawsAll = layerFocusRedrawsAll && (fullRedraw || rectsCount > 0);
         [self lockFocus];
+        layerFocusRedrawsAll = NO;
 
         NSGraphicsContext *context = [NSGraphicsContext currentContext];
         CGContextRef graphicsPort = [context graphicsPort];
@@ -4368,9 +4383,6 @@ static void displaySubviewsInRect(NSView *self, NSRect rect) {
 
         CGContextClipToRect(graphicsPort, rect);
 
-        const NSRect *rects;
-        NSInteger rectsCount;
-        [self getRectsBeingDrawn: &rects count: &rectsCount];
         // rect only bounds the rects being drawn; a view under an opaque view that redraws
         // several areas may lie in just one of them, or in none, and must not paint over the parts its
         // ancestor did not erase (tests/appkit/RepeatedRedrawErases.m). A full redraw draws all of rect.
