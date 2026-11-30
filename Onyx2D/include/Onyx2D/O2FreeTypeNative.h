@@ -28,6 +28,8 @@ static inline void *O2FreeTypeNativeSymbol(const char *name) {
 #define FT_New_Memory_Face(...) O2_FREETYPE_NATIVE(FT_New_Memory_Face)(__VA_ARGS__)
 #define FT_Done_Face(...) O2_FREETYPE_NATIVE(FT_Done_Face)(__VA_ARGS__)
 #define FT_Load_Glyph(...) O2_FREETYPE_NATIVE(FT_Load_Glyph)(__VA_ARGS__)
+#define FT_Get_Advance(...) O2_FREETYPE_NATIVE(FT_Get_Advance)(__VA_ARGS__)
+#define FT_Get_Advances(...) O2_FREETYPE_NATIVE(FT_Get_Advances)(__VA_ARGS__)
 #define FT_Render_Glyph(...) O2_FREETYPE_NATIVE(FT_Render_Glyph)(__VA_ARGS__)
 #define FT_Get_Char_Index(...) O2_FREETYPE_NATIVE(FT_Get_Char_Index)(__VA_ARGS__)
 #define FT_Get_First_Char(...) O2_FREETYPE_NATIVE(FT_Get_First_Char)(__VA_ARGS__)

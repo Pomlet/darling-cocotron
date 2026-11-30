@@ -18,6 +18,7 @@
 #include <pthread.h>
 #import FT_TRUETYPE_TABLES_H
 #import FT_OUTLINE_H
+#import FT_ADVANCES_H
 #import FT_MULTIPLE_MASTERS_H
 #import FT_SFNT_NAMES_H
 #import FT_TRUETYPE_IDS_H
@@ -1314,13 +1315,19 @@ FT_Face O2FontFreeTypeFace(O2Font_freetype *self) {
 
         // Design-unit advances: unscaled and unhinted, so that scaling them to
         // any point size gives the exact fractional advance.
-        for (O2Glyph glyph = 0; glyph < _numberOfGlyphs; glyph++) {
-            if (FT_Load_Glyph(_face, glyph,
-                              FT_LOAD_NO_SCALE | FT_LOAD_NO_HINTING |
-                                      FT_LOAD_IGNORE_TRANSFORM) == 0)
-                _advances[glyph] = _face->glyph->advance.x;
-            else
-                _advances[glyph] = 0;
+        // FT_Get_Advances reads hmtx/HVAR directly instead of
+        // decoding every outline, which took seconds for large CFF fonts on each
+        // new font object. It loads glyphs only where the tables are missing.
+        FT_Int32 flags = FT_LOAD_NO_SCALE | FT_LOAD_NO_HINTING | FT_LOAD_IGNORE_TRANSFORM;
+        _Static_assert(sizeof(FT_Fixed) == sizeof(NSInteger), "advances share the FT_Fixed layout");
+
+        if (_numberOfGlyphs == 0 ||
+            FT_Get_Advances(_face, 0, (FT_UInt) _numberOfGlyphs, flags, (FT_Fixed *) _advances) != 0) {
+            for (O2Glyph glyph = 0; glyph < _numberOfGlyphs; glyph++) {
+                FT_Fixed advance;
+
+                _advances[glyph] = FT_Get_Advance(_face, glyph, flags, &advance) == 0 ? advance : 0;
+            }
         }
     }
 }
