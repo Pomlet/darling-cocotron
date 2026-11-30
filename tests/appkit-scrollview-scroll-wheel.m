@@ -96,17 +96,18 @@ static void test_wheel_notches_scroll_lines(void) {
     [sv scrollWheel:wheel(0, -2)];
     CHECK_ORIGIN(sv, 100, 200 - kVerticalLine * kLinesPerNotch);
 
-    // The horizontal amount uses the horizontal line scroll.
+    // The horizontal amount uses the horizontal line scroll. A positive deltaX shows what is to the left, as
+    // a positive deltaY shows what is above: towards the start of the document.
     sv = makeScrollView(YES);
     [sv scrollWheel:wheel(2, 0)];
-    CHECK_ORIGIN(sv, 100 + 2 * kHorizontalLine * kLinesPerNotch, 200);
+    CHECK_ORIGIN(sv, 100 - 2 * kHorizontalLine * kLinesPerNotch, 200);
     [sv scrollWheel:wheel(-1, 0)];
-    CHECK_ORIGIN(sv, 100 + kHorizontalLine * kLinesPerNotch, 200);
+    CHECK_ORIGIN(sv, 100 - kHorizontalLine * kLinesPerNotch, 200);
 
     // Both axes in one event scroll both, for a wheel.
     sv = makeScrollView(YES);
     [sv scrollWheel:wheel(1, -1)];
-    CHECK_ORIGIN(sv, 100 + kHorizontalLine * kLinesPerNotch, 200 + kVerticalLine * kLinesPerNotch);
+    CHECK_ORIGIN(sv, 100 - kHorizontalLine * kLinesPerNotch, 200 + kVerticalLine * kLinesPerNotch);
 
     // A wheel event sent to the document view reaches the enclosing scroll view.
     sv = makeScrollView(YES);
@@ -121,9 +122,9 @@ static void test_wheel_clamps(void) {
     [sv scrollWheel:wheel(0, -1000)];
     CHECK_ORIGIN(sv, 100, 700);
     [sv scrollWheel:wheel(1000, 0)];
-    CHECK_ORIGIN(sv, 800, 700);
-    [sv scrollWheel:wheel(-1000, 0)];
     CHECK_ORIGIN(sv, 0, 700);
+    [sv scrollWheel:wheel(-1000, 0)];
+    CHECK_ORIGIN(sv, 800, 700);
 
     sv = makeScrollView(NO);
     [sv scrollWheel:wheel(0, 1000)];
