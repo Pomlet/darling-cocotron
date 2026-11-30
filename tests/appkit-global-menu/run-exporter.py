@@ -93,17 +93,28 @@ try:
     check(prop is not None and "New__Doc" in prop, "GetProperty")
 
     # AboutToShow: updates the menu (the delegate's menuNeedsUpdate: and
-    # validation) before the desktop reads it.
+    # validation) before the desktop reads it, not its submenus, which get
+    # their own. menuWillOpen: comes once per opening, already at AboutToShow:
+    # a desktop may skip a menu that is still empty when it reads the layout.
     dynamic = find_item(items, "Dynamic")
     check(call("AboutToShow", file_id) is not None, "AboutToShow is answered")
-    check("needsUpdate Dynamic" in read(guest_log), "AboutToShow runs menuNeedsUpdate: of the menu")
     check("validate disabledAction" in read(guest_log), "AboutToShow validates the items")
+    check("needsUpdate Dynamic" not in read(guest_log), "AboutToShow leaves the submenus alone")
+    call("AboutToShow", dynamic)
+    log = read(guest_log)
+    check("needsUpdate Dynamic" in log, "AboutToShow runs menuNeedsUpdate: of the menu")
     items = layout()
     check(find_item(items, "Dynamic 1") is not None, "the items the delegate added are exported")
+    check(log.count("willOpen Dynamic") == 1, "AboutToShow calls menuWillOpen:")
+    check(log.rfind("needsUpdate Dynamic") < log.find("willOpen Dynamic"),
+          "menuNeedsUpdate: comes before menuWillOpen:")
     call("Event", dynamic, "opened", "<0>", 0)
-    check("willOpen Dynamic" in read(guest_log), "the opened event calls menuWillOpen:")
+    check(read(guest_log).count("willOpen Dynamic") == 1, "the opened event after AboutToShow does not call it again")
     call("Event", dynamic, "closed", "<0>", 0)
     check("didClose Dynamic" in read(guest_log), "the closed event calls menuDidClose:")
+    call("Event", dynamic, "opened", "<0>", 0)
+    check(read(guest_log).count("willOpen Dynamic") == 2, "the opened event calls menuWillOpen: after a close")
+    call("Event", dynamic, "closed", "<0>", 0)
     current = layout()
     check(current[find_item(current, "Disabled")][0].get("enabled") is False,
           "validation disables an item for which the target answers NO")

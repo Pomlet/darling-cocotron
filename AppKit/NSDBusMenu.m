@@ -342,6 +342,7 @@ static void socketCallback(CFSocketRef s, CFSocketCallBackType type,
     _idsByItem = [NSMutableDictionary new];
     _itemsByID = [NSMutableDictionary new];
     _windows = [NSMutableSet new];
+    _openMenus = [NSMutableSet new];
     _revision = 1;
 
     // The descriptor stays the connection's; the socket only watches it.
@@ -373,6 +374,7 @@ static void socketCallback(CFSocketRef s, CFSocketCallBackType type,
     [_idsByItem release];
     [_itemsByID release];
     [_windows release];
+    [_openMenus release];
     [_applicationName release];
     [super dealloc];
 }
@@ -962,6 +964,21 @@ static NSArray *integerArray(DBusMessageIter *iter) {
     [self sendReply: reply];
 }
 
+// -menuWillOpen: once per opening, at AboutToShow or the "opened" event, whichever
+// comes first. A desktop reads the layout after AboutToShow and may skip a menu that is empty then,
+// so a delegate that fills its menu in -menuWillOpen: (Microsoft Word does) must run before.
+- (void) willOpen: (NSMenu *) menu {
+    NSValue *key = [NSValue valueWithNonretainedObject: menu];
+
+    if (menu == nil || [_openMenus containsObject: key])
+        return;
+    [_openMenus addObject: key];
+
+    id delegate = [menu delegate];
+    if ([delegate respondsToSelector: @selector(menuWillOpen:)])
+        [delegate menuWillOpen: menu];
+}
+
 - (void) performEvent: (NSString *) event forIdentifier: (int) identifier {
     NSMenuItem *item = [_itemsByID objectForKey: [NSNumber numberWithInt: identifier]];
     NSMenu *menu = [item menu];
@@ -975,13 +992,12 @@ static NSArray *integerArray(DBusMessageIter *iter) {
         if (![item hasSubmenu] && index != NSNotFound)
             [menu performActionForItemAtIndex: index];
     } else if ([event isEqualToString: @"opened"]) {
-        id delegate = [[item submenu] delegate];
-
-        if ([delegate respondsToSelector: @selector(menuWillOpen:)])
-            [delegate menuWillOpen: [item submenu]];
+        [self willOpen: [item submenu]];
     } else if ([event isEqualToString: @"closed"]) {
         id delegate = [[item submenu] delegate];
 
+        if ([item submenu] != nil)
+            [_openMenus removeObject: [NSValue valueWithNonretainedObject: [item submenu]]];
         if ([delegate respondsToSelector: @selector(menuDidClose:)])
             [delegate menuDidClose: [item submenu]];
     } else if ([event isEqualToString: @"hovered"]) {
@@ -1051,6 +1067,8 @@ static NSArray *integerArray(DBusMessageIter *iter) {
     NSMenu *menu = [self menuForIdentifier: identifier];
     // a menu about to be shown asks its delegate first; -update only validates.
     [menu _updateWithoutSubmenus];
+    if (identifier != 0)
+        [self willOpen: menu];
 
     NSDictionary *after = [self buildLayout];
     return before == nil || ![after isEqual: before];

@@ -43,6 +43,7 @@
     NSMutableDictionary *_itemsByID;
     int _nextID;
     NSMutableSet *_windows;
+    NSMutableSet *_openMenus; // NSValue of the menus between -menuWillOpen: and their "closed" event
     CFRunLoopTimerRef _refreshTimer;
     id _delegate;
 }
