@@ -999,6 +999,259 @@ ONYX2D_STATIC O2Paint *paintFromColor(O2Context_builtin *self, O2ColorRef color,
     return result;
 }
 
+/* Premultiplied source over, each channel s + d * (1 - a), of a row of
+   pixels in the surface's order; RGBA sources are swapped first. */
+static inline uint32_t sourceOverPixel(uint32_t pixel, uint32_t under) {
+    uint32_t keep = 255 - (pixel >> 24);
+    uint32_t rb = (under & 0x00FF00FF) * keep + 0x00800080;
+    rb = ((rb + ((rb >> 8) & 0x00FF00FF)) >> 8) & 0x00FF00FF;
+    uint32_t ag = ((under >> 8) & 0x00FF00FF) * keep + 0x00800080;
+    ag = (ag + ((ag >> 8) & 0x00FF00FF)) & 0xFF00FF00;
+    return pixel + rb + ag;
+}
+
+static inline uint32_t swapRedBlue(uint32_t pixel) {
+    return (pixel & 0xFF00FF00) | ((pixel & 0xFF) << 16) | ((pixel >> 16) & 0xFF);
+}
+
+static void sourceOverRow(uint32_t *to, const uint32_t *from, int count, BOOL swap) {
+    int i = 0;
+#if defined(__SSE2__)
+    // four pixels at a time, with the same arithmetic as sourceOverPixel; window layers are
+    // composited this way on every frame. Test: tests/onyx2d-image-pixel-blend-wide.c
+    const __m128i zero = _mm_setzero_si128();
+    const __m128i opaque = _mm_set1_epi32((int) 0xFF000000);
+    const __m128i half = _mm_set1_epi16(0x80);
+    const __m128i ag = _mm_set1_epi32((int) 0xFF00FF00);
+    const __m128i low = _mm_set1_epi32(0xFF);
+    for (; i + 4 <= count; i += 4) {
+        __m128i s = _mm_loadu_si128((const __m128i *) (from + i));
+        if (swap)
+            s = _mm_or_si128(_mm_and_si128(s, ag),
+                             _mm_or_si128(_mm_slli_epi32(_mm_and_si128(s, low), 16),
+                                          _mm_and_si128(_mm_srli_epi32(s, 16), low)));
+        if (_mm_movemask_epi8(_mm_cmpeq_epi32(s, zero)) == 0xFFFF)
+            continue;
+        if (_mm_movemask_epi8(_mm_cmpeq_epi32(_mm_and_si128(s, opaque), opaque)) == 0xFFFF) {
+            _mm_storeu_si128((__m128i *) (to + i), s);
+            continue;
+        }
+        __m128i d = _mm_loadu_si128((const __m128i *) (to + i));
+        __m128i keep = _mm_sub_epi32(low, _mm_srli_epi32(s, 24));
+        keep = _mm_or_si128(keep, _mm_slli_epi32(keep, 16));
+        __m128i lo = _mm_add_epi16(_mm_mullo_epi16(_mm_unpacklo_epi8(d, zero), _mm_unpacklo_epi32(keep, keep)), half);
+        __m128i hi = _mm_add_epi16(_mm_mullo_epi16(_mm_unpackhi_epi8(d, zero), _mm_unpackhi_epi32(keep, keep)), half);
+        lo = _mm_srli_epi16(_mm_add_epi16(lo, _mm_srli_epi16(lo, 8)), 8);
+        hi = _mm_srli_epi16(_mm_add_epi16(hi, _mm_srli_epi16(hi, 8)), 8);
+        _mm_storeu_si128((__m128i *) (to + i), _mm_add_epi32(s, _mm_packus_epi16(lo, hi)));
+    }
+#endif
+    for (; i < count; i++) {
+        uint32_t pixel = swap ? swapRedBlue(from[i]) : from[i];
+        if (pixel >> 24 == 255)
+            to[i] = pixel;
+        else if (pixel != 0)
+            to[i] = sourceOverPixel(pixel, to[i]);
+    }
+}
+
+/* One row of an image written over the surface: copied, or blended source
+   over. One plain loop per case, so the compiler can vectorize them. */
+static void writeImageRow(uint32_t *to, const uint32_t *from, int count,
+                          BOOL swap, BOOL opaque, BOOL blend)
+{
+    if (!swap && !opaque && !blend)
+        memcpy(to, from, count * 4);
+    else if (!swap && opaque)
+        for (int i = 0; i < count; i++)
+            to[i] = from[i] | 0xFF000000;
+    else if (opaque)
+        for (int i = 0; i < count; i++)
+            to[i] = swapRedBlue(from[i]) | 0xFF000000;
+    else if (!blend)
+        for (int i = 0; i < count; i++)
+            to[i] = swapRedBlue(from[i]);
+    else
+        sourceOverRow(to, from, count, swap);
+}
+
+/* under + (over - under) * coverage, each channel. */
+static inline uint32_t mixPixels(uint32_t under, uint32_t over,
+                                 uint32_t coverage)
+{
+    uint32_t keep = 255 - coverage;
+    uint32_t result = 0;
+
+    for (int shift = 0; shift < 32; shift += 8) {
+        uint32_t u = (under >> shift) & 0xFF, o = (over >> shift) & 0xFF;
+        result |= ((u * keep + o * coverage + 127) / 255) << shift;
+    }
+    return result;
+}
+
+/* Writes count pixels of a row through write, within the clip's coverage of
+   them (NULL: all covered). Runs the clip covers fully or not at all are
+   written or skipped whole; pixels on its antialiased edge move toward the
+   result by their coverage. */
+typedef void (*O2PixelRowWriter)(uint32_t *to, int offset, int count,
+                                 const void *info);
+
+static void writeClippedRow(uint32_t *to, int count, const uint8_t *coverage,
+                            O2PixelRowWriter write, const void *info)
+{
+    if (coverage == NULL) {
+        write(to, 0, count, info);
+        return;
+    }
+
+    for (int i = 0; i < count;) {
+        uint8_t value = coverage[i];
+        int end = i + 1;
+
+        if (value == 0 || value == 255) {
+            while (end < count && coverage[end] == value)
+                end++;
+            if (value == 255)
+                write(to + i, i, end - i, info);
+        } else {
+            uint32_t under = to[i];
+            write(to + i, i, 1, info);
+            to[i] = mixPixels(under, to[i], value);
+        }
+        i = end;
+    }
+}
+
+/* The clip mask's coverage of row y from x on, or NULL when there is no
+   mask. */
+static const uint8_t *clipCoverage(O2Context_builtin *self, int x, int y) {
+    O2Surface *mask = self->_clipMask;
+
+    if (mask == nil)
+        return NULL;
+    return (const uint8_t *) O2SurfaceGetPixelBytes(mask) +
+           y * O2ImageGetBytesPerRow(mask) + x;
+}
+
+/* Whether the clip mask, if any, covers the surface's pixels x0..x1, y0..y1. */
+static BOOL clipCoverageAvailable(O2Context_builtin *self, int x1, int y1) {
+    O2Surface *mask = self->_clipMask;
+
+    return mask == nil || (O2SurfaceGetPixelBytes(mask) != NULL &&
+                           (int) O2ImageGetWidth(mask) >= x1 &&
+                           (int) O2ImageGetHeight(mask) >= y1);
+}
+
+/* Whether the surface holds 32-bit little-endian premultiplied ARGB pixels,
+   which the pixel-for-pixel paths write directly. */
+static BOOL surfaceIsDirectARGB(O2Surface *surface) {
+    O2BitmapInfo info = O2ImageGetBitmapInfo(surface);
+    O2BitmapInfo alpha = info & kO2BitmapAlphaInfoMask;
+
+    return O2ImageGetBitsPerPixel(surface) == 32 &&
+           (info & kO2BitmapByteOrderMask) == kO2BitmapByteOrder32Little &&
+           (alpha == kO2ImageAlphaPremultipliedFirst ||
+            alpha == kO2ImageAlphaNoneSkipFirst) &&
+           O2SurfaceGetPixelBytes(surface) != NULL;
+}
+
+typedef struct {
+    const uint32_t *from;
+    BOOL swap, opaque, blend;
+} O2ImageRowInfo;
+
+static void writeImageRowRun(uint32_t *to, int offset, int count,
+                             const void *info)
+{
+    const O2ImageRowInfo *row = info;
+    writeImageRow(to, row->from + offset, count, row->swap, row->opaque,
+                  row->blend);
+}
+
+/* A solid color filling a rectangle whose edges fall on pixel boundaries,
+   as backgrounds and cleared areas do, covers whole pixels: they are written
+   directly instead of rasterized. */
+typedef struct {
+    uint32_t color;
+} O2FillRowInfo;
+
+static void writeColorRun(uint32_t *to, int offset, int count,
+                          const void *info)
+{
+    uint32_t color = ((const O2FillRowInfo *) info)->color;
+
+    for (int i = 0; i < count; i++)
+        to[i] = color;
+}
+
+static void writeColorOverRun(uint32_t *to, int offset, int count,
+                              const void *info)
+{
+    uint32_t color = ((const O2FillRowInfo *) info)->color;
+
+    for (int i = 0; i < count; i++)
+        to[i] = sourceOverPixel(color, to[i]);
+}
+
+static BOOL fillRectPixelForPixel(O2Context_builtin *self, O2GState *gState,
+                                  O2Paint *paint, O2AffineTransform m)
+{
+    O2Surface *surface = self->_surface;
+    const O2Float epsilon = 1.0e-4;
+    O2Rect rect;
+
+    if ([self->_layerStack count] > 0 || gState->_alpha != 1 ||
+        (gState->_blendMode != kO2BlendModeNormal &&
+         gState->_blendMode != kO2BlendModeCopy) ||
+        ![paint isMemberOfClass: [O2Paint_color class]] || m.b != 0 ||
+        m.c != 0 || !O2PathIsRect(self->_path, &rect) ||
+        !surfaceIsDirectARGB(surface))
+        return NO;
+
+    O2Float xa = m.a * rect.origin.x + m.tx;
+    O2Float xb = m.a * (rect.origin.x + rect.size.width) + m.tx;
+    O2Float ya = m.d * rect.origin.y + m.ty;
+    O2Float yb = m.d * (rect.origin.y + rect.size.height) + m.ty;
+    O2Float edges[4] = {MIN(xa, xb), MAX(xa, xb), MIN(ya, yb), MAX(ya, yb)};
+    int pixels[4];
+    for (int i = 0; i < 4; i++) {
+        if (!(fabs(edges[i]) < 1.0e6))
+            return NO;
+        pixels[i] = (int) lround(edges[i]);
+        if (fabs(edges[i] - pixels[i]) > epsilon)
+            return NO;
+    }
+
+    int x0 = MAX(pixels[0], MAX(self->_vpx, 0));
+    int x1 = MIN(pixels[1],
+                 MIN(self->_vpx + self->_vpwidth, (int) O2ImageGetWidth(surface)));
+    int y0 = MAX(pixels[2], MAX(self->_vpy, 0));
+    int y1 = MIN(pixels[3], MIN(self->_vpy + self->_vpheight,
+                                (int) O2ImageGetHeight(surface)));
+    if (x0 >= x1 || y0 >= y1)
+        return YES;
+    if (!clipCoverageAvailable(self, x1, y1))
+        return NO;
+    O2ContextBuiltinAddDamage(self, O2RectMake(x0, y0, x1 - x0, y1 - y0));
+
+    O2argb8u pixel;
+    O2PaintReadSpan_argb8u_PRE(paint, x0, y0, &pixel, 1);
+    O2FillRowInfo info;
+    memcpy(&info.color, &pixel, 4);
+    BOOL blend = gState->_blendMode == kO2BlendModeNormal &&
+                 info.color >> 24 != 255;
+    if (blend && info.color == 0)
+        return YES;
+
+    uint8_t *bytes = O2SurfaceGetPixelBytes(surface);
+    size_t bytesPerRow = O2ImageGetBytesPerRow(surface);
+    for (int y = y0; y < y1; y++)
+        writeClippedRow((uint32_t *) (bytes + y * bytesPerRow) + x0, x1 - x0,
+                        clipCoverage(self, x0, y),
+                        blend ? writeColorOverRun : writeColorRun, &info);
+    return YES;
+}
+
 - (void) drawPath: (O2PathDrawingMode) drawingMode {
     O2GState *gState = O2ContextCurrentGState(self);
 
@@ -1032,17 +1285,22 @@ ONYX2D_STATIC O2Paint *paintFromColor(O2Context_builtin *self, O2ColorRef color,
         O2Paint *paint =
                 paintFromColor(self, gState->_fillColor, surfaceToPaintMatrix);
 
-        O2ContextSetupPaintAndBlendMode(self, paint, gState->_blendMode);
-        O2PaintRelease(paint);
+        if ((drawingMode == kO2PathFill || drawingMode == kO2PathEOFill) &&
+            fillRectPixelForPixel(self, gState, paint, userToSurfaceMatrix))
+            O2PaintRelease(paint);
+        else {
+            O2ContextSetupPaintAndBlendMode(self, paint, gState->_blendMode);
+            O2PaintRelease(paint);
 
-        VGPathFill(vgPath, userToSurfaceMatrix, self);
+            VGPathFill(vgPath, userToSurfaceMatrix, self);
 
-        VGFillRuleMask fillRule =
-                (drawingMode == kO2PathFill || drawingMode == kO2PathFillStroke)
-                        ? VG_NON_ZERO
-                        : VG_EVEN_ODD;
+            VGFillRuleMask fillRule = (drawingMode == kO2PathFill ||
+                                       drawingMode == kO2PathFillStroke)
+                                              ? VG_NON_ZERO
+                                              : VG_EVEN_ODD;
 
-        O2DContextClipAndFillEdges(self, fillRule);
+            O2DContextClipAndFillEdges(self, fillRule);
+        }
     }
 
     if (drawingMode >= kO2PathStroke) {
@@ -1254,64 +1512,8 @@ createImageToSurfaceTransform(O2ImageRef image, O2Rect rect,
     return result;
 }
 
-/* Premultiplied source over, each channel s + d * (1 - a), of a row of
-   pixels in the surface's order; RGBA sources are swapped first. */
-static inline uint32_t sourceOverPixel(uint32_t pixel, uint32_t under) {
-    uint32_t keep = 255 - (pixel >> 24);
-    uint32_t rb = (under & 0x00FF00FF) * keep + 0x00800080;
-    rb = ((rb + ((rb >> 8) & 0x00FF00FF)) >> 8) & 0x00FF00FF;
-    uint32_t ag = ((under >> 8) & 0x00FF00FF) * keep + 0x00800080;
-    ag = (ag + ((ag >> 8) & 0x00FF00FF)) & 0xFF00FF00;
-    return pixel + rb + ag;
-}
-
-static inline uint32_t swapRedBlue(uint32_t pixel) {
-    return (pixel & 0xFF00FF00) | ((pixel & 0xFF) << 16) | ((pixel >> 16) & 0xFF);
-}
-
-static void sourceOverRow(uint32_t *to, const uint32_t *from, int count, BOOL swap) {
-    int i = 0;
-#if defined(__SSE2__)
-    // four pixels at a time, with the same arithmetic as sourceOverPixel; window layers are
-    // composited this way on every frame. Test: tests/onyx2d-image-pixel-blend-wide.c
-    const __m128i zero = _mm_setzero_si128();
-    const __m128i opaque = _mm_set1_epi32((int) 0xFF000000);
-    const __m128i half = _mm_set1_epi16(0x80);
-    const __m128i ag = _mm_set1_epi32((int) 0xFF00FF00);
-    const __m128i low = _mm_set1_epi32(0xFF);
-    for (; i + 4 <= count; i += 4) {
-        __m128i s = _mm_loadu_si128((const __m128i *) (from + i));
-        if (swap)
-            s = _mm_or_si128(_mm_and_si128(s, ag),
-                             _mm_or_si128(_mm_slli_epi32(_mm_and_si128(s, low), 16),
-                                          _mm_and_si128(_mm_srli_epi32(s, 16), low)));
-        if (_mm_movemask_epi8(_mm_cmpeq_epi32(s, zero)) == 0xFFFF)
-            continue;
-        if (_mm_movemask_epi8(_mm_cmpeq_epi32(_mm_and_si128(s, opaque), opaque)) == 0xFFFF) {
-            _mm_storeu_si128((__m128i *) (to + i), s);
-            continue;
-        }
-        __m128i d = _mm_loadu_si128((const __m128i *) (to + i));
-        __m128i keep = _mm_sub_epi32(low, _mm_srli_epi32(s, 24));
-        keep = _mm_or_si128(keep, _mm_slli_epi32(keep, 16));
-        __m128i lo = _mm_add_epi16(_mm_mullo_epi16(_mm_unpacklo_epi8(d, zero), _mm_unpacklo_epi32(keep, keep)), half);
-        __m128i hi = _mm_add_epi16(_mm_mullo_epi16(_mm_unpackhi_epi8(d, zero), _mm_unpackhi_epi32(keep, keep)), half);
-        lo = _mm_srli_epi16(_mm_add_epi16(lo, _mm_srli_epi16(lo, 8)), 8);
-        hi = _mm_srli_epi16(_mm_add_epi16(hi, _mm_srli_epi16(hi, 8)), 8);
-        _mm_storeu_si128((__m128i *) (to + i), _mm_add_epi32(s, _mm_packus_epi16(lo, hi)));
-    }
-#endif
-    for (; i < count; i++) {
-        uint32_t pixel = swap ? swapRedBlue(from[i]) : from[i];
-        if (pixel >> 24 == 255)
-            to[i] = pixel;
-        else if (pixel != 0)
-            to[i] = sourceOverPixel(pixel, to[i]);
-    }
-}
-
 /* An image drawn pixel for pixel (moved by whole pixels, perhaps flipped)
-   and clipped to a rectangle, as a GL frame or a window's contents are: its
+   and clipped, as a GL frame or a window's contents are: its
    rows are copied, not resampled and blended a pixel at a time. Images in
    the surface's order (BGRA) are copied as they are, RGBA ones swapped. */
 ONYX2D_STATIC BOOL drawImagePixelForPixel(O2Context_builtin *self,
@@ -1323,7 +1525,7 @@ ONYX2D_STATIC BOOL drawImagePixelForPixel(O2Context_builtin *self,
     const O2Float epsilon = 1.0e-4;
 
     if (O2ImageGetMask(image) != NULL || O2ImageIsMask(image) ||
-        O2ImageGetDecode(image) != NULL || self->_clipMask != nil ||
+        O2ImageGetDecode(image) != NULL ||
         [self->_layerStack count] > 0 || gState->_alpha != 1 ||
         (gState->_blendMode != kO2BlendModeNormal &&
          gState->_blendMode != kO2BlendModeCopy))
@@ -1338,12 +1540,7 @@ ONYX2D_STATIC BOOL drawImagePixelForPixel(O2Context_builtin *self,
         return NO;
     BOOL flipped = imageToSurface.d < 0;
 
-    O2BitmapInfo surfaceInfo = O2ImageGetBitmapInfo(surface);
-    O2BitmapInfo surfaceAlpha = surfaceInfo & kO2BitmapAlphaInfoMask;
-    if (O2ImageGetBitsPerPixel(surface) != 32 ||
-        (surfaceInfo & kO2BitmapByteOrderMask) != kO2BitmapByteOrder32Little ||
-        (surfaceAlpha != kO2ImageAlphaPremultipliedFirst &&
-         surfaceAlpha != kO2ImageAlphaNoneSkipFirst))
+    if (!surfaceIsDirectARGB(surface))
         return NO;
 
     O2BitmapInfo info = O2ImageGetBitmapInfo(image);
@@ -1386,6 +1583,8 @@ ONYX2D_STATIC BOOL drawImagePixelForPixel(O2Context_builtin *self,
                                    (int) O2ImageGetHeight(surface)));
     if (x0 >= x1 || y0 >= y1)
         return YES;
+    if (!clipCoverageAvailable(self, x1, y1))
+        return NO;
     O2ContextBuiltinAddDamage(self, O2RectMake(x0, y0, x1 - x0, y1 - y0));
 
     uint8_t *pixels = O2SurfaceGetPixelBytes(surface);
@@ -1395,30 +1594,13 @@ ONYX2D_STATIC BOOL drawImagePixelForPixel(O2Context_builtin *self,
 
     for (int y = y0; y < y1; y++) {
         int row = flipped ? ty - y - 1 : y - ty;
-        const uint32_t *from =
-                (const uint32_t *) (bytes + row * bytesPerRow) + (x0 - tx);
+        O2ImageRowInfo info = {
+                (const uint32_t *) (bytes + row * bytesPerRow) + (x0 - tx),
+                swap, opaque, blend};
         uint32_t *to = (uint32_t *) (pixels + y * surfaceBytesPerRow) + x0;
 
-        /* One plain loop per case, so the compiler can vectorize them. */
-        if (!swap && !opaque && !blend)
-            memcpy(to, from, count * 4);
-        else if (!swap && opaque)
-            for (int i = 0; i < count; i++)
-                to[i] = from[i] | 0xFF000000;
-        else if (opaque)
-            for (int i = 0; i < count; i++) {
-                uint32_t pixel = from[i];
-                to[i] = (pixel & 0x0000FF00) | ((pixel & 0xFF) << 16) |
-                        ((pixel >> 16) & 0xFF) | 0xFF000000;
-            }
-        else if (!blend)
-            for (int i = 0; i < count; i++) {
-                uint32_t pixel = from[i];
-                to[i] = (pixel & 0xFF00FF00) | ((pixel & 0xFF) << 16) |
-                        ((pixel >> 16) & 0xFF);
-            }
-        else
-            sourceOverRow(to, from, count, swap);
+        writeClippedRow(to, count, clipCoverage(self, x0, y), writeImageRowRun,
+                        &info);
     }
     return YES;
 }
