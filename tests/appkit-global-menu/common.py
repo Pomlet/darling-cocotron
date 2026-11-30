@@ -56,8 +56,16 @@ class Bus:
 
     def __init__(self, work):
         self.address = "unix:abstract=darling-global-menu-%d" % os.getpid()
+        # Rootless Darling runs programs as root of a user namespace, so libdbus there claims
+        # uid 0, which the bus does not see on the socket; it is let in anonymously.
+        config = os.path.join(work, "bus.conf")
+        with open(config, "w") as f:
+            f.write('<busconfig><type>session</type><listen>%s</listen><auth>EXTERNAL</auth>'
+                    '<auth>ANONYMOUS</auth><allow_anonymous/><policy context="default">'
+                    '<allow own="*"/><allow send_destination="*"/><allow eavesdrop="true"/>'
+                    '</policy></busconfig>' % self.address)
         out = subprocess.run(
-            ["dbus-daemon", "--session", "--address=" + self.address, "--print-pid", "--fork"],
+            ["dbus-daemon", "--config-file=" + config, "--print-pid", "--fork"],
             stdout=subprocess.PIPE, text=True, check=True)
         self.pid = int(out.stdout.split()[0])
         self.env = dict(os.environ, DBUS_SESSION_BUS_ADDRESS=self.address)
