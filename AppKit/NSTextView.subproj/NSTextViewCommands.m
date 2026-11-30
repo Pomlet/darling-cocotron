@@ -1078,8 +1078,10 @@ static BOOL _NSTextViewSpaceWantedBefore(unichar c) {
 
 - (void) drawViewBackgroundInRect: (NSRect) rect {
     if ([self drawsBackground]) {
+        // source-over, as views that share the window's backing store must blend a
+        // translucent background onto their ancestors instead of punching a hole into it.
         [[self backgroundColor] setFill];
-        NSRectFill(rect);
+        NSRectFillUsingOperation(rect, NSCompositingOperationSourceOver);
     }
 }
 

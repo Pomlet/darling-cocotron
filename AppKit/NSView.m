@@ -39,6 +39,9 @@ CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE SOFTWARE. */
 #import <AppKit/NSRaise.h>
 #import <AppKit/NSScrollView.h>
 #import <AppKit/NSText.h>
+#import <AppKit/NSTextView.h>
+#import <AppKit/NSTextStorage.h>
+#import <AppKit/NSAttributedString.h>
 #import <AppKit/NSTrackingArea.h>
 #import <AppKit/NSAnimatorProxy.h>
 #import <AppKit/NSView.h>
@@ -4938,6 +4941,16 @@ static void describeSubtree(NSView *view, NSUInteger depth, NSMutableString *res
             [result appendFormat: @" run@%lu=%@/%g", (unsigned long) index, [runFont fontName], [runFont pointSize]];
             index = NSMaxRange(run);
         }
+    }
+    if ([view isKindOfClass: [NSTextView class]]) {
+        NSTextView *textView = (NSTextView *) view;
+        NSTextStorage *storage = [textView textStorage];
+
+        if ([textView drawsBackground])
+            [result appendFormat: @" background=%@", [textView backgroundColor]];
+        if ([storage length] != 0)
+            [result appendFormat: @" color=%@", [storage attribute: NSForegroundColorAttributeName atIndex: 0
+                                                    effectiveRange: NULL]];
     }
     [result appendString: @"\n"];
     for (NSView *child in [view subviews])
