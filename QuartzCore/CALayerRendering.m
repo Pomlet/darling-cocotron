@@ -149,6 +149,17 @@ static void drawContents(CALayer *layer, CGContextRef context, CGRect bounds, CG
                           rect.size.height * visible.size.height / part.size.height);
     }
 
+    // Contents within a pixel of their own size, as a backing store of fractional bounds is, are drawn at
+    // that size on whole pixels: crisp, and copied rather than resampled.
+    CGAffineTransform ctm = CGContextGetCTM(context);
+    CGRect onDevice = CGContextConvertRectToDeviceSpace(context, rect);
+    if (ctm.b == 0 && ctm.c == 0 && fabs(onDevice.size.width - CGImageGetWidth(image)) < 1 &&
+        fabs(onDevice.size.height - CGImageGetHeight(image)) < 1) {
+        onDevice = CGRectMake(round(onDevice.origin.x), round(onDevice.origin.y), CGImageGetWidth(image),
+                              CGImageGetHeight(image));
+        rect = CGContextConvertRectToUserSpace(context, onDevice);
+    }
+
     CGSize device = CGContextConvertSizeToDeviceSpace(context, rect.size);
     BOOL magnifies = fabs(device.width) > CGImageGetWidth(image) ||
                      fabs(device.height) > CGImageGetHeight(image);
