@@ -4343,6 +4343,7 @@ static void displaySubviewsInRect(NSView *self, NSRect rect) {
     // that what lies under the tree is drawn again before the layers are blended onto it.
     NSView *softwareRoot = viewBeingPrinted == nil ? softwareLayerRoot(self) : nil;
     if (softwareRoot != nil && softwareRoot != self && softwareRoot != softwareDisplayRoot) {
+        NS_EXTRA(NSView, softwareRoot)->_layerTreeOnlyNeedsComposition = NO;
         [softwareRoot displayRect: [self convertRect: region toView: softwareRoot]];
         return;
     }
@@ -4358,7 +4359,11 @@ static void displaySubviewsInRect(NSView *self, NSRect rect) {
                        [_layer contents] != nil;
     NS_EXTRA(NSView, self)->_layerTreeOnlyNeedsComposition = NO;
 
-    if ([self canDraw] && (NSIsEmptyRect(rect) || onlyCompose))
+    // Composing the tree again draws no view: what the views drew is in their layers, and a view marked for
+    // display is drawn after this, as the window displays the views under this one.
+    if (onlyCompose)
+        ;
+    else if ([self canDraw] && NSIsEmptyRect(rect))
         displaySubviewsInRect(self, region);
     else if ([self canDraw]) {
         // This view must be locked/unlocked prior to drawing subviews otherwise
