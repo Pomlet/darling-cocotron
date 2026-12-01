@@ -33,7 +33,7 @@ typedef NS_ENUM(NSUInteger, NSAssetCatalogColorSpace) {
     // and the decoded packed images (rendition key -> NSData of RGBA pixels).
     NSDictionary *_identifiers;
     NSDictionary *_renditions;
-    NSMutableDictionary *_packedImages;
+    NSMutableDictionary *_decodedPixels;
 }
 
 // The catalog Assets.car in the bundle (the main bundle if nil), parsed once

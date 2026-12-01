@@ -561,12 +561,28 @@ static NSBitmapImageRep *bitmapFromPixels(NSData *pixels, size_t stride, uint32_
     }
     _identifiers = [identifiers copy];
     _renditions = [renditions copy];
-    _packedImages = [[NSMutableDictionary alloc] init];
+    _decodedPixels = [[NSMutableDictionary alloc] init];
 }
 
 - (BOOL) _keyFormat: (KeyFormat *) format {
     BOMStore bom;
     return _data != nil && bomOpen((Span) { [_data bytes], [_data length] }, &bom) && readKeyFormat(&bom, format);
+}
+
+// The decoded pixels of a bitmap rendition and their stride, decoded once: apps look the same images up again
+// whenever they rebuild their controls.
+- (NSArray *) _pixelsOfRendition: (Span) rendition {
+    NSValue *cacheKey = [NSValue valueWithPointer: rendition.bytes];
+    NSArray *decoded = [_decodedPixels objectForKey: cacheKey];
+    if (decoded == nil) {
+        size_t stride = 0;
+        NSData *pixels = decodeBitmapPixels(rendition, &stride);
+        if (pixels == nil)
+            return nil;
+        decoded = [NSArray arrayWithObjects: pixels, [NSNumber numberWithUnsignedLong: stride], nil];
+        [_decodedPixels setObject: decoded forKey: cacheKey];
+    }
+    return decoded;
 }
 
 // The bitmap of an internal link: the frame of the packed rendition whose key
@@ -597,16 +613,9 @@ static NSBitmapImageRep *bitmapFromPixels(NSData *pixels, size_t stride, uint32_
     if (packed == nil)
         return nil;
 
-    NSValue *cacheKey = [NSValue valueWithPointer: packed->value.bytes];
-    NSArray *decoded = [_packedImages objectForKey: cacheKey];
-    if (decoded == nil) {
-        size_t stride = 0;
-        NSData *pixels = decodeBitmapPixels(packed->value, &stride);
-        if (pixels == nil)
-            return nil;
-        decoded = [NSArray arrayWithObjects: pixels, [NSNumber numberWithUnsignedLong: stride], nil];
-        [_packedImages setObject: decoded forKey: cacheKey];
-    }
+    NSArray *decoded = [self _pixelsOfRendition: packed->value];
+    if (decoded == nil)
+        return nil;
     // the frame is measured from the bottom; the rows are top first.
     uint32_t packedHeight = le32(packed->value.bytes + 16);
     if (height > packedHeight || y > packedHeight - height)
@@ -634,11 +643,11 @@ static NSBitmapImageRep *bitmapFromPixels(NSData *pixels, size_t stride, uint32_
     }
     if (layout == RenditionLayoutInternalLink)
         return [self _linkedBitmap: value format: format scale: scale];
-    size_t stride = 0;
-    NSData *pixels = decodeBitmapPixels(value, &stride);
-    if (pixels == nil)
+    NSArray *decoded = [self _pixelsOfRendition: value];
+    if (decoded == nil)
         return nil;
-    return bitmapFromPixels(pixels, stride, pixelFormat, 0, 0, le32(value.bytes + 12), le32(value.bytes + 16), scale);
+    return bitmapFromPixels([decoded objectAtIndex: 0], [[decoded objectAtIndex: 1] unsignedLongValue], pixelFormat, 0, 0,
+                            le32(value.bytes + 12), le32(value.bytes + 16), scale);
 }
 
 - (NSImage *) imageNamed: (NSString *) name {
@@ -711,7 +720,7 @@ static NSBitmapImageRep *bitmapFromPixels(NSData *pixels, size_t stride, uint32_
     [_data release];
     [_identifiers release];
     [_renditions release];
-    [_packedImages release];
+    [_decodedPixels release];
     [super dealloc];
 }
 
