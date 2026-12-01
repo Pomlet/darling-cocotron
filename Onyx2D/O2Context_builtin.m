@@ -1010,11 +1010,21 @@ static inline uint32_t sourceOverPixel(uint32_t pixel, uint32_t under) {
     return pixel + rb + ag;
 }
 
+/* A premultiplied pixel at alpha / 255 of its opacity, rounded as sourceOverPixel scales the pixel under. */
+static inline uint32_t scalePixel(uint32_t pixel, uint32_t alpha) {
+    uint32_t rb = (pixel & 0x00FF00FF) * alpha + 0x00800080;
+    rb = ((rb + ((rb >> 8) & 0x00FF00FF)) >> 8) & 0x00FF00FF;
+    uint32_t ag = ((pixel >> 8) & 0x00FF00FF) * alpha + 0x00800080;
+    ag = (ag + ((ag >> 8) & 0x00FF00FF)) & 0xFF00FF00;
+    return rb | ag;
+}
+
 static inline uint32_t swapRedBlue(uint32_t pixel) {
     return (pixel & 0xFF00FF00) | ((pixel & 0xFF) << 16) | ((pixel >> 16) & 0xFF);
 }
 
-static void sourceOverRow(uint32_t *to, const uint32_t *from, int count, BOOL swap) {
+/* Pixels blended source over, each made opaque first if makeOpaque and scaled by alpha / 255. */
+static void sourceOverRow(uint32_t *to, const uint32_t *from, int count, BOOL swap, BOOL makeOpaque, uint32_t alpha) {
     int i = 0;
 #if defined(__SSE2__)
     // four pixels at a time, with the same arithmetic as sourceOverPixel; window layers are
@@ -1024,12 +1034,22 @@ static void sourceOverRow(uint32_t *to, const uint32_t *from, int count, BOOL sw
     const __m128i half = _mm_set1_epi16(0x80);
     const __m128i ag = _mm_set1_epi32((int) 0xFF00FF00);
     const __m128i low = _mm_set1_epi32(0xFF);
+    const __m128i scale = _mm_set1_epi16((short) alpha);
     for (; i + 4 <= count; i += 4) {
         __m128i s = _mm_loadu_si128((const __m128i *) (from + i));
         if (swap)
             s = _mm_or_si128(_mm_and_si128(s, ag),
                              _mm_or_si128(_mm_slli_epi32(_mm_and_si128(s, low), 16),
                                           _mm_and_si128(_mm_srli_epi32(s, 16), low)));
+        if (makeOpaque)
+            s = _mm_or_si128(s, opaque);
+        if (alpha != 255) {
+            __m128i lo = _mm_add_epi16(_mm_mullo_epi16(_mm_unpacklo_epi8(s, zero), scale), half);
+            __m128i hi = _mm_add_epi16(_mm_mullo_epi16(_mm_unpackhi_epi8(s, zero), scale), half);
+            lo = _mm_srli_epi16(_mm_add_epi16(lo, _mm_srli_epi16(lo, 8)), 8);
+            hi = _mm_srli_epi16(_mm_add_epi16(hi, _mm_srli_epi16(hi, 8)), 8);
+            s = _mm_packus_epi16(lo, hi);
+        }
         if (_mm_movemask_epi8(_mm_cmpeq_epi32(s, zero)) == 0xFFFF)
             continue;
         if (_mm_movemask_epi8(_mm_cmpeq_epi32(_mm_and_si128(s, opaque), opaque)) == 0xFFFF) {
@@ -1048,6 +1068,10 @@ static void sourceOverRow(uint32_t *to, const uint32_t *from, int count, BOOL sw
 #endif
     for (; i < count; i++) {
         uint32_t pixel = swap ? swapRedBlue(from[i]) : from[i];
+        if (makeOpaque)
+            pixel |= 0xFF000000;
+        if (alpha != 255)
+            pixel = scalePixel(pixel, alpha);
         if (pixel >> 24 == 255)
             to[i] = pixel;
         else if (pixel != 0)
@@ -1072,7 +1096,7 @@ static void writeImageRow(uint32_t *to, const uint32_t *from, int count,
         for (int i = 0; i < count; i++)
             to[i] = swapRedBlue(from[i]);
     else
-        sourceOverRow(to, from, count, swap);
+        sourceOverRow(to, from, count, swap, NO, 255);
 }
 
 /* under + (over - under) * coverage, each channel. */
@@ -1158,14 +1182,20 @@ static BOOL surfaceIsDirectARGB(O2Surface *surface) {
 typedef struct {
     const uint32_t *from;
     BOOL swap, opaque, blend;
+    // The context's alpha, 0 to 255; below 255 the image is scaled by it and blended.
+    uint32_t alpha;
 } O2ImageRowInfo;
 
 static void writeImageRowRun(uint32_t *to, int offset, int count,
                              const void *info)
 {
     const O2ImageRowInfo *row = info;
-    writeImageRow(to, row->from + offset, count, row->swap, row->opaque,
-                  row->blend);
+    const uint32_t *from = row->from + offset;
+
+    if (row->alpha == 255)
+        writeImageRow(to, from, count, row->swap, row->opaque, row->blend);
+    else
+        sourceOverRow(to, from, count, row->swap, row->opaque, row->alpha);
 }
 
 /* A solid color filling a rectangle whose edges fall on pixel boundaries,
@@ -1526,9 +1556,9 @@ ONYX2D_STATIC BOOL drawImagePixelForPixel(O2Context_builtin *self,
 
     if (O2ImageGetMask(image) != NULL || O2ImageIsMask(image) ||
         O2ImageGetDecode(image) != NULL ||
-        [self->_layerStack count] > 0 || gState->_alpha != 1 ||
+        [self->_layerStack count] > 0 || !(gState->_alpha >= 0 && gState->_alpha <= 1) ||
         (gState->_blendMode != kO2BlendModeNormal &&
-         gState->_blendMode != kO2BlendModeCopy))
+         (gState->_blendMode != kO2BlendModeCopy || gState->_alpha != 1)))
         return NO;
     if (fabs(imageToSurface.a - 1) > epsilon || imageToSurface.b != 0 ||
         imageToSurface.c != 0 || fabs(fabs(imageToSurface.d) - 1) > epsilon)
@@ -1590,13 +1620,14 @@ ONYX2D_STATIC BOOL drawImagePixelForPixel(O2Context_builtin *self,
     uint8_t *pixels = O2SurfaceGetPixelBytes(surface);
     size_t surfaceBytesPerRow = O2ImageGetBytesPerRow(surface);
     BOOL blend = !opaque && gState->_blendMode == kO2BlendModeNormal;
+    uint32_t opacity = (uint32_t) lround(gState->_alpha * 255);
     int count = x1 - x0;
 
     for (int y = y0; y < y1; y++) {
         int row = flipped ? ty - y - 1 : y - ty;
         O2ImageRowInfo info = {
                 (const uint32_t *) (bytes + row * bytesPerRow) + (x0 - tx),
-                swap, opaque, blend};
+                swap, opaque, blend, opacity};
         uint32_t *to = (uint32_t *) (pixels + y * surfaceBytesPerRow) + x0;
 
         writeClippedRow(to, count, clipCoverage(self, x0, y), writeImageRowRun,
