@@ -1,7 +1,8 @@
 /* Copyright (C) 2026 Lubos Dolezel */
 /* NSPrintInfo.scalingFactor is the NSPrintScalingFactor entry of the
  * dictionary, 1 when the dictionary has none; NSPrintOperation.currentOperation
- * belongs to the thread that set it (observed on macOS 26.7.3). */
+ * belongs to the thread that set it; an operation takes the print info and
+ * panel it is given (observed on macOS 26.7.3). */
 #import <AppKit/AppKit.h>
 #include <stdio.h>
 #include <unistd.h>
@@ -27,6 +28,11 @@ int main(void)
         NSView *view = [[[NSView alloc] initWithFrame: NSMakeRect(0, 0, 10, 10)] autorelease];
         NSPrintOperation *operation = [NSPrintOperation printOperationWithView: view];
         CHECK([NSPrintOperation currentOperation] == nil);
+        [operation setPrintInfo: info];
+        CHECK([operation printInfo] == info);
+        NSPrintPanel *panel = [NSPrintPanel printPanel];
+        [operation setPrintPanel: panel];
+        CHECK([operation printPanel] == panel);
         [NSPrintOperation setCurrentOperation: operation];
         CHECK([NSPrintOperation currentOperation] == operation);
 

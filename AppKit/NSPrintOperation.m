@@ -185,8 +185,20 @@ static NSString *const NSPrintOperationCurrentKey = @"NSPrintOperationCurrent";
     return NS_EXTRA(NSPrintOperation, self)->_printInfo;
 }
 
+- (void) setPrintInfo: (NSPrintInfo *) printInfo {
+    printInfo = [printInfo retain];
+    [NS_EXTRA(NSPrintOperation, self)->_printInfo release];
+    NS_EXTRA(NSPrintOperation, self)->_printInfo = printInfo;
+}
+
 - (NSPrintPanel *) printPanel {
     return NS_EXTRA(NSPrintOperation, self)->_printPanel;
+}
+
+- (void) setPrintPanel: (NSPrintPanel *) printPanel {
+    printPanel = [printPanel retain];
+    [NS_EXTRA(NSPrintOperation, self)->_printPanel release];
+    NS_EXTRA(NSPrintOperation, self)->_printPanel = printPanel;
 }
 
 - (BOOL) showsPrintPanel {
