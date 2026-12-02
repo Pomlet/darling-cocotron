@@ -456,7 +456,7 @@ O2ColorSpaceModel O2ColorSpaceGetModel(O2ColorSpaceRef self) {
 }
 
 - (BOOL) isEqualToColorSpace: (O2ColorSpaceRef) other {
-    // no space equals NULL. Oriel 2ba15262.
+    // No space equals NULL. Oriel 2ba15262.
     if (other == nil || self->_type != other->_type)
         return NO;
     return YES;

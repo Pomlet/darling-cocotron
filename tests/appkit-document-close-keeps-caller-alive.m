@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: MIT
-// Needs a window server. No ARC.
+// Oriel. Needs a window server. No ARC.
 // A document owned only by the document controller and closed from its window's -performClose: is still
 // alive when its -canCloseDocumentWithDelegate:shouldCloseSelector:contextInfo: override returns from
 // super, as Microsoft Word's override uses it then; it is freed once the autorelease pool drains.

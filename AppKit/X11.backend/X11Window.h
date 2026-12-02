@@ -88,7 +88,7 @@ extern NSString *const X11WindowBackingDidFlushNotification;
     // The presentation hints as last written to the window.
     BOOL _bypassCompositorHint;
     BOOL _variableRefreshHint;
-    // a copy of the backing pixels last sent to the X window (see
+    // A copy of the backing pixels last sent to the X window (see
     // -presentChangedPixels), so that a flush sends only what changed; NULL to send them all.
     uint32_t *_presented;
     size_t _presentedWidth, _presentedHeight;

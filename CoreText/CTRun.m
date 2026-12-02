@@ -201,7 +201,7 @@ void CTRunDraw(CTRunRef run, CGContextRef context, CFRange range)
     for (CFIndex index = 0; index < range.length; ++index)
         positions[index] = stored[index];
 
-    // the run fills with its kCTForegroundColorAttributeName, black when
+    // The run fills with its kCTForegroundColorAttributeName, black when
     // it has none, unless kCTForegroundColorFromContextAttributeName asks for the context's
     // fill color. The color is restored afterwards. Oriel 74a8516b.
     CFDictionaryRef attributes = CTRunGetAttributes(run);

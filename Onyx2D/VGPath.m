@@ -555,7 +555,7 @@ static void VGPathAddQuad(O2Context_builtin *context, O2Point a, O2Point b, O2Po
    on a unit circle. Stroking is implemented so that overlapping
    geometry doesnt cancel itself when filled with nonzero rule.
    The resulting polygons are closed. */
-// each step is one quad between the offsets at its ends, so neighbouring quads
+// Each step is one quad between the offsets at its ends, so neighbouring quads
 // share their edges and leave no wedges. Steps keep the outer offset within 1/16 device pixel of
 // the arc through both vertices. Where a step's offsets run backwards (the curve is tighter than half
 // the width), its quad would cross itself and cancel its neighbours, so that step is a box and a
@@ -1385,7 +1385,7 @@ BOOL VGPathAddLineTo(VGPath *self, O2Point p0, O2Point p1,
     return YES;
 }
 
-// the number of chords that keeps a Bezier curve within 1/16 device pixel
+// The number of chords that keeps a Bezier curve within 1/16 device pixel
 // (Wang's formula: degreeFactor is d(d-1)/8 for degree d, secondDifference the largest
 // |p[i] - 2p[i+1] + p[i+2]|). The stroker interpolates tangents between vertices, so stroke
 // edges stay smooth. Without a known scale, or for non-finite curves, keep the fixed 256 chords.

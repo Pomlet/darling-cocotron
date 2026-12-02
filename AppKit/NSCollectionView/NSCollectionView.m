@@ -404,7 +404,7 @@ static NSInteger compareZIndex(id first, id second, void *context)
     [super setFrameSize: size];
 }
 
-// a data source may lay the view out again while it is asked for an item. The nested pass
+// A data source may lay the view out again while it is asked for an item. The nested pass
 // waits for the one in progress, which would otherwise replace the items the nested pass shows without queueing them
 // for reuse, and the pass then runs once more. Test: appkit-collection-view-nested-layout.m
 - (void) _layoutItems {
@@ -436,7 +436,7 @@ static NSInteger compareZIndex(id first, id second, void *context)
     for (int pass = 0; pass < 3; pass++) {
         [self _prepareLayoutIfNeeded];
         NSClipView *clip = [self _clipView];
-        // outside a clip view, constraints own the frame of a view laid out with them; sizing
+        // Outside a clip view, constraints own the frame of a view laid out with them; sizing
         // it to the content would fight every layout pass and never settle.
         // Test: tests/appkit/CollectionViewConstrainedFrame.m
         if (clip == nil && ![self translatesAutoresizingMaskIntoConstraints])

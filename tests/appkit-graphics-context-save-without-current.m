@@ -1,4 +1,4 @@
-// +saveGraphicsState with no current context saves that, so the matching
+// (Oriel). +saveGraphicsState with no current context saves that, so the matching
 // +restoreGraphicsState clears a context made current in between; nested saves still restore
 // their own context. No ARC, no display server.
 #import <AppKit/AppKit.h>

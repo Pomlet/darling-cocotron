@@ -531,7 +531,7 @@ static NSDictionary *defaultLinkTextAttributes(void) {
     return YES;
 }
 
-// a translucent background shows the views behind it, so the view is opaque only when its
+// A translucent background shows the views behind it, so the view is opaque only when its
 // background color is. Test: appkit-textview-clear-background.m
 - (BOOL) isOpaque {
     if (![self drawsBackground])

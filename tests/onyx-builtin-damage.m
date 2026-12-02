@@ -1,5 +1,5 @@
 // Copyright (C) 2026 Lubos Dolezel
-// contract: O2ContextBuiltinTakeDamage reports a box holding every pixel the context
+// Oriel contract: O2ContextBuiltinTakeDamage reports a box holding every pixel the context
 // changed since the last call, close to what was drawn, and empty when nothing was; a window presents
 // only that box. A new surface is damaged whole. Onyx2D is private: tools/run-darling-test
 // --clang-flag=-Wl,-F,/darwin-root/System/Library/PrivateFrameworks --framework Onyx2D

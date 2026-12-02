@@ -1065,7 +1065,7 @@ static NSArray *integerArray(DBusMessageIter *iter) {
     [self buildLayout];
 
     NSMenu *menu = [self menuForIdentifier: identifier];
-    // a menu about to be shown asks its delegate first; -update only validates.
+    // A menu about to be shown asks its delegate first; -update only validates.
     [menu _updateWithoutSubmenus];
     if (identifier != 0)
         [self willOpen: menu];

@@ -854,7 +854,7 @@ size_t O2SurfaceGetBytesPerRow(O2Surface *surface) {
     return surface->_bytesPerRow;
 }
 
-// images this file made by copying a surface's pixels
+// Images this file made by copying a surface's pixels
 // into storage nobody else can write, so their contents never change.
 // Oriel 402c4d4b.
 static char O2SurfaceSnapshotKey;

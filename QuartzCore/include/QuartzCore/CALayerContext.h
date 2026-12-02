@@ -7,7 +7,7 @@
 @class CARenderer, CALayer, CGLPixelSurface, NSTimer, NSMutableArray, NSNumber;
 @class CALayerContext;
 
-// the view a software layer context composites into. It is
+// The view a software layer context composites into. It is
 // told when the tree needs drawing and calls -renderInContext:atTime: from its
 // own display.
 @protocol CALayerContextDisplayTarget <NSObject>
@@ -43,7 +43,7 @@
 @property(readonly, getter=isSoftware) BOOL software;
 
 - initWithFrame: (CGRect) rect;
-// a context without a GL drawable or subwindow. The tree is
+// A context without a GL drawable or subwindow. The tree is
 // drawn with CoreGraphics into the target's drawing, so it is composited with
 // the window's other contents.
 - initWithDisplayTarget: (id<CALayerContextDisplayTarget>) target;

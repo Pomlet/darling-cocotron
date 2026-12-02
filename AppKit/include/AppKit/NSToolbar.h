@@ -79,7 +79,7 @@ typedef NSString *NSToolbarIdentifier NS_SWIFT_BRIDGED_TYPEDEF;
         // depends on the SDK the program was built with.
         BOOL _displayModeCustomizationSet;
         BOOL _displayModeCustomization;
-        // centeredItemIdentifiers, never nil once initialized.
+        // CenteredItemIdentifiers, never nil once initialized.
         NSSet *_centeredItemIdentifiers;
     NS_SIDE_IVARS_END(NSToolbar)
 }

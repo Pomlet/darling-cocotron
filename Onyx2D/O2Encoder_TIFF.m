@@ -415,7 +415,7 @@ void O2TIFFEncoderWriteImage(O2TIFFEncoderRef self, O2ImageRef image,
     encodeRationalAtPosition(self, xResolution, xResolutionPosition);
     encodeRationalAtPosition(self, yResolution, yResolutionPosition);
 
-    // only the first image writes an offset word, so the
+    // Only the first image writes an offset word, so the
     // following image's directory starts right after these pixels.
     if (!lastImage)
         putUnsigned32AtPosition(self, pixelPosition + tiffPixelByteCount,

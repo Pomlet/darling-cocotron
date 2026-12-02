@@ -30,6 +30,7 @@
 
 // NSImage.m implements the class and the text-style and rendering-preference factories; these
 // are the factories Swift clients call that it lacks. Neither changes how a symbol renders
+//.
 @implementation NSImageSymbolConfiguration (SwiftCompatibility)
 + (instancetype)configurationWithVariableValueMode:(NSInteger)mode { return [[[self alloc] init] autorelease]; }
 + (instancetype)configurationWithColorRenderingMode:(NSInteger)mode { return [[[self alloc] init] autorelease]; }

@@ -1,5 +1,5 @@
 // Copyright (C) 2026 Lubos Dolezel
-// contract: on the Wayland backend a subwindow with a toplevel handler learns its
+// Oriel contract: on the Wayland backend a subwindow with a toplevel handler learns its
 // window's xdg-foreign handle while the window is mapped, and that the window is unmapped when it is
 // ordered out; another client (the native web view) places its own window over it with the handle.
 // Needs a compositor with xdg-foreign v2 (sway, KWin, Mutter).

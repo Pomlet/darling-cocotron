@@ -1,5 +1,5 @@
 // Copyright (C) 2026 Lubos Dolezel
-// contract: a window whose constraints ask for a size the window system does not give
+// Oriel contract: a window whose constraints ask for a size the window system does not give
 // (a window taller than the screen) asks for it once. Asking again on every display cycle got the same
 // answer and resized the views each time; views that rebuild their subviews when resized then asked for
 // yet another fit, and the idle window was resized and redrawn forever. A changed constraint is still fitted.

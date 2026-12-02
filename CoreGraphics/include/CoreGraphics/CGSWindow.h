@@ -85,7 +85,7 @@
 -(CGError) setToplevelMinimumSize:(CGSize) minimum maximumSize:(CGSize) maximum;
 // The window's opacity, 0 to 1, for a window system that composites windows.
 -(CGError) setToplevelAlpha:(CGFloat) alpha;
-// the color the window system fills newly exposed parts of the window with before the
+// The color the window system fills newly exposed parts of the window with before the
 // application draws them (during a resize, for example). A color that is not opaque leaves them as they are.
 -(CGError) setToplevelBackgroundRed:(CGFloat) red green:(CGFloat) green blue:(CGFloat) blue alpha:(CGFloat) alpha;
 

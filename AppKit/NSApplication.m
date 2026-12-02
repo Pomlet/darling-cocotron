@@ -566,7 +566,7 @@ static NSArray *initialEventPaths = nil;
 static BOOL waitingForInitialEvent = NO;
 static BOOL initialEventHandled = NO;
 static BOOL launchComplete = NO;
-// set from -finishLaunching until the application activates at the end of launching
+// Set from -finishLaunching until the application activates at the end of launching
 // (-_activateAfterLaunching), with the window it made key in the meantime.
 static BOOL launchActivationPending = NO;
 static NSWindow *launchKeyWindow = nil;
@@ -910,7 +910,7 @@ static NSImage *iconOfApplicationBundle(NSBundle *bundle) {
         _CGSSetMenuBarOwnerProcess(getpid());
 }
 
-// an application is not active while it launches, so it has no key window then. It
+// An application is not active while it launches, so it has no key window then. It
 // becomes active once the delegate has been told that launching finished (applicationDidFinishLaunching:
 // comes before the application receives its first event, NSApplicationDelegate documentation). The window
 // it made key meanwhile becomes key then, after the launch's documents were opened, so applications that
@@ -989,7 +989,7 @@ static NSImage *iconOfApplicationBundle(NSBundle *bundle) {
 - (NSApplicationOcclusionState) occlusionState {
     if (NS_EXTRA(NSApplication, self)->_isHidden)
         return 0;
-    // pruning released windows asks for this, so the snapshot must not keep them alive.
+    // Pruning released windows asks for this, so the snapshot must not keep them alive.
     NSArray *windows = [_windows copy];
     NSApplicationOcclusionState state = 0;
 
@@ -1594,7 +1594,7 @@ static void applicationDelegateNotifications(NSDelegateNotification notes[16]) {
     return NS_EXTRA(NSApplication, self)->_finishedLaunching;
 }
 
-// with ORIEL_VIEW_DUMP naming a directory, SIGUSR2 writes the view tree of
+// With ORIEL_VIEW_DUMP naming a directory, SIGUSR2 writes the view tree of
 // every window there, one file per window number, from the main queue. tools/word-session views
 // sends the signal once the file "enabled" there is newer than the process, since SIGUSR2 otherwise
 // terminates it. The main menu goes to menu.txt, hidden items included, with the update hooks each
@@ -1868,7 +1868,7 @@ static void installViewDump(void) {
 // Test: tests/appkit-terminate-after-last-window.sh, the "panel left over",
 // "borderless window left over" and "miniaturized window" cases.
 static BOOL windowCountsAsApplicationWindow(NSWindow *window) {
-    // anything may post NSWindowWillCloseNotification; only windows count.
+    // Anything may post NSWindowWillCloseNotification; only windows count.
     if (![window isKindOfClass: [NSWindow class]] || [window isKindOfClass: [NSPanel class]] || [window isSheet] ||
         [window isKindOfClass: [NSToolTipWindow class]] ||
         [window isKindOfClass: NSClassFromString(@"NSMenuBarWindow")] ||
@@ -2250,7 +2250,7 @@ static BOOL terminateAfterLastWindowClosedSetting(void) {
             return target;
     }
 
-    // menu validation reaches this during launch, before an application such as
+    // Menu validation reaches this during launch, before an application such as
     // Word makes its document controller subclass; creating a plain shared controller here would
     // take that subclass's place.
     NSDocumentController *documentController =
@@ -2348,7 +2348,7 @@ static BOOL terminateAfterLastWindowClosedSetting(void) {
 // toolbars validated), as documented. Test: tests/appkit-toolbar-closed-window-validation.m
 - (void) updateWindows {
     [[NSNotificationCenter defaultCenter] postNotificationName: NSApplicationWillUpdateNotification object: self];
-    // callbacks may close or open windows; the snapshot lets go of them when the pass ends.
+    // Callbacks may close or open windows; the snapshot lets go of them when the pass ends.
     // Evidence: Word regression (Oriel tests/appkit/WindowCallbackSnapshot.m, e2a262777).
     NSArray *windows = [_windows copy];
     @try {

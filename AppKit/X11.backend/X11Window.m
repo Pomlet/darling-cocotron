@@ -1263,7 +1263,7 @@ static const int X11ChromelessCornerRadius = 5;
     if (_window != 0 && _delegate != nil && [_delegate alphaValue] != _appliedAlpha)
         [self setAlphaValue: [_delegate alphaValue]];
 
-    // evidence: Oriel tests/appkit/X11ResizeBackground.m (e4abee2f9).
+    // Evidence: Oriel tests/appkit/X11ResizeBackground.m (e4abee2f9).
     if (_window != 0 && _delegate != nil) {
         NSColor *background = [[_delegate backgroundColor] colorUsingColorSpaceName: NSDeviceRGBColorSpace];
         CGFloat red = 0, green = 0, blue = 0, alpha = 0;
@@ -1948,7 +1948,7 @@ static BOOL X11WindowManagerSupports(Display *display, const char *name) {
     return YES;
 }
 
-// the backing goes to the X window as the rectangle of pixels that differ from the
+// The backing goes to the X window as the rectangle of pixels that differ from the
 // last frame sent, with XPutImage. The OpenGL path uploads, draws and reads back the whole window on every
 // frame, which even a small animation pays in full; it remains for visuals that do not take the backing's
 // pixel layout (premultiplied BGRA, little endian) as it is.

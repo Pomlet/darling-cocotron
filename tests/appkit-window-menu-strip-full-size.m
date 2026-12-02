@@ -1,6 +1,6 @@
 // Copyright (C) 2026 Lubos Dolezel
 //
-// with the main menu shown in the windows, a window whose content view is
+// With the main menu shown in the windows, a window whose content view is
 // full-size carries the menu strip too. The strip sits above the whole window: the content view,
 // the title bar area and its standard buttons start below it. Exits 2 where the desktop shows the
 // main menu, which leaves the windows without a strip.

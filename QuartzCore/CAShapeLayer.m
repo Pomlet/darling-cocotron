@@ -282,7 +282,7 @@ static void replaceColor(CGColorRef *slot, CGColorRef value) {
     return YES;
 }
 
-// a shape layer's path is not clipped to its bounds, which
+// A shape layer's path is not clipped to its bounds, which
 // are often empty, so the renderers do not draw bounds-sized contents for it.
 // -display marks the image -_contentsForRendering: returns stale, and that image
 // covers the bounds and the path's extent with what -drawInContext: draws.

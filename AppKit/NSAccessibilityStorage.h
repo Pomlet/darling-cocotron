@@ -68,7 +68,7 @@ __attribute__((visibility("hidden"))) void _NSAccessibilityLegacySetAttributeVal
         _NSAccessibilitySetStoredValue(self, key, value);                                           \
     }
 
-// the remaining object-valued NSAccessibility properties, which hold what
+// The remaining object-valued NSAccessibility properties, which hold what
 // was set and answer nil otherwise.
 #define ACCESSIBILITY_STORED_OBJECT_PROPERTIES                                                  \
     ACCESSIBILITY_STORED_OBJECT(NSURL *, accessibilityURL,                                      \

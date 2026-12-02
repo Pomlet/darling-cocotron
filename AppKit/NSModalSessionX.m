@@ -39,7 +39,7 @@ CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE SOFTWARE. */
     return [[[self alloc] initWithWindow: window] autorelease];
 }
 
-// set from any thread, read by the modal loop on the main thread.
+// Set from any thread, read by the modal loop on the main thread.
 - (void) stopModalWithCode: (NSModalResponse) code {
     __atomic_store_n(&_stopCode, code, __ATOMIC_RELEASE);
 }

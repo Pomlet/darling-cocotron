@@ -1,5 +1,5 @@
 // CFLAGS: -framework Foundation -framework AppKit
-// a data source that lays the collection view out again while it is asked for an item. Word's
+// A data source that lays the collection view out again while it is asked for an item. Word's
 // template gallery does this and then compares the items it was given, so none of them may be released while the
 // collection view still shows them.
 //  - test_nested_layout_keeps_items: every item made is shown or queued for reuse, and none is deallocated.

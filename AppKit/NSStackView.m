@@ -47,7 +47,7 @@ static const CGFloat DefaultSpacing = 8;
     // Detached because the stack view is too small for it (see -_updateDroppedViews).
     BOOL dropped;
     BOOL tamicSetByStack;
-    // hidden by the stack view to detach it (see -_hidesDetachedViews), so
+    // Hidden by the stack view to detach it (see -_hidesDetachedViews), so
     // shown again when it is attached; the view's hidden state is not the client's choice.
     BOOL hiddenByStack;
     NSSize naturalSize, assignedSize;
@@ -98,7 +98,7 @@ static const CGFloat DefaultSpacing = 8;
 
 @implementation NSStackView
 
-// the stack view is placed by constraints: its autoresizing mask is not
+// The stack view is placed by constraints: its autoresizing mask is not
 // translated. Evidence: Apple's stackViewWithViews: documentation; macOS (Oriel
 // tests/appkit/StackMembership.m). Test: appkit-stack-view-pending-changes.m
 + (instancetype) stackViewWithViews: (NSArray *) views {
@@ -322,7 +322,7 @@ static const CGFloat DefaultSpacing = 8;
     return _orientation;
 }
 
-// every setting and membership change asks for a constraint update and a
+// Every setting and membership change asks for a constraint update and a
 // layout pass, even one that changes nothing. Evidence: macOS (Oriel
 // tests/appkit/StackMembership.m). Test: appkit-stack-view-pending-changes.m
 - (void) _invalidateArrangement {
@@ -343,7 +343,7 @@ static NSLayoutAttribute alignmentAcross(NSLayoutAttribute alignment) {
     }
 }
 
-// turning the stack view turns its alignment: top, bottom and center Y of a
+// Turning the stack view turns its alignment: top, bottom and center Y of a
 // horizontal stack view become leading, trailing and center X of a vertical one, and back.
 // Baselines and the other attributes stay. Evidence: macOS (Oriel tests/appkit/StackMembership.m).
 // Test: appkit-stack-view-pending-changes.m
@@ -475,7 +475,7 @@ static void setPriorityFor(id object, const char *key, NSLayoutConstraintOrienta
     return [self _viewsOfEntriesPassing: ^BOOL(NSStackViewEntry *e) { return YES; }];
 }
 
-// a view that is detached by hiding it stays an arranged subview. Evidence:
+// A view that is detached by hiding it stays an arranged subview. Evidence:
 // macOS (Oriel tests/appkit/StackHiddenState.m and StackVisibilityPriority.m).
 - (NSArray *) arrangedSubviews {
     return [self _viewsOfEntriesPassing: ^BOOL(NSStackViewEntry *e) {
@@ -502,7 +502,7 @@ static void setPriorityFor(id object, const char *key, NSLayoutConstraintOrienta
     entry->visibilityPriority = NSStackViewVisibilityPriorityMustHold;
     entry->detached = [self _shouldDetach: entry];
     entry->naturalSize = entry->assignedSize = [view frame].size;
-    // an arranged view does not translate its autoresizing mask, even while this stack view
+    // An arranged view does not translate its autoresizing mask, even while this stack view
     // arranges its views by frames. Evidence: macOS (Oriel tests/appkit/StackMembership.m, 9e6caf83d).
     if ([view translatesAutoresizingMaskIntoConstraints]) {
         [view setTranslatesAutoresizingMaskIntoConstraints: NO];
@@ -537,7 +537,7 @@ static void setPriorityFor(id object, const char *key, NSLayoutConstraintOrienta
                     format: @"Index %lu beyond the %lu views in gravity %ld",
                             (unsigned long) index, (unsigned long) count, (long) gravity];
 
-    // moving a view within the stack view keeps its visibility priority.
+    // Moving a view within the stack view keeps its visibility priority.
     // Evidence: macOS (Oriel tests/appkit/StackMembership.m). Test: appkit-stack-view-pending-changes.m
     NSStackViewEntry *old = [self _entryForView: view];
     NSStackViewVisibilityPriority priority = old != nil ? old->visibilityPriority
@@ -836,7 +836,7 @@ static void setPriorityFor(id object, const char *key, NSLayoutConstraintOrienta
     // The client took over a view this stack view hid.
     if (entry->hiddenByStack && ![object isHidden])
         entry->hiddenByStack = NO;
-    // only a change of what is detached asks for anything, and only for a
+    // Only a change of what is detached asks for anything, and only for a
     // constraint update. Evidence: macOS (Oriel tests/appkit/StackHiddenState.m: hiding an
     // arranged view again, hiding another subview, or hiding with detachesHiddenViews NO leaves
     // the stack view clean). Test: appkit-stack-view-hidden-detaching.m
@@ -1475,7 +1475,7 @@ static NSLayoutConstraint *arrangeConstraint(id item, NSLayoutAttribute attribut
 static const NSLayoutPriority HighPriority = NSLayoutPriorityRequired - 1;
 static const NSLayoutPriority GravityEdgePriority = 750;
 static const NSLayoutPriority GravitySpacingPriority = 749.99;
-// the center area holds the middle only weakly, so it never decides the stack
+// The center area holds the middle only weakly, so it never decides the stack
 // view's size against its views or the window. Evidence: macOS's center-group row has priority 260
 // (Oriel's StackGeneratedConstraints fixture, native oracle). Test: appkit-stack-view-required-hugging.m
 static const NSLayoutPriority GravityCenterPriority = 260;
@@ -1486,7 +1486,7 @@ static const NSLayoutPriority CrossAlignmentPriority = 260;
 // than its views does not stretch views that hug their content.
 static const NSLayoutPriority SizingPriority = 249;
 
-// a stack view that hugs its views above the default holds its edge and gap
+// A stack view that hugs its views above the default holds its edge and gap
 // rows at least that strongly (capped at HighPriority), so with required hugging the views fill it.
 // Evidence: macOS row priorities in Oriel's StackGeneratedConstraints fixture (native oracle).
 // Test: appkit-stack-view-required-hugging.m
@@ -1574,7 +1574,7 @@ static NSLayoutPriority huggingHold(NSLayoutPriority priority, NSLayoutPriority 
         [created addObject: arrangeConstraint(last->view, end, NSLayoutRelationEqual, self, end, -insetEnd, HighPriority)];
     }
 
-    // with equal spacing the views keep their sizes and the room between them
+    // With equal spacing the views keep their sizes and the room between them
     // is shared out evenly, never less than the spacing: a layout guide spans each gap, and the
     // guides are as long as one another. Evidence: macOS (Oriel
     // tests/appkit/StackVerticalEqualSpacing.m). Test: appkit-stack-view-equal-spacing-constraints.m

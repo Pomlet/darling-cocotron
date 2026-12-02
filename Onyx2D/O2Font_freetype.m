@@ -75,12 +75,12 @@ static void O2FontDoneFace(FT_Face face) {
 
 #ifdef DARLING
 
-// the font made for each name, shared by later requests for it; fonts are immutable
+// The font made for each name, shared by later requests for it; fonts are immutable
 // and lock their face while they use it. A face opened for every request reread the font file and began
 // with an empty glyph cache, and the system font is asked for on every display pass. Registering fonts
 // drops it, since that can change what a name resolves to.
 static NSMutableDictionary *namedFontCache = nil;
-// the substitutes O2FontCreateWithCodePointCoverage found, by its query; NSNull for none.
+// The substitutes O2FontCreateWithCodePointCoverage found, by its query; NSNull for none.
 // Text layout asks for the same ones on every pass, and each new face reread its file and all its advances.
 static NSMutableDictionary *coverageFontCache = nil;
 enum { O2FONT_NAMED_CACHE_LIMIT = 256 };
@@ -1586,7 +1586,7 @@ NSUInteger O2FreeTypeSubpixelSteps(BOOL quantized) {
         FT_Vector delta = { (FT_Pos)(subpixelIndex * 64 / subpixelSteps), 0 };
         FT_Set_Transform(_face, &ftMatrix, &delta);
 
-        // embedded bitmap strikes of scalable fonts ignore the
+        // Embedded bitmap strikes of scalable fonts ignore the
         // transform and subpixel offset, and macOS draws the outlines. Oriel f5c6826c.
         FT_Int32 loadFlags = O2FONT_GLYPH_LOAD_FLAGS;
         if (FT_IS_SCALABLE(_face))

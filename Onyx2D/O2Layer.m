@@ -52,7 +52,7 @@ void O2LayerRelease(O2LayerRef self) {
         CFRelease(self);
 }
 
-// the damage of the context a transparency layer draws over, kept while the layer collects its own.
+// The damage of the context a transparency layer draws over, kept while the layer collects its own.
 O2Rect O2LayerGetOuterDamage(O2LayerRef self) {
     return self->_outerDamage;
 }

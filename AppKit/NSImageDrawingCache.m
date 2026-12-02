@@ -55,7 +55,7 @@ static const NSUInteger drawingCacheEntryLimit = 4;
     _byteCost += cost;
     return YES;
 }
-// threads that draw one image share its cache, so every access holds the cache's lock
+// Threads that draw one image share its cache, so every access holds the cache's lock
 // and a hit outlives a concurrent eviction. Evidence: macOS (Oriel tests/appkit/ImageDrawingCache.m,
 // 159c0c380); the Threading Programming Guide: "The underlying image cache is shared among all threads."
 - (id) representationForKey: (id) key {

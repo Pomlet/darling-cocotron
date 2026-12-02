@@ -3,7 +3,7 @@
 #import <AppKit/NSView.h>
 #import <AppKit/NSContentSizeLayoutConstraint.h>
 
-// the intrinsic size the constraint solver reads for a view, with the priorities of its
+// The intrinsic size the constraint solver reads for a view, with the priorities of its
 // hugging and compression inequalities.
 typedef struct {
     NSSize size;

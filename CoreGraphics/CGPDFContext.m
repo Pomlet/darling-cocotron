@@ -178,7 +178,7 @@ static id outlineForOnyx2D(id item) {
     return result;
 }
 
-// items also get a /Dest from kCGPDFOutlineDestination (a one-based page number or a
+// Items also get a /Dest from kCGPDFOutlineDestination (a one-based page number or a
 // named destination) and kCGPDFOutlineDestinationRect; a Darling design, macOS's was not observed.
 // A NULL outline, or a context that is not a PDF context, is ignored.
 // A NULL outline, or a context that is not a PDF context, is ignored.

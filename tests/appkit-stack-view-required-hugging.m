@@ -1,6 +1,6 @@
 // Copyright (C) 2026 Lubos Dolezel
 //
-// a stack view that Auto Layout places and that hugs its views at the required
+// A stack view that Auto Layout places and that hugs its views at the required
 // priority makes them fill it on both axes, against their own content hugging. Evidence: macOS row
 // priorities in Oriel's StackGeneratedConstraints fixture (native oracle).
 #import <AppKit/AppKit.h>

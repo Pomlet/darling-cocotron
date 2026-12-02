@@ -181,7 +181,7 @@ static BOOL overrides(Class class, Class base, SEL selector) {
     return class_getMethodImplementation(class, selector) != class_getMethodImplementation(base, selector);
 }
 
-// standard controls update their layers unless their drawing is overridden
+// Standard controls update their layers unless their drawing is overridden
 // (AppKit release notes for macOS 10.12 and earlier). This button's bezel is drawn by -drawRect:, so
 // only a layer-backed subclass that implements -updateLayer itself takes that path; its cell still
 // draws the title above. Evidence: Microsoft AutoUpdate's notice button paints its blue fill there.
@@ -199,7 +199,7 @@ static BOOL overrides(Class class, Class base, SEL selector) {
            !overrides(cell, [NSButtonCell class], @selector(drawImage:withFrame:inView:));
 }
 
-// a button that updates its layer itself (-wantsUpdateLayer) still shows its
+// A button that updates its layer itself (-wantsUpdateLayer) still shows its
 // cell's title and image, drawn into a sublayer above the ones the button adds.
 - (void) _drawContentOverUpdatedLayer {
     CALayer *layer = [self layer];

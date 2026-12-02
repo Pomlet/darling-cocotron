@@ -28,7 +28,7 @@ const CFStringRef kCTStrokeWidthAttributeName = CFSTR("NSStrokeWidth");
 const CFStringRef kCTForegroundColorAttributeName = CFSTR("CTForegroundColor");
 const CFStringRef kCTParagraphStyleAttributeName = CFSTR("NSParagraphStyle");
 const CFStringRef kCTGlyphInfoAttributeName = CFSTR("NSGlyphInfo");
-// the NSKernAttributeName string, so kerning set through AppKit
+// The NSKernAttributeName string, so kerning set through AppKit
 // attributed strings reaches CTLine. No public Apple source states the macOS value, so
 // no test pins it. Oriel 3f87e2ab.
 const CFStringRef kCTKernAttributeName = CFSTR("NSKern");

@@ -1,5 +1,5 @@
 // Copyright (C) 2026 Lubos Dolezel
-// guest test: a window made key while the application launches becomes key once the
+// Oriel guest test: a window made key while the application launches becomes key once the
 // application has activated at the end of launching, after applicationDidFinishLaunching:, and a modal
 // session begun while launching activates the application first.
 #import <AppKit/AppKit.h>

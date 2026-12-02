@@ -143,7 +143,7 @@ static void renderFreeTypeBitmap(O2Context_builtin_FT *self, O2Surface *surface,
     }
     O2ContextBuiltinAddDamage((O2Context_builtin *) self, O2RectMake(minX, minY, renderWidth, renderHeight));
 
-    // blend modes without a byte implementation blend in
+    // Blend modes without a byte implementation blend in
     // float. Oriel 72fdf114.
     O2argb32f *floatBuffer = NULL;
     if (self->_blend_argb8u_PRE == NULL && self->_blend_argb32f_PRE != NULL) {
@@ -237,7 +237,7 @@ static void renderFreeTypeBitmap(O2Context_builtin_FT *self, O2Surface *surface,
     if (count == 0 || glyphs == NULL)
         return;
 
-    // glyphs go into the active transparency layer, and
+    // Glyphs go into the active transparency layer, and
     // use the paint and blend function of the current fill and blend mode
     // (global alpha included) rather than those left by the last fill.
     // Oriel 5a0a4687, 72fdf114.

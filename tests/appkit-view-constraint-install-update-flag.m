@@ -1,5 +1,5 @@
 // Copyright (C) 2026 Lubos Dolezel
-// guest test: activating constraints does not mark a view for a constraint update,
+// Oriel guest test: activating constraints does not mark a view for a constraint update,
 // so a view whose -updateConstraints calls super and then replaces its constraints is updated once
 // per request, and an idle window's layout pass does nothing. The new constraints still lay out.
 #import <AppKit/AppKit.h>

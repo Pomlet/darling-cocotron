@@ -1,4 +1,4 @@
-// a view that is laid out with constraints keeps the intrinsic size of its last constraint
+// A view that is laid out with constraints keeps the intrinsic size of its last constraint
 // update as two NSContentSizeLayoutConstraints in -constraints; the solver reads them until the next update.
 // Evidence: macOS (Oriel tests/appkit/IntrinsicSizeCache.m, 3640fa931).
 #import "NSViewIntrinsicSize.h"

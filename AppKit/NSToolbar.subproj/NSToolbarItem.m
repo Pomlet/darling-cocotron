@@ -428,7 +428,7 @@ static NSView *copyToolbarItemView(NSView *view) {
     [self _didChange];
 }
 
-// title, possibleLabels, backgroundTintColor, style, badge and navigational are
+// Title, possibleLabels, backgroundTintColor, style, badge and navigational are
 // stored and not drawn differently; a hidden item takes no place in the toolbar or its overflow menu.
 - (NSString *) title {
     return NS_EXTRA(NSToolbarItem, self)->_title ? NS_EXTRA(NSToolbarItem, self)->_title : @"";

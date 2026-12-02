@@ -3,7 +3,7 @@
 
  Licensed under the MIT license, the same as the rest of this project.
 */
-// contract: a clip path keeps its orientation, and clipping to several rectangles keeps exactly the pixels the rectangles cover
+// Oriel contract: a clip path keeps its orientation, and clipping to several rectangles keeps exactly the pixels the rectangles cover
 // under the nonzero rule (their union, minus where opposite windings cancel) or the even-odd rule, also
 // under a scaling CTM and nested in another clip, and it costs less than rasterizing the same area as a
 // general path. A view redrawing more than one rectangle clips to them at every level of the view tree.

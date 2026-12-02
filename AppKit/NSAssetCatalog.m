@@ -616,7 +616,7 @@ static NSBitmapImageRep *bitmapFromPixels(NSData *pixels, size_t stride, uint32_
     NSArray *decoded = [self _pixelsOfRendition: packed->value];
     if (decoded == nil)
         return nil;
-    // the frame is measured from the bottom; the rows are top first.
+    // The frame is measured from the bottom; the rows are top first.
     uint32_t packedHeight = le32(packed->value.bytes + 16);
     if (height > packedHeight || y > packedHeight - height)
         return nil;

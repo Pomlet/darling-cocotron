@@ -1,4 +1,4 @@
-// Fills go through the surface's 8-bit writer whatever the
+// (Oriel). Fills go through the surface's 8-bit writer whatever the
 // format. A CMYK bitmap context (8-bit components, big-endian words) had only a
 // float writer, so filling it called a NULL function pointer. An opaque fill
 // now lands as C = 1 - R, M = 1 - G, Y = 1 - B and K = 0, as the float writer

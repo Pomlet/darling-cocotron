@@ -1622,7 +1622,7 @@ static NSSize scaledImageSizeInFrameSize(NSSize imageSize, NSSize frameSize,
     }
 }
 
-// whether a class outside AppKit lays out the given rectangle itself.
+// Whether a class outside AppKit lays out the given rectangle itself.
 static BOOL overridesRect(NSButtonCell *cell, SEL selector)
 {
     IMP imp = [cell methodForSelector: selector];
@@ -1814,7 +1814,7 @@ static BOOL overridesRect(NSButtonCell *cell, SEL selector)
         }
     }
 
-    // the cell draws in the rectangles these methods return, as documented; a subclass that
+    // The cell draws in the rectangles these methods return, as documented; a subclass that
     // places the image and title itself (Microsoft's FluentUI buttons center both in the bounds) gets them as
     // given rather than moved apart again.
     if (overridesRect(self, @selector(imageRectForBounds:))) {

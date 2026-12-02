@@ -1,4 +1,4 @@
-// a text view that draws a clear or translucent background shows the views behind it
+// A text view that draws a clear or translucent background shows the views behind it
 // and is not opaque; an opaque background still covers them.
 //  - test_clear_background: a clear background over a red parent leaves the parent red;
 //  - test_translucent_background: half-transparent white over red blends to pink;

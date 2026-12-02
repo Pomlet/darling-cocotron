@@ -1,5 +1,5 @@
 // Copyright (C) 2026 Lubos Dolezel
-// guest test: drawing a part of a bitmap or custom image (as nine-part drawing
+// Oriel guest test: drawing a part of a bitmap or custom image (as nine-part drawing
 // does) gives that part's pixels, keeps giving them when repeated, and follows a recached change.
 // Darling makes no new cached representation when a draw repeats (it made a window-backed one, with
 // an X window, for every part of every draw).

@@ -152,7 +152,7 @@
 
 - (void) setSubwindow: (CGSubWindow*) subwindow
 {
-    // a software context draws into its target's view.
+    // A software context draws into its target's view.
     if (_software)
         return;
 
@@ -419,7 +419,7 @@ static BOOL drawableSizes(CGSubWindow *subwindow, CGSize size, GLint *width,
 
     [_deleteTextureIds removeAllObjects];
 
-    // display first. Drawing can add sublayers, which need
+    // Display first. Drawing can add sublayers, which need
     // texture names before the renderer uploads their contents.
     [_renderer _prepareLayerTree];
     [self assignTextureIdsToLayerTree: layer];
@@ -439,7 +439,7 @@ static BOOL drawableSizes(CGSubWindow *subwindow, CGSize size, GLint *width,
 }
 
 - (void) render {
-    // a software tree is drawn in the target's display, which
+    // A software tree is drawn in the target's display, which
     // calls -renderInContext:atTime:. Repaint it when the target is still there.
     if (_software) {
         id<CALayerContextDisplayTarget> target = objc_loadWeakRetained(&_displayTarget);
@@ -503,7 +503,7 @@ static BOOL layerTreeNeedsAnotherFrame(CALayer *layer) {
         return;
     }
 
-    // the target's display of a software tree consumes the
+    // The target's display of a software tree consumes the
     // requests made until then (see -renderInContext:atTime:), including the ones
     // the display makes itself by setting its views' contents. Only a later
     // request or a running animation needs the target to draw again; asking

@@ -36,7 +36,7 @@ CFArrayRef CTFontManagerCopyAvailableFontFamilyNames(void)
     return (CFArrayRef) [sorted copy];
 }
 
-// declared in the header but never defined; Word imports it, so the
+// Declared in the header but never defined; Word imports it, so the
 // missing symbol broke binding. One entry per installed PostScript name. Oriel 732db796.
 CFArrayRef CTFontManagerCopyAvailablePostScriptNames(void)
 {

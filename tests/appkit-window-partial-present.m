@@ -1,5 +1,5 @@
 // Copyright (C) 2026 Lubos Dolezel
-// a window that redraws parts of itself; appkit-window-partial-present.sh compares what
+// A window that redraws parts of itself; appkit-window-partial-present.sh compares what
 // the window system shows with what was drawn after each step. A window presents only the pixels drawn
 // since its last frame, so a part that was drawn over must not keep an older frame's pixels (with double
 // buffering, the frame before last). Prints "win <title>" when shown and "STEP <n>" once each step is on

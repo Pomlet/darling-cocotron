@@ -1814,7 +1814,7 @@ static int32_t WaylandToplevelLimit(CGFloat limit, CGFloat decoration) {
     if (buffer == NULL)
         return;
 
-    // what was drawn since the last frame is what the compositor is told changed, and
+    // What was drawn since the last frame is what the compositor is told changed, and
     // each buffer gets just what was drawn since it was last filled; copying and damaging the whole window
     // made the compositor upload all of it on every frame of a small animation.
     O2Rect bounds = O2RectIntersection(O2RectIntegral(O2ContextBuiltinTakeDamage((O2Context_builtin *) _context)),

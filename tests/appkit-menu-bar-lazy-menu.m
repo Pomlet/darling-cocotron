@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: MIT
-// Run with a window server and the in-window menu strip, like
+// Oriel. Run with a window server and the in-window menu strip, like
 // appkit-menu-bar-arrow-keys.m. All input is posted to this test's window.
 // A menu of the bar that is empty until its delegate fills it in -menuWillOpen:, as Microsoft Word's
 // menus are, opens with those items: -menuNeedsUpdate: and then -menuWillOpen: come before the menu's

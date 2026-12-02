@@ -141,12 +141,12 @@ APPKIT_EXPORT const NSViewFullScreenModeOptionKey NSFullScreenModeAllScreens;
         CGAffineTransform _transformToWindow;
         CGAffineTransform _transformToLayer;
         NSRect _visibleRect;
-        // where the view's subviews may paint, in its coordinates.
+        // Where the view's subviews may paint, in its coordinates.
         NSRect _paintRect;
-        // display-pass draws and the last area drawn, for -_subtreeDescription.
+        // Display-pass draws and the last area drawn, for -_subtreeDescription.
         NSUInteger _displayCount;
         NSRect _lastDisplayRect;
-        // counts invalidations, so display keeps those made while the view draws.
+        // Counts invalidations, so display keeps those made while the view draws.
         NSUInteger _invalidationCount;
         NSFocusRingType _focusRingType;
 

@@ -45,7 +45,7 @@
 
 void O2DContextClipAndFillEdges(O2Context_builtin *self, int fillRuleMask);
 
-// the context's global alpha (CGContextSetAlpha) scales every
+// The context's global alpha (CGContextSetAlpha) scales every
 // paint except image paints, which apply it themselves. This paint wraps another
 // one and multiplies its premultiplied spans by that alpha. Oriel 29983c97.
 @interface O2Paint_globalAlpha : O2Paint {
@@ -99,7 +99,7 @@ static int O2ReadGlobalAlpha32f(O2Paint *paint, int x, int y, O2argb32f *span,
 
 @implementation O2Context_builtin
 
-// the clip realization is recomputed from the phases
+// The clip realization is recomputed from the phases
 // after anything else changed the viewport or the mask.
 static void O2ContextInvalidateRealizedClip(O2Context_builtin *self) {
     [self->_realizedClipPhases release];
@@ -117,7 +117,7 @@ static void O2ContextClearSavedClips(O2Context_builtin *self);
 
     _damage = O2RectMake(0, 0, width, O2ImageGetHeight(_surface));
 
-    // the rasterizer allocates the winding for the samples it uses.
+    // The rasterizer allocates the winding for the samples it uses.
     free(self->_winding);
     self->_winding = NULL;
     self->_windingLength = 0;
@@ -202,7 +202,7 @@ static void O2ContextClearSavedClips(O2Context_builtin *self);
 {
     [_surface setWidth: width height: height reallocateOnlyIfRequired: roir];
     [self reallocateForSurface];
-    // the viewport is reset below, and a clip mask of
+    // The viewport is reset below, and a clip mask of
     // the old size would be read out of bounds.
     O2ContextInvalidateRealizedClip(self);
     O2ContextClearSavedClips(self);
@@ -237,7 +237,7 @@ static void O2ContextClearSavedClips(O2Context_builtin *self);
 - (O2ContextRef) createCompatibleContextWithSize: (O2Size) size
                                           unused: (NSDictionary *) unused
 {
-    // no context for an empty or non-finite size, nor
+    // No context for an empty or non-finite size, nor
     // when the surface cannot be allocated, instead of a context drawing
     // into no surface. Oriel fee6a6fd.
     if (!isfinite(size.width) || !isfinite(size.height) ||
@@ -282,7 +282,7 @@ static void clearLayerPixels(O2LayerRef layer, O2Rect drawn) {
         layer = O2LayerCreateWithContext(self, [self size], unused);
 
     [self->_layerStack addObject: layer];
-    // the damage collected until the layer ends is what was drawn into it.
+    // The damage collected until the layer ends is what was drawn into it.
     O2LayerSetOuterDamage(layer, O2ContextBuiltinTakeDamage(self));
     O2LayerRelease(layer);
     O2ContextSaveGState(self);
@@ -298,7 +298,7 @@ static void clearLayerPixels(O2LayerRef layer, O2Rect drawn) {
                                              blur: 0.
                                             color: nil];
     O2GStateSetAlpha(O2ContextCurrentGState(self), 1.);
-    // the clip applies once, when the completed layer is composited.
+    // The clip applies once, when the completed layer is composited.
     // Evidence: macOS (Oriel tests/appkit/ViewOffscreenPixels.m, 29983c97c).
     O2ContextResetClip(self);
 }
@@ -341,7 +341,7 @@ static void clearLayerPixels(O2LayerRef layer, O2Rect drawn) {
         [shadow release];
     }
 
-    // in the normal blend mode the pixels nothing was drawn into stay as they are, so only the
+    // In the normal blend mode the pixels nothing was drawn into stay as they are, so only the
     // part drawn is composited: the clip is realized first, then the viewport narrowed to that part for the draw.
     // Test: tests/coregraphics/TransparencyLayerDamage.m
     O2GState *composite = O2ContextCurrentGState(self);
@@ -395,7 +395,7 @@ ONYX2D_STATIC void O2ContextClipViewportToPath(O2Context_builtin *self,
     self->_vpheight = viewport.size.height;
 }
 
-// a clip that cannot be realized, for want of memory,
+// A clip that cannot be realized, for want of memory,
 // clips everything away rather than letting drawing through unclipped.
 // Oriel b6603e6d.
 static void O2ContextClipAway(O2Context_builtin *self) {
@@ -504,7 +504,7 @@ static int O2CompareLongs(const void *a, const void *b) {
     return (x > y) - (x < y);
 }
 
-/* a path made only of closed axis-aligned rectangles with
+/* A path made only of closed axis-aligned rectangles with
    whole-pixel corners, such as the rectangles a view redraws, covers each pixel
    fully or not at all, so it is applied to the mask row by row without
    rasterizing it: a pixel stays when the windings of the rectangles over it add
@@ -622,7 +622,7 @@ ONYX2D_STATIC BOOL O2ContextClipToPathShape(O2Context_builtin *self,
     size_t width = O2ImageGetWidth(self->_surface);
     size_t height = O2ImageGetHeight(self->_surface);
 
-    // the coverage is rendered only inside the viewport,
+    // The coverage is rendered only inside the viewport,
     // which now holds the path's bounds intersected with every earlier
     // clip; nothing is drawn outside it. Oriel 57daa1e9.
     long x0 = MAX(0, (long) self->_vpx);
@@ -676,7 +676,7 @@ ONYX2D_STATIC BOOL O2ContextClipToPathShape(O2Context_builtin *self,
 
     O2MutablePathRef moved = O2PathCreateMutableCopy(path);
 
-    // the clip edge is anti-aliased only when the
+    // The clip edge is anti-aliased only when the
     // clipping context is, at its quality, as a fill there would be.
     // Oriel c8f835bb.
     O2GState *state = O2ContextCurrentGState(self);
@@ -697,7 +697,7 @@ ONYX2D_STATIC BOOL O2ContextClipToPathShape(O2Context_builtin *self,
     uint8_t *source = O2SurfaceGetPixelBytes(coverage);
     size_t sourceBytesPerRow = O2SurfaceGetBytesPerRow(coverage);
 
-    // the unflipped coverage context keeps device row y in
+    // The unflipped coverage context keeps device row y in
     // its row boxHeight - 1 - y; copied row for row, asymmetric clips came out
     // upside down within their bounds. Test: tests/onyx2d-clip-to-rects.m
     for (long y = 0; y < boxHeight; y++) {
@@ -796,7 +796,7 @@ static void O2ContextClipViewportToPhases(O2Context_builtin *self,
     }
 }
 
-/* views clip again to new phase objects for the same
+/* Views clip again to new phase objects for the same
    shapes, so phases also match when they clip to equal paths, or to the
    same unchangeable mask image in the same place. Oriel 402c4d4b. */
 static BOOL O2ClipPhasesEquivalent(O2ClipPhase *a, O2ClipPhase *b) {
@@ -834,7 +834,7 @@ static NSUInteger O2ClipPhasesCommonPrefix(NSArray *a, NSArray *b) {
     return i;
 }
 
-/* realized clips with a mask are kept, newest last, so
+/* Realized clips with a mask are kept, newest last, so
    that restoring an ancestor of a masked clip, or clipping a sibling under
    it, does not rasterize the ancestor's paths and masks again. Masks are
    only read once saved; a clip written into a saved mask writes a copy.
@@ -948,7 +948,7 @@ static NSUInteger O2ContextRestoreSavedClip(O2Context_builtin *self,
     return bestCommon;
 }
 
-/* realizing a clip rasterizes every curved path and
+/* Realizing a clip rasterizes every curved path and
    resamples every mask of it, and restoring a graphics state realizes the
    restored clip again. Phases are shared between a state and the states
    saved from it, so the clip realized last is reused for the phases it has
@@ -1044,7 +1044,7 @@ ONYX2D_STATIC O2Paint *paintFromColor(O2Context_builtin *self, O2ColorRef color,
         // do save/restore? probably pointless
         [pattern drawInContext: context];
 
-        // the pattern color's alpha applies to the tile, and an
+        // The pattern color's alpha applies to the tile, and an
         // uncolored (stencil) pattern is painted in the components of the color, read
         // through the pattern space's base space. Oriel dcb24f71.
         O2Float rgb[4] = {0, 0, 0, 1};
@@ -1118,7 +1118,7 @@ static inline uint32_t swapRedBlue(uint32_t pixel) {
 static void sourceOverRow(uint32_t *to, const uint32_t *from, int count, BOOL swap, BOOL makeOpaque, uint32_t alpha) {
     int i = 0;
 #if defined(__SSE2__)
-    // four pixels at a time, with the same arithmetic as sourceOverPixel; window layers are
+    // Four pixels at a time, with the same arithmetic as sourceOverPixel; window layers are
     // composited this way on every frame. Test: tests/onyx2d-image-pixel-blend-wide.c
     const __m128i zero = _mm_setzero_si128();
     const __m128i opaque = _mm_set1_epi32((int) 0xFF000000);
@@ -1541,7 +1541,7 @@ static BOOL copyBitsPixel(O2Float value, long *pixel) {
 
     if (fromLeft >= fromRight || fromTop >= fromBottom)
         return;
-    // also in a transparency layer, whose damage decides what it composites.
+    // Also in a transparency layer, whose damage decides what it composites.
     O2ContextBuiltinAddDamage(self, O2RectMake(fromLeft + dx, fromTop + dy, fromRight - fromLeft,
                                                fromBottom - fromTop));
 
@@ -1746,7 +1746,7 @@ static uint8_t O2ClipMaskCoverage(O2Image *image, O2argb8u pixel) {
     }
 }
 
-// the coverage of up to two rows of a mask image, each
+// The coverage of up to two rows of a mask image, each
 // read and converted once, so that the device pixels sampling the same rows
 // do not decode them again. Without row storage (a rotated mask, or no
 // memory) single samples are read. Oriel 13eb4405, 815cedf8.
@@ -1789,7 +1789,7 @@ static uint8_t O2ClipMaskRowsAt(O2ClipMaskRows *rows, long u, long v) {
     return line[u];
 }
 
-// the coverage of the mask image at a point of it. A
+// The coverage of the mask image at a point of it. A
 // scaled mask is interpolated between the four nearest samples, as an image
 // drawn at that quality is, unless the context's interpolation quality is
 // none; a point on a sample's centre needs no interpolation. Oriel
@@ -1846,7 +1846,7 @@ static BOOL O2ContextDeviceClipToMask_builtin(O2Context_builtin *self,
     O2AffineTransform imageToSurface = O2AffineTransformIdentity;
     O2AffineTransform surfaceToImage = O2AffineTransformIdentity;
 
-    // a singular or non-finite mapping covers no pixel.
+    // A singular or non-finite mapping covers no pixel.
     // Oriel 57daa1e9.
     if (!degenerate) {
         imageToSurface = createImageToSurfaceTransform(
@@ -1890,7 +1890,7 @@ static BOOL O2ContextDeviceClipToMask_builtin(O2Context_builtin *self,
     long y0 = degenerate ? 0 : (long) MAX(top, MIN(bottom, floor(minY) - 1));
     long y1 = degenerate ? 0 : (long) MAX(top, MIN(bottom, ceil(maxY) + 1));
 
-    // an unscaled mask moved by whole pixels, perhaps
+    // An unscaled mask moved by whole pixels, perhaps
     // flipped, maps each device pixel onto one sample, so its rows are read
     // as spans. Oriel f3b52fc0.
     O2AffineTransform s = surfaceToImage;
@@ -2646,7 +2646,7 @@ void O2DContextFillEdgesOnSurface(O2Context_builtin *self, O2Surface *surface,
         if (maxX + 2 < xlimit)
             xlimit = MAX(self->_vpx, (int) ceil(maxX) + 2);
 
-        // no pixel left of every edge has any winding.
+        // No pixel left of every edge has any winding.
         int firstX = self->_vpx;
         if (minX - 1 > firstX)
             firstX = minX - 1 < xlimit ? (int) floor(minX) - 1 : xlimit;
@@ -2661,7 +2661,7 @@ void O2DContextFillEdgesOnSurface(O2Context_builtin *self, O2Surface *surface,
     int numberOfSamples = self->numSamples;
     int shiftNumberOfSamples = self->sampleSizeShift;
 
-    // one winding per sample of each column, zero between fills, allocated for the samples in
+    // One winding per sample of each column, zero between fills, allocated for the samples in
     // use: all MAX_SAMPLES of every column took megabytes to clear for each new context.
     // +1 is so we can modify the the next winding value without a bounds check
     size_t windingLength = ((size_t) O2ImageGetWidth(self->_surface) << shiftNumberOfSamples) + 1;

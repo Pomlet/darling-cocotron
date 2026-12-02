@@ -1,5 +1,5 @@
 // Copyright (C) 2026 Lubos Dolezel
-// guest test: layout inputs that change in one window (an animation moving plain
+// Oriel guest test: layout inputs that change in one window (an animation moving plain
 // autoresizing views, an invalidated intrinsic size) lay out that window again, not the others. A view
 // moved into another window is laid out there. Views laid out with constraints inside plain
 // autoresizing containers, and views that refer to a layout guide of such a container, are placed

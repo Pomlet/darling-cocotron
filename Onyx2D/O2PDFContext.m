@@ -95,7 +95,7 @@ static BOOL O2PDFReadBoxes(NSDictionary *info, O2Rect *boxes, BOOL *present) {
     }
 
     _dataConsumer = [consumer retain];
-    // keyed by the font itself, as fonts made from data have no name.
+    // Keyed by the font itself, as fonts made from data have no name.
     _fontCache = NSCreateMapTable(NSObjectMapKeyCallBacks,
                                   NSObjectMapValueCallBacks, 0);
     _objectToRef = NSCreateMapTable(NSObjectMapKeyCallBacks,

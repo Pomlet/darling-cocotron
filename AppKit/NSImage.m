@@ -2010,7 +2010,7 @@ static NSUInteger scaledRepCacheBytes(NSArray *cache) {
     }
 }
 
-// a drawing handler's raster is reused for any destination of the same density and color
+// A drawing handler's raster is reused for any destination of the same density and color
 // space, not only the context it was drawn for. The density is in the destination transform; color spaces
 // compare by value. Evidence: macOS (Oriel tests/appkit/ImageDrawingCache.m,
 // 159c0c380); Apple: "If the pixel density or color space of the destination graphics context changes, though,
@@ -2158,7 +2158,7 @@ static id drawingDestinationKey(NSGraphicsContext *context) {
             }
         }
 
-        // a part of a bitmap is drawn from its pixels, without a cache: a
+        // A part of a bitmap is drawn from its pixels, without a cache: a
         // window-backed cache made an X window for every part of every nine-part draw.
         if (!drawFullImage && !NS_EXTRA(NSImage, self)->_isFlipped &&
             [any isKindOfClass: [NSBitmapImageRep class]]) {
@@ -2229,7 +2229,7 @@ static id drawingDestinationKey(NSGraphicsContext *context) {
                     }
                 }
             }
-            // the cache of another representation is private as well, made once
+            // The cache of another representation is private as well, made once
             // per source rect and flippedness and reused. Adding it to the representations added one
             // per draw, as drawing only picks uncached representations; not keeping the cache of a
             // part made a window for every part of every nine-part draw.

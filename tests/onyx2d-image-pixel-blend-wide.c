@@ -1,4 +1,4 @@
-// images with partial alpha drawn at their own size on whole-pixel positions, wider than one
+// Images with partial alpha drawn at their own size on whole-pixel positions, wider than one
 // block of the row blend and of every length remainder, give premultiplied source-over pixel for pixel, in both
 // pixel orders. Runs of clear and opaque pixels are mixed in, as in window layers.
 #include <CoreGraphics/CoreGraphics.h>

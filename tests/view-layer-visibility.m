@@ -8,7 +8,7 @@
 @implementation VisibilitySink
 - (void)setHidden:(BOOL)value { hidden=value; updates++; }
 @end
-// the view also places its layer, so the layer sink is a real layer.
+// The view also places its layer, so the layer sink is a real layer.
 @interface VisibilityLayer : CALayer { @public BOOL hidden; }
 @end
 @implementation VisibilityLayer

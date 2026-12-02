@@ -52,7 +52,7 @@ CGPDFDictionaryRef CGPDFDocumentGetInfo(CGPDFDocumentRef self) {
     return (CGPDFDictionaryRef)[(O2PDFDocument *)self infoDictionary];
 }
 
-// the document's catalog dictionary, owned by the document.
+// The document's catalog dictionary, owned by the document.
 CGPDFDictionaryRef CGPDFDocumentGetCatalog(CGPDFDocumentRef self) {
     if (self == NULL)
         return NULL;

@@ -740,7 +740,7 @@ CFTypeRef CTFontCopyAttribute(CTFontRef font, CFStringRef attribute)
         return NULL;
     CFTypeRef value = CTFontDescriptorCopyAttribute(descriptor, attribute);
     CFRelease(descriptor);
-    // every font reports the Roman Macintosh script (bit 0); the other
+    // Every font reports the Roman Macintosh script (bit 0); the other
     // scripts are not derived from the font. Oriel 72dd16ad.
     if (value == NULL && attribute != NULL &&
         CFEqual(attribute, kCTFontMacintoshEncodingsAttribute))

@@ -86,7 +86,7 @@ CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE SOFTWARE. */
     return YES;
 }
 
-// bytes that are not regular characters are written as #xx (PDF 1.7, 7.3.5).
+// Bytes that are not regular characters are written as #xx (PDF 1.7, 7.3.5).
 // Font names with spaces or non-ASCII characters were written as broken names.
 - (void) encodeWithPDFContext: (O2PDFContext *) encoder {
     char *encoded = NSZoneMalloc(NULL, (NSUInteger) _length * 3 + 3);

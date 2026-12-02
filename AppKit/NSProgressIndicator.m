@@ -28,7 +28,7 @@ CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE SOFTWARE. */
 #import <ApplicationServices/ApplicationServices.h>
 #import <Foundation/NSKeyedArchiver.h>
 
-// the indicators that animate on one run loop at the same delay share one timer, so
+// The indicators that animate on one run loop at the same delay share one timer, so
 // that many spinners wake the run loop and redisplay their windows once per frame, not once each.
 @interface _NSProgressIndicatorAnimation : NSObject {
     NSString *_key;

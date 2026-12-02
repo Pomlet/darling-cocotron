@@ -72,7 +72,7 @@ typedef void (*O2WriteCoverage_argb8u)(O2Surface *surface, O2Surface *mask,
 
 @class O2Surface, O2Context_builtin;
 
-// what realizing clip phases into the clip mask and the
+// What realizing clip phases into the clip mask and the
 // viewport depends on besides the phases.
 typedef struct {
     size_t width;
@@ -87,7 +87,7 @@ typedef struct {
     long x0, y0, x1, y1;
 } O2ClipMaskBounds;
 
-// a clip realized earlier, kept so that restoring a
+// A clip realized earlier, kept so that restoring a
 // state with a masked clip need not rasterize it again.
 typedef struct {
     NSArray *phases;
@@ -104,7 +104,7 @@ typedef struct {
     // nil while no mask clips the context.
     O2Surface *_clipMask;
     O2ClipMaskBounds _clipMaskBounds;
-    // the clip phases _clipMask and the viewport were
+    // The clip phases _clipMask and the viewport were
     // last realized from, and under what; nil when they must be realized
     // again.
     NSArray *_realizedClipPhases;
@@ -137,7 +137,7 @@ typedef struct {
     O2Float samplesDeltaY;
     int alias;
 
-    // see O2ContextBuiltinTakeDamage.
+    // See O2ContextBuiltinTakeDamage.
     O2Rect _damage;
 
     // A finished transparency layer, cleared, for the next one of the same size.
@@ -172,7 +172,7 @@ void O2ContextDeviceClipToEvenOddPath_builtin(O2Context_builtin *self,
 void O2argb8u_sover_by_coverage(O2argb8u *src, O2argb8u *dst, unsigned coverage,
                                 int length);
 
-// the bounding box, in surface pixels, of what the context may have drawn since the
+// The bounding box, in surface pixels, of what the context may have drawn since the
 // last call, and empty when it drew nothing; a window presents just that. A new or resized surface is
 // damaged whole.
 O2Rect O2ContextBuiltinTakeDamage(O2Context_builtin *self);

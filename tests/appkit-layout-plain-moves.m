@@ -1,5 +1,5 @@
 // Copyright (C) 2026 Lubos Dolezel
-// guest test: moving plain autoresizing views that no constraint, layout guide or
+// Oriel guest test: moving plain autoresizing views that no constraint, layout guide or
 // constrained descendant depends on (an animation) does not lay the window out again. Moving a view that
 // a constraint refers to, or that holds a constrained view, does; so does a move after a new constraint
 // starts referring to the moved view, and a resize of a plain view.

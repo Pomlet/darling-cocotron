@@ -227,7 +227,7 @@ NSString *const NSSplitViewWillResizeSubviewsNotification =
     return NS_EXTRA(NSSplitView, self)->_dividerStyle;
 }
 
-// the autosaved layout is the one macOS writes, a defaults array under "NSSplitView Subview
+// The autosaved layout is the one macOS writes, a defaults array under "NSSplitView Subview
 // Frames <name>" with one "x, y, width, height, hidden, NO" record per pane, so a layout saved by either reads in
 // the other. Evidence: macOS (Oriel tests/appkit/SplitViewAutosave.m, 7cac37ca3).
 static NSString *autosaveKey(NSString *name) {
@@ -670,7 +670,7 @@ static const char preferredLengthKey;
     [self _recordPreferredLengthOfSubview: view];
     if (explicit != nil)
         [explicit removeObjectIdenticalTo: view];
-    // with only explicit panes, moving a subview in the arrangement keeps its place among
+    // With only explicit panes, moving a subview in the arrangement keeps its place among
     // the subviews. Evidence: Apple, insertArrangedSubview(_:at:): "This change doesn't affect the view's
     // index in the split view's subviews array."
     if (explicit == nil || [view superview] != self) {

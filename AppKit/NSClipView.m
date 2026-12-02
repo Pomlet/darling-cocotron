@@ -300,7 +300,7 @@ static NSPoint constrainOrigin(NSPoint point, NSSize size, NSRect docFrame) {
     return constrainOrigin(point, [self bounds].size, [[self documentView] frame]);
 }
 
-// macOS 10.9 and later constrain the bounds through -constrainBoundsRect:, which subclasses override
+// MacOS 10.9 and later constrain the bounds through -constrainBoundsRect:, which subclasses override
 // to centre a small document. A subclass's override of the deprecated -constrainScrollPoint: still decides the origin.
 - (NSRect) constrainBoundsRect: (NSRect) proposedBounds {
     SEL legacy = @selector(constrainScrollPoint:);

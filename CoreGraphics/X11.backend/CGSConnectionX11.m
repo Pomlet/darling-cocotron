@@ -1258,7 +1258,7 @@ static NSArray<NSNumber*>* rootWindowList(Display* display, const char* name);
 	if ([observer respondsToSelector: @selector(nativeConnectionDidProcessEvents)])
 		[observer nativeConnectionDidProcessEvents];
 
-	// events handled outside the socket source run no source, so a wait that only ends
+	// Events handled outside the socket source run no source, so a wait that only ends
 	// after a source would sleep through them; the reader is woken. Through the socket source the wait ends
 	// anyway. Evidence: Oriel tests/appkit/X11NativeEventWakeup.m (ae661a8f1, 15022df4c).
 	if (g_processedEvents != processed && !g_inSocketCallback && pthread_main_np())

@@ -164,7 +164,7 @@ CGGradientRef CGGradientCreateWithColorComponents(CGColorSpaceRef colorSpace,
                                            count, numberOfComponents);
 }
 
-// per CGGradient.h, a NULL space means Generic RGB and
+// Per CGGradient.h, a NULL space means Generic RGB and
 // each colour is converted to the gradient's space. Oriel e949cc0d.
 CGGradientRef CGGradientCreateWithColors(CGColorSpaceRef colorSpace,
                                          CFArrayRef colors,

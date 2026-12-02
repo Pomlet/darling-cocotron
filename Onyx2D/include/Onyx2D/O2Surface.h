@@ -93,7 +93,7 @@ size_t O2SurfaceGetBytesPerRow(O2Surface *surface);
 
 O2ImageRef O2SurfaceCreateImage(O2Surface *surface);
 
-// whether the image is a copy O2SurfaceCreateImage made.
+// Whether the image is a copy O2SurfaceCreateImage made.
 __attribute__((visibility("hidden")))
 BOOL O2SurfaceImageIsImmutableSnapshot(O2ImageRef image);
 

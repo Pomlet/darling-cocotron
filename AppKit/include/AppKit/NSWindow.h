@@ -422,7 +422,7 @@ typedef NS_ENUM(NSInteger, NSWindowUserTabbingPreference) {
         NSLayoutGuide *_contentLayoutGuide;
         // Sheets begun while one is attached, presented in order as each ends.
         NSMutableArray *_pendingSheetContexts;
-        // the layout generation of the last change of a layout input in the window.
+        // The layout generation of the last change of a layout input in the window.
         uint64_t _layoutGeneration;
     NS_EXTRA_IVARS_END(NSWindow)
 }

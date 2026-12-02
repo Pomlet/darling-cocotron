@@ -201,7 +201,7 @@ ONYX2D_STATIC BOOL initFunctionsForRGBColorSpace(O2Image *self,
                 break;
 
             case kO2ImageAlphaFirst:
-                // straight A, R, G, B bytes; the XRGB
+                // Straight A, R, G, B bytes; the XRGB
                 // reader premultiplies them. Oriel 2ee70080.
                 switch (bitmapInfo & kO2BitmapByteOrderMask) {
                 case kO2BitmapByteOrder16Big:
@@ -1111,7 +1111,7 @@ O2argb8u *O2ImageRead_GA88_to_argb8u(O2Image *self, int x, int y,
 
         result.r = *scanline++;
         result.a = *scanline++;
-        // skipped alpha is padding and straight gray is
+        // Skipped alpha is padding and straight gray is
         // premultiplied, as for RGBA. Oriel 2ba15262.
         if (imageSkipsAlpha(self))
             result.a = 255;

@@ -191,7 +191,7 @@ static void sTIFFUnmapFileProc(thandle_t userData, tdata_t data, toff_t size) {
                                (TIFFReadWriteProc) sTIFFWriteProc,
                                sTIFFSeekProc, sTIFFCloseProc, sTIFFSizeProc,
                                sTIFFMapFileProc, sTIFFUnmapFileProc);
-    // report undecodable data and directories instead of
+    // Report undecodable data and directories instead of
     // returning untouched pixels as an image. Oriel 50832697.
     if (tif == NULL) {
         TIFFSetWarningHandler(prevHandler);

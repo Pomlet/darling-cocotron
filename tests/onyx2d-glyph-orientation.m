@@ -1,4 +1,4 @@
-// Glyph outlines follow the whole text rendering matrix
+// (Oriel). Glyph outlines follow the whole text rendering matrix
 // (text matrix times CTM), as Quartz documents: an "L" is drawn upright,
 // upside down under a flipped CTM with the identity text matrix (QUIRK: what
 // macOS does to unadjusted text in flipped contexts), upright again with a

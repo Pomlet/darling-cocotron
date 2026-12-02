@@ -119,7 +119,7 @@ static NSDocumentController *shared = nil;
     return shared;
 }
 
-// the shared controller without creating one, for lookups that run before an
+// The shared controller without creating one, for lookups that run before an
 // application has made its own subclass instance (which then becomes the shared one).
 + (NSDocumentController *) _sharedDocumentControllerIfCreated {
     return shared;
@@ -297,7 +297,7 @@ static NSDocumentController *shared = nil;
     [_documents addObject: document];
 }
 
-// the list may hold the last reference to a document that is closing, and the caller,
+// The list may hold the last reference to a document that is closing, and the caller,
 // such as Microsoft Word's -canCloseDocumentWithDelegate:... override, keeps using it after -close; it stays
 // alive until the autorelease pool drains. A listed document is never being deallocated.
 - (void) removeDocument: (NSDocument *) document {

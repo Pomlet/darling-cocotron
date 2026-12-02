@@ -479,7 +479,7 @@ static void drawSunkenBorder(NSRect rect) {
 
             [submenu _willOpenAsBranch];
             if ([[submenu itemArray] count] == 0) {
-                // nothing to show; the delegate's -menuWillOpen: is balanced.
+                // Nothing to show; the delegate's -menuWillOpen: is balanced.
                 if ([[submenu delegate] respondsToSelector: @selector(menuDidClose:)])
                     [[submenu delegate] menuDidClose: submenu];
             } else {

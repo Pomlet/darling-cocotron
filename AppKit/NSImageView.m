@@ -69,7 +69,7 @@ static char contentTintColorKey;
     return self;
 }
 
-// the factory requires an image. Evidence: macOS (Oriel tests/appkit/NSImageViewSizing.m,
+// The factory requires an image. Evidence: macOS (Oriel tests/appkit/NSImageViewSizing.m,
 // 614c69845); the SDK declares the parameter nonnull.
 + (NSImageView *) imageViewWithImage: (NSImage *) image {
     NSParameterAssert(image != nil);
@@ -144,7 +144,7 @@ static char contentTintColorKey;
     if ([self imageFrameStyle] != NSImageFrameNone)
         return NSMakeSize(NSViewNoIntrinsicMetric, NSViewNoIntrinsicMetric);
 
-    // whole points, rounded up. Evidence: macOS (Oriel tests/appkit/NSImageViewSizing.m,
+    // Whole points, rounded up. Evidence: macOS (Oriel tests/appkit/NSImageViewSizing.m,
     // f529a9cf3: a 100.5 by 70.25 image gives 101 by 71).
     NSSize size = [[self image] size];
 
@@ -177,7 +177,7 @@ static char contentTintColorKey;
     [_cell setEditable: flag];
 }
 
-// the intrinsic size is invalidated only when the image or frame style changes.
+// The intrinsic size is invalidated only when the image or frame style changes.
 // Evidence: macOS (Oriel tests/appkit/NSImageViewSizing.m, f529a9cf3).
 - (void) setImage: (NSImage *) image {
     BOOL changed = [_cell image] != image;

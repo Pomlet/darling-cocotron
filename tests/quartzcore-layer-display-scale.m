@@ -1,4 +1,4 @@
-// -[CALayer display] tells the delegate -layerWillDraw:
+// (Oriel). -[CALayer display] tells the delegate -layerWillDraw:
 // before -drawLayer:inContext:, and draws at contentsScale: the context maps
 // one point to contentsScale pixels and a bitmap image contents is that many
 // pixels wide. macOS keeps a backing store rather than a CGImage as contents,

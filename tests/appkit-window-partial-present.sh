@@ -1,6 +1,6 @@
 #!/bin/bash
 # Copyright (C) 2026 Lubos Dolezel
-# runs tests/appkit-window-partial-present.m and checks, at each step, that every pixel the
+# Runs tests/appkit-window-partial-present.m and checks, at each step, that every pixel the
 # window system shows of the window is the colour the step drew there. Usage:
 #   appkit-window-partial-present.sh <command that runs appkit-window-partial-present>
 # On Wayland (WAYLAND_DISPLAY and SWAYSOCK of a headless sway) it needs grim and swaymsg; on X11 ($DISPLAY
