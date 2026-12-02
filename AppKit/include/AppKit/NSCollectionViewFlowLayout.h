@@ -53,7 +53,7 @@ typedef NS_ENUM(NSInteger, NSCollectionViewScrollDirection) {
     referenceSizeForFooterInSection: (NSInteger) section;
 @end
 
-// The instance variables fill 80 of the 124 bytes Apple's legacy (i386) layout has
+// The instance variables fill 90 of the 124 bytes Apple's legacy (i386) layout has
 @interface NSCollectionViewFlowLayout : NSCollectionViewLayout
 {
     NSSize _itemSize;
@@ -68,7 +68,11 @@ typedef NS_ENUM(NSInteger, NSCollectionViewScrollDirection) {
     NSMutableArray *_sectionLines; // per section, the rect (an NSValue) of each item's row or column
     NSMutableArray *_sectionStarts; // per section, where its first line begins (an NSNumber, along the flow)
     NSSize _contentSize;
-    NS_LEGACY_IVAR_PAD(_NSCollectionViewFlowLayoutReserved, 44)
+    NSMutableArray *_sectionSupplementaries; // per section, its header and footer attributes by element kind
+    NSMutableArray *_sectionBounds; // per section, the rect (an NSValue) its header, items and footer span
+    BOOL _sectionHeadersPinToVisibleBounds;
+    BOOL _sectionFootersPinToVisibleBounds;
+    NS_LEGACY_IVAR_PAD(_NSCollectionViewFlowLayoutReserved, 34)
 }
 
 @property NSSize itemSize;
@@ -78,6 +82,8 @@ typedef NS_ENUM(NSInteger, NSCollectionViewScrollDirection) {
 @property CGFloat minimumInteritemSpacing;
 @property NSCollectionViewScrollDirection scrollDirection;
 @property NSSize headerReferenceSize;
+@property BOOL sectionHeadersPinToVisibleBounds;
+@property BOOL sectionFootersPinToVisibleBounds;
 @property NSSize footerReferenceSize;
 
 @end

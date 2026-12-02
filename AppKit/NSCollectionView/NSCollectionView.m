@@ -283,6 +283,9 @@ static NSInteger compareZIndex(id first, id second, void *context)
     [_reuseQueues release];
     [_itemNibs release];
     [_itemIdentifiers release];
+    [_supplementaryRegistrations release];
+    [_loadedSupplementaryViews release];
+    [_supplementaryReuseQueues release];
     [_backgroundView release];
     [_selectionAnchor release];
     [_selectionLead release];
@@ -308,6 +311,8 @@ static NSInteger compareZIndex(id first, id second, void *context)
     [_collectionViewLayout _setCollectionView: self];
     [self _enqueueItems: [[_loadedItems copy] autorelease]];
     [_loadedItems removeAllObjects];
+    [self _enqueueSupplementaryViews: [[_loadedSupplementaryViews copy] autorelease]];
+    [_loadedSupplementaryViews removeAllObjects];
     _needsPrepareLayout = YES;
     [self setNeedsLayout: YES];
 }
@@ -359,6 +364,28 @@ static NSInteger compareZIndex(id first, id second, void *context)
             [_reuseQueues setObject: queue forKey: identifier];
         }
         [queue addObject: item];
+    }
+}
+
+// Supplementary views made by makeSupplementaryViewOfKind:withIdentifier:forIndexPath: are hidden and queued for reuse
+// like items; the others leave the view
+- (void) _enqueueSupplementaryViews: (NSDictionary *) views {
+    for (NSArray *key in views) {
+        NSView *view = [views objectForKey: key];
+        NSArray *reuseKey = [_itemIdentifiers objectForKey: [NSValue valueWithNonretainedObject: view]];
+        if (![reuseKey isKindOfClass: [NSArray class]]) {
+            [view removeFromSuperview];
+            continue;
+        }
+        [view setHidden: YES];
+        if (_supplementaryReuseQueues == nil)
+            _supplementaryReuseQueues = [[NSMutableDictionary alloc] init];
+        NSMutableArray *queue = [_supplementaryReuseQueues objectForKey: reuseKey];
+        if (queue == nil) {
+            queue = [NSMutableArray array];
+            [_supplementaryReuseQueues setObject: queue forKey: reuseKey];
+        }
+        [queue addObject: view];
     }
 }
 
@@ -495,9 +522,63 @@ static NSInteger compareZIndex(id first, id second, void *context)
     if (_loadedItems == nil)
         _loadedItems = [[NSMutableDictionary alloc] init];
     [_loadedItems setDictionary: shown];
+    if ([self _layoutSupplementaryViews: elements zIndexes: zIndexes])
+        ordered = YES;
     if (ordered)
         [self sortSubviewsUsingFunction: compareZIndex context: zIndexes];
     [self _placeBackgroundView];
+}
+
+// Shows a view from the data source for each supplementary element of the layout, as -_layoutItemsOnce does for
+// items. Returns whether a view has a z index. Test: appkit-collection-view-supplementary.m
+- (BOOL) _layoutSupplementaryViews: (NSArray *) elements zIndexes: (NSMutableDictionary *) zIndexes {
+    NSMutableDictionary *previous = [[_loadedSupplementaryViews mutableCopy] autorelease];
+    NSMutableDictionary *leaving = [[previous mutableCopy] autorelease];
+    for (NSCollectionViewLayoutAttributes *attributes in elements)
+        if (attributes.representedElementCategory == NSCollectionElementCategorySupplementaryView &&
+            attributes.indexPath != nil && attributes.representedElementKind != nil)
+            [leaving removeObjectForKey: @[ attributes.representedElementKind, attributes.indexPath ]];
+    [previous removeObjectsForKeys: [leaving allKeys]];
+    [self _enqueueSupplementaryViews: leaving];
+
+    BOOL asks = [_dataSource respondsToSelector: @selector(collectionView:viewForSupplementaryElementOfKind:atIndexPath:)];
+    NSMutableDictionary *shown = [NSMutableDictionary dictionary];
+    BOOL ordered = NO;
+    for (NSCollectionViewLayoutAttributes *attributes in elements) {
+        if (attributes.representedElementCategory != NSCollectionElementCategorySupplementaryView)
+            continue;
+        NSString *kind = attributes.representedElementKind;
+        NSIndexPath *path = attributes.indexPath;
+        if (kind == nil || path == nil)
+            continue;
+        NSArray *key = @[ kind, path ];
+        if ([shown objectForKey: key] != nil)
+            continue;
+        NSView *view = [previous objectForKey: key];
+        if (view != nil)
+            [previous removeObjectForKey: key];
+        else if (asks)
+            view = [_dataSource collectionView: self viewForSupplementaryElementOfKind: kind atIndexPath: path];
+        if (view == nil)
+            continue;
+        [shown setObject: view forKey: key];
+
+        if ([view superview] != self)
+            [self addSubview: view];
+        [view setFrame: attributes.frame];
+        [view setAlphaValue: attributes.alpha];
+        [view setHidden: attributes.hidden];
+        if ([view respondsToSelector: @selector(applyLayoutAttributes:)])
+            [(id<NSCollectionViewElement>) view applyLayoutAttributes: attributes];
+        [zIndexes setObject: [NSNumber numberWithInteger: attributes.zIndex]
+                     forKey: [NSValue valueWithNonretainedObject: view]];
+        if (attributes.zIndex != 0)
+            ordered = YES;
+    }
+    if (_loadedSupplementaryViews == nil)
+        _loadedSupplementaryViews = [[NSMutableDictionary alloc] init];
+    [_loadedSupplementaryViews setDictionary: shown];
+    return ordered;
 }
 
 - (void) layout {
@@ -540,6 +621,8 @@ static NSInteger compareZIndex(id first, id second, void *context)
         [NSException raise:NSInvalidArgumentException format:@"collection data source lacks required methods"];
     [self _enqueueItems: [[_loadedItems copy] autorelease]];
     [_loadedItems removeAllObjects];
+    [self _enqueueSupplementaryViews: [[_loadedSupplementaryViews copy] autorelease]];
+    [_loadedSupplementaryViews removeAllObjects];
     // QUIRK: any reload empties the selection. Not documented. Evidence: black-box observation on macOS 26.7.3 and 10.14.4 (tier 2; darling's tests/collection-view.md).
     // Test: appkit-collection-view-selection.m test_reload_drops_selection
     [self _setSelection: [NSSet set]];
@@ -1479,6 +1562,105 @@ static NSInteger compareIndexPaths(id first, id second, void *context)
         _itemIdentifiers = [[NSMutableDictionary alloc] init];
     [_itemIdentifiers setObject: identifier forKey: [NSValue valueWithNonretainedObject: item]];
     return item;
+}
+
+- (void) _registerSupplementary: (id) classOrNib kind: (NSString *) kind identifier: (NSString *) identifier {
+    if (_supplementaryRegistrations == nil)
+        _supplementaryRegistrations = [[NSMutableDictionary alloc] init];
+    NSArray *key = @[ kind, identifier ];
+    if (classOrNib != nil)
+        [_supplementaryRegistrations setObject: classOrNib forKey: key];
+    else
+        [_supplementaryRegistrations removeObjectForKey: key];
+}
+
+- (void) registerClass: (Class) viewClass
+    forSupplementaryViewOfKind: (NSCollectionViewSupplementaryElementKind) kind
+                withIdentifier: (NSString *) identifier
+{
+    [self _registerSupplementary: viewClass kind: kind identifier: identifier];
+}
+
+- (void) registerNib: (NSNib *) nib
+    forSupplementaryViewOfKind: (NSCollectionViewSupplementaryElementKind) kind
+                withIdentifier: (NSString *) identifier
+{
+    [self _registerSupplementary: nib kind: kind identifier: identifier];
+}
+
+// As makeItemWithIdentifier:forIndexPath: does for items: a hidden view of the same kind and identifier is reused
+// (after -prepareForReuse); otherwise a new one comes from the class (with a zero frame) or nib registered for them
+- (NSView *) makeSupplementaryViewOfKind: (NSCollectionViewSupplementaryElementKind) elementKind
+                          withIdentifier: (NSString *) identifier
+                            forIndexPath: (NSIndexPath *) indexPath
+{
+    NSArray *key = @[ elementKind, identifier ];
+    NSMutableArray *queue = [_supplementaryReuseQueues objectForKey: key];
+    if ([queue count] > 0) {
+        NSView *view = [[[queue objectAtIndex: 0] retain] autorelease];
+        [queue removeObjectAtIndex: 0];
+        if ([view respondsToSelector: @selector(prepareForReuse)])
+            [(id<NSCollectionViewElement>) view prepareForReuse];
+        return view;
+    }
+
+    NSView *view = nil;
+    id registered = [_supplementaryRegistrations objectForKey: key];
+    if ([registered isKindOfClass: [NSNib class]]) {
+        NSArray *objects = nil;
+        if ([registered instantiateWithOwner: nil topLevelObjects: &objects])
+            for (id object in objects)
+                if ([object isKindOfClass: [NSView class]]) {
+                    view = object;
+                    break;
+                }
+        if (view == nil)
+            [NSException raise: NSInternalInconsistencyException
+                        format: @"-[%@ %s]: the nib registered for %@ %@ has no view",
+                                [self class], sel_getName(_cmd), elementKind, identifier];
+    } else if (registered != nil)
+        view = [[[(Class) registered alloc] initWithFrame: NSZeroRect] autorelease];
+    else
+        [NSException raise: NSInternalInconsistencyException
+                    format: @"-[%@ %s]: no view class or nib registered for %@ %@",
+                            [self class], sel_getName(_cmd), elementKind, identifier];
+
+    if (_itemIdentifiers == nil)
+        _itemIdentifiers = [[NSMutableDictionary alloc] init];
+    [_itemIdentifiers setObject: key forKey: [NSValue valueWithNonretainedObject: view]];
+    return view;
+}
+
+- (NSView *) supplementaryViewForElementKind: (NSCollectionViewSupplementaryElementKind) elementKind
+                                 atIndexPath: (NSIndexPath *) indexPath
+{
+    if (elementKind == nil || indexPath == nil)
+        return nil;
+    return [_loadedSupplementaryViews objectForKey: @[ elementKind, indexPath ]];
+}
+
+- (NSArray *) visibleSupplementaryViewsOfKind: (NSCollectionViewSupplementaryElementKind) elementKind {
+    NSMutableArray *views = [NSMutableArray array];
+    for (NSArray *key in _loadedSupplementaryViews)
+        if ([[key objectAtIndex: 0] isEqual: elementKind])
+            [views addObject: [_loadedSupplementaryViews objectForKey: key]];
+    return views;
+}
+
+- (NSSet *) indexPathsForVisibleSupplementaryElementsOfKind: (NSCollectionViewSupplementaryElementKind) elementKind {
+    NSMutableSet *paths = [NSMutableSet set];
+    for (NSArray *key in _loadedSupplementaryViews)
+        if ([[key objectAtIndex: 0] isEqual: elementKind])
+            [paths addObject: [key objectAtIndex: 1]];
+    return paths;
+}
+
+- (NSCollectionViewLayoutAttributes *) layoutAttributesForSupplementaryElementOfKind:
+                                           (NSCollectionViewSupplementaryElementKind) kind
+                                                                         atIndexPath: (NSIndexPath *) indexPath
+{
+    [self _prepareLayoutIfNeeded];
+    return [_collectionViewLayout layoutAttributesForSupplementaryViewOfKind: kind atIndexPath: indexPath];
 }
 
 @end

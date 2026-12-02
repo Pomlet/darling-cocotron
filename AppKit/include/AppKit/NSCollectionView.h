@@ -73,7 +73,7 @@ NS_ASSUME_NONNULL_END
     id<NSCollectionViewDelegate> _delegate;
     NSMutableDictionary *_loadedItems; // the visible items, by index path
     NSArray *_loadedPaths;              // unused
-    // The rest fills 61 of the 116 bytes Apple's legacy (i386) layout has
+    // The rest fills 73 of the 116 bytes Apple's legacy (i386) layout has
     NSMutableDictionary *_reuseQueues;     // identifier -> items not shown, ready for reuse
     NSMutableDictionary *_itemNibs;        // identifier -> NSNib registered for it
     NSMutableDictionary *_itemIdentifiers; // item (unretained NSValue) -> identifier it was made for
@@ -93,7 +93,10 @@ NS_ASSUME_NONNULL_END
     BOOL _disallowsEmptySelection; // allowsEmptySelection, inverted so that it starts YES
     BOOL _layingOutItems;
     BOOL _itemLayoutPending; // a layout pass was asked for during one
-    NS_LEGACY_IVAR_PAD(_NSCollectionViewReserved, 55)
+    NSMutableDictionary *_supplementaryRegistrations; // [kind, identifier] -> the class or NSNib registered for it
+    NSMutableDictionary *_loadedSupplementaryViews;   // [kind, index path] -> the visible supplementary view
+    NSMutableDictionary *_supplementaryReuseQueues;   // [kind, identifier] -> views not shown, ready for reuse
+    NS_LEGACY_IVAR_PAD(_NSCollectionViewReserved, 43)
 }
 
 - (NSArray *) content;
@@ -150,6 +153,23 @@ NS_ASSUME_NONNULL_END
 - (void) registerNib: (NSNib *) nib forItemWithIdentifier: (NSString *) identifier;
 - (NSCollectionViewItem *) makeItemWithIdentifier: (NSString *) identifier
                                      forIndexPath: (NSIndexPath *) indexPath;
+- (void) registerClass: (Class) viewClass
+    forSupplementaryViewOfKind: (NSCollectionViewSupplementaryElementKind) kind
+                withIdentifier: (NSString *) identifier;
+- (void) registerNib: (NSNib *) nib
+    forSupplementaryViewOfKind: (NSCollectionViewSupplementaryElementKind) kind
+                withIdentifier: (NSString *) identifier;
+- (NSView *) makeSupplementaryViewOfKind: (NSCollectionViewSupplementaryElementKind) elementKind
+                          withIdentifier: (NSString *) identifier
+                            forIndexPath: (NSIndexPath *) indexPath;
+- (NSView *) supplementaryViewForElementKind: (NSCollectionViewSupplementaryElementKind) elementKind
+                                 atIndexPath: (NSIndexPath *) indexPath;
+- (NSArray<NSView *> *) visibleSupplementaryViewsOfKind: (NSCollectionViewSupplementaryElementKind) elementKind;
+- (NSSet<NSIndexPath *> *) indexPathsForVisibleSupplementaryElementsOfKind:
+    (NSCollectionViewSupplementaryElementKind) elementKind;
+- (NSCollectionViewLayoutAttributes *) layoutAttributesForSupplementaryElementOfKind:
+                                           (NSCollectionViewSupplementaryElementKind) kind
+                                                                         atIndexPath: (NSIndexPath *) indexPath;
 
 - (NSArray<NSCollectionViewItem *> *) visibleItems;
 - (NSSet<NSIndexPath *> *) indexPathsForVisibleItems;
