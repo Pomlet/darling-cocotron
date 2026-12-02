@@ -118,6 +118,10 @@ typedef O2Float *(*O2ImageFunction_read_a32f)(O2Image *self, int x, int y,
     // Hints from the client on how long decoded data is worth keeping; stored
     // and reported, the image does not cache decoded data by them.
     uint32_t _cachingFlags;
+    // Whether every pixel is opaque: 0 not yet known, 1 yes, -1 no.
+    int8_t _opaque;
+    BOOL _contentScanned;
+    size_t _contentBounds[4];
 
     NSData *_directData;
     const unsigned char *_directBytes;
@@ -205,6 +209,8 @@ uint32_t O2ImageGetCachingFlags(O2ImageRef self);
 void O2ImageSetCachingFlags(O2ImageRef self, uint32_t flags);
 void O2ImageRelease(O2ImageRef self);
 BOOL O2ImageIsMask(O2ImageRef self);
+BOOL O2ImageIsOpaque(O2ImageRef self);
+BOOL O2ImageGetScannedContentBounds(O2ImageRef self, size_t bounds[4]);
 
 size_t O2ImageGetWidth(O2ImageRef self);
 size_t O2ImageGetHeight(O2ImageRef self);

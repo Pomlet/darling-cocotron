@@ -805,6 +805,90 @@ BOOL O2ImageIsMask(O2ImageRef self) {
     return self->_isMask;
 }
 
+/* Whether every pixel of the image is opaque, so it hides what is under it.
+   Pixels of 32 bits are scanned once and the answer kept, with the bounds of
+   the pixels that are not clear; surfaces, which change, and images of other
+   formats are opaque only without alpha. */
+BOOL O2ImageIsOpaque(O2ImageRef self) {
+    if (self == NULL || self->_isMask || self->_mask != nil || self->_decode != NULL)
+        return NO;
+
+    O2ImageAlphaInfo alphaInfo = self->_bitmapInfo & kO2BitmapAlphaInfoMask;
+
+    if (alphaInfo == kO2ImageAlphaNone || alphaInfo == kO2ImageAlphaNoneSkipFirst ||
+        alphaInfo == kO2ImageAlphaNoneSkipLast)
+        return YES;
+    if (self->_opaque != 0)
+        return self->_opaque > 0;
+    if ([self isKindOfClass: [O2Surface class]] || self->_bitsPerPixel != 32 ||
+        self->_bitsPerComponent != 8 || alphaInfo == kO2ImageAlphaOnly)
+        return NO;
+
+    const uint8_t *bytes = directBytes(self);
+
+    self->_opaque = -1;
+    if (bytes == NULL || self->_bytesPerRow < self->_width * 4)
+        return NO;
+
+    BOOL first = alphaInfo == kO2ImageAlphaPremultipliedFirst || alphaInfo == kO2ImageAlphaFirst;
+    BOOL little = (self->_bitmapInfo & kO2BitmapByteOrderMask) == kO2BitmapByteOrder32Little;
+    uint32_t alpha = first == little ? 0xFF000000 : 0xFF;
+    size_t x0 = self->_width, y0 = self->_height, x1 = 0, y1 = 0;
+    BOOL opaque = YES;
+
+    // Read as little-endian words, the alpha byte is the high one when it comes
+    // last in memory.
+    for (size_t y = 0; y < self->_height; y++) {
+        const uint8_t *row = bytes + y * self->_bytesPerRow;
+        uint32_t all = alpha, any = 0;
+
+        // One plain pass the compiler vectorizes; only rows with content are searched for their ends.
+        for (size_t x = 0; x < self->_width; x++) {
+            uint32_t pixel;
+
+            memcpy(&pixel, row + x * 4, 4);
+            all &= pixel;
+            any |= pixel;
+        }
+        if ((all & alpha) != alpha)
+            opaque = NO;
+        if ((any & alpha) == 0)
+            continue;
+
+        size_t first = 0, last = self->_width;
+        uint32_t pixel;
+
+        while (memcpy(&pixel, row + first * 4, 4), (pixel & alpha) == 0)
+            first++;
+        while (memcpy(&pixel, row + (last - 1) * 4, 4), (pixel & alpha) == 0)
+            last--;
+        x0 = MIN(x0, first);
+        x1 = MAX(x1, last);
+        y0 = MIN(y0, y);
+        y1 = y + 1;
+    }
+    if (x0 >= x1)
+        x0 = y0 = x1 = y1 = 0;
+    self->_contentBounds[0] = x0;
+    self->_contentBounds[1] = y0;
+    self->_contentBounds[2] = x1;
+    self->_contentBounds[3] = y1;
+    self->_contentScanned = YES;
+    self->_opaque = opaque ? 1 : -1;
+    return opaque;
+}
+
+/* The pixels of the image that are not clear, x0, y0 (rows from the first in
+   memory), x1, y1, if O2ImageIsOpaque scanned it; its caller vouches that the
+   pixels do not change, as layer contents do not. */
+BOOL O2ImageGetScannedContentBounds(O2ImageRef self, size_t bounds[4]) {
+    if (self == NULL || !self->_contentScanned)
+        return NO;
+
+    memcpy(bounds, self->_contentBounds, sizeof(self->_contentBounds));
+    return YES;
+}
+
 size_t O2ImageGetWidth(O2Image *self) {
     if (self == NULL)
         return 0;

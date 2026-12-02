@@ -1817,14 +1817,25 @@ ONYX2D_STATIC BOOL drawImagePixelForPixel(O2Context_builtin *self,
     if (bytes == NULL || [[image directData] length] < bytesPerRow * height)
         return NO;
 
-    /* The image's pixels in the surface, within the clip. */
-    int top = flipped ? ty - height : ty;
-    int x0 = MAX(tx, MAX(self->_vpx, 0));
-    int x1 = MIN(tx + width,
+    BOOL blend = !opaque && gState->_blendMode == kO2BlendModeNormal;
+
+    /* The image's pixels in the surface, within the clip. Blended, its clear
+       pixels change nothing and are left out when they are known. */
+    int left = tx, right = tx + width, top = flipped ? ty - height : ty,
+        bottom = top + height;
+    size_t content[4];
+    if (blend && O2ImageGetScannedContentBounds(image, content)) {
+        left = tx + (int) content[0];
+        right = tx + (int) content[2];
+        top = flipped ? ty - (int) content[3] : ty + (int) content[1];
+        bottom = flipped ? ty - (int) content[1] : ty + (int) content[3];
+    }
+    int x0 = MAX(left, MAX(self->_vpx, 0));
+    int x1 = MIN(right,
                  MIN(self->_vpx + self->_vpwidth, (int) O2ImageGetWidth(surface)));
     int y0 = MAX(top, MAX(self->_vpy, 0));
-    int y1 = MIN(top + height, MIN(self->_vpy + self->_vpheight,
-                                   (int) O2ImageGetHeight(surface)));
+    int y1 = MIN(bottom, MIN(self->_vpy + self->_vpheight,
+                             (int) O2ImageGetHeight(surface)));
     if (x0 >= x1 || y0 >= y1)
         return YES;
     if (!clipCoverageAvailable(self, x1, y1))
@@ -1833,7 +1844,6 @@ ONYX2D_STATIC BOOL drawImagePixelForPixel(O2Context_builtin *self,
 
     uint8_t *pixels = O2SurfaceGetPixelBytes(surface);
     size_t surfaceBytesPerRow = O2ImageGetBytesPerRow(surface);
-    BOOL blend = !opaque && gState->_blendMode == kO2BlendModeNormal;
     uint32_t opacity = (uint32_t) lround(gState->_alpha * 255);
     int count = x1 - x0;
 
