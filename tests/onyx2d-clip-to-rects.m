@@ -68,15 +68,20 @@ static void addReversedRect(CGContextRef context, CGRect r)
 }
 
 // Clips to two rectangles split at x = 50 + split, a new path each time (a clip realized once is reused).
-static double microsPerClip(double split)
+// Clips to two rectangles, or to the same area with a slanted edge that must be rasterized.
+static double microsPerClip(BOOL slanted)
 {
     CGContextRef context = makeContext();
     int n = 300;
     double t = now();
     for (int i = 0; i < n; i++) {
         CGContextSaveGState(context);
-        CGContextAddRect(context, CGRectMake(0, i % 7, 50 + split, 90));
-        CGContextAddRect(context, CGRectMake(50 + split, i % 7, 50 - split, 90));
+        CGContextMoveToPoint(context, 0, i % 7);
+        CGContextAddLineToPoint(context, 50, i % 7);
+        CGContextAddLineToPoint(context, slanted ? 50.5 : 50, i % 7 + 90);
+        CGContextAddLineToPoint(context, 0, i % 7 + 90);
+        CGContextClosePath(context);
+        CGContextAddRect(context, CGRectMake(50.5, i % 7, 49.5, 90));
         CGContextClip(context);
         CGContextFillRect(context, CGRectMake(0, 0, 1, 1));
         CGContextRestoreGState(context);
@@ -161,11 +166,11 @@ int main(void)
         }
         CGContextRelease(context);
 
-        double fast = microsPerClip(0), rasterized = microsPerClip(0.5);
-        printf("BENCH clip to 2 rectangles: whole pixels %.0f us, half pixels %.0f us\n", fast, rasterized);
+        double fast = microsPerClip(NO), rasterized = microsPerClip(YES);
+        printf("BENCH clip to 2 rectangles %.0f us, slanted %.0f us\n", fast, rasterized);
         if (!(fast < rasterized)) {
             failures++;
-            printf("FAIL: a whole-pixel rectangle clip is not cheaper than a rasterized one\n");
+            printf("FAIL: a rectangle clip is not cheaper than a rasterized one\n");
         }
 
         printf(failures ? "FAIL (%d)\n" : "PASS\n", failures);

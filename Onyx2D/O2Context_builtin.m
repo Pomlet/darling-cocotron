@@ -579,12 +579,14 @@ static int O2CompareLongs(const void *a, const void *b) {
     return (x > y) - (x < y);
 }
 
-/* A path made only of closed axis-aligned rectangles with
-   whole-pixel corners, such as the rectangles a view redraws, covers each pixel
-   fully or not at all, so it is applied to the mask row by row without
-   rasterizing it: a pixel stays when the windings of the rectangles over it add
-   up to nonzero (odd, with the even-odd rule), and is cleared otherwise.
-   Returns NO, with the mask untouched, for any other path.
+/* A path made only of closed axis-aligned rectangles, such as the rectangles a
+   view redraws, is applied to the mask row by row without rasterizing it. With
+   whole-pixel corners every pixel is covered fully or not at all: it stays when
+   the windings of the rectangles over it add up to nonzero (odd, with the
+   even-odd rule), and is cleared otherwise. Rectangles with fractional corners,
+   as a backing scale leaves them, must not overlap; each pixel then keeps the
+   exact share of its area they cover. Returns NO, with the mask untouched, for
+   any other path.
    Test: tests/onyx2d-clip-to-rects.m */
 static BOOL O2ClipMaskToDeviceRects(uint8_t *bytes, size_t bytesPerRow, long x0,
                                     long y0, long x1, long y1, O2Path *path,
@@ -600,9 +602,10 @@ static BOOL O2ClipMaskToDeviceRects(uint8_t *bytes, size_t bytesPerRow, long x0,
         return NO;
 
     struct {
-        long minX, minY, maxX, maxY;
+        double minX, minY, maxX, maxY;
         int winding;
     } rects[count];
+    BOOL whole = YES;
 
     for (size_t i = 0; i < count; i++) {
         const unsigned char *e = elements + i * 5;
@@ -623,37 +626,55 @@ static BOOL O2ClipMaskToDeviceRects(uint8_t *bytes, size_t bytesPerRow, long x0,
         if (!horizontalFirst && !verticalFirst)
             return NO;
         for (int j = 0; j < 4; j += 2) {
-            if (!(fabs(p[j].x) < 1e7 && fabs(p[j].y) < 1e7) ||
-                p[j].x != floor(p[j].x) || p[j].y != floor(p[j].y))
+            if (!(fabs(p[j].x) < 1e7 && fabs(p[j].y) < 1e7))
                 return NO;
+            if (p[j].x != floor(p[j].x) || p[j].y != floor(p[j].y))
+                whole = NO;
         }
 
         O2Float turn = (p[1].x - p[0].x) * (p[2].y - p[1].y) -
                        (p[1].y - p[0].y) * (p[2].x - p[1].x);
 
-        rects[i].minX = MAX(x0, (long) MIN(p[0].x, p[2].x));
-        rects[i].maxX = MIN(x1, (long) MAX(p[0].x, p[2].x));
-        rects[i].minY = MAX(y0, (long) MIN(p[0].y, p[2].y));
-        rects[i].maxY = MIN(y1, (long) MAX(p[0].y, p[2].y));
+        rects[i].minX = MAX(x0, MIN(p[0].x, p[2].x));
+        rects[i].maxX = MIN(x1, MAX(p[0].x, p[2].x));
+        rects[i].minY = MAX(y0, MIN(p[0].y, p[2].y));
+        rects[i].maxY = MIN(y1, MAX(p[0].y, p[2].y));
         rects[i].winding = turn > 0 ? 1 : turn < 0 ? -1 : 0;
+        if (rects[i].minX >= rects[i].maxX || rects[i].minY >= rects[i].maxY)
+            rects[i].winding = 0;
+    }
+
+    // Overlapping fractional rectangles would need their union's coverage.
+    for (size_t i = 0; !whole && i < count; i++) {
+        for (size_t j = i + 1; rects[i].winding != 0 && j < count; j++) {
+            if (rects[j].winding != 0 && rects[i].minX < rects[j].maxX &&
+                rects[j].minX < rects[i].maxX && rects[i].minY < rects[j].maxY &&
+                rects[j].minY < rects[i].maxY)
+                return NO;
+        }
     }
 
     // Rows between two consecutive rectangle edges keep the same pixels, so
-    // which ones is worked out once per band of them.
-    long edges[2 * count + 2];
+    // which ones is worked out once per band of them. A fractional edge gets
+    // a band of the one row it crosses.
+    long edges[4 * count + 2];
     size_t edgeCount = 0;
 
     edges[edgeCount++] = y0;
     edges[edgeCount++] = y1;
     for (size_t i = 0; i < count; i++) {
-        if (rects[i].minY > y0 && rects[i].minY < y1)
-            edges[edgeCount++] = rects[i].minY;
-        if (rects[i].maxY > y0 && rects[i].maxY < y1)
-            edges[edgeCount++] = rects[i].maxY;
+        long rows[] = {floor(rects[i].minY), ceil(rects[i].minY),
+                       floor(rects[i].maxY), ceil(rects[i].maxY)};
+
+        for (int j = 0; j < 4; j++) {
+            if (rows[j] > y0 && rows[j] < y1)
+                edges[edgeCount++] = rows[j];
+        }
     }
     qsort(edges, edgeCount, sizeof(long), O2CompareLongs);
 
     int16_t winding[x1 - x0];
+    float cover[x1 - x0];
     uint8_t keep[x1 - x0];
 
     for (size_t band = 0; band + 1 < edgeCount; band++) {
@@ -662,20 +683,41 @@ static BOOL O2ClipMaskToDeviceRects(uint8_t *bytes, size_t bytesPerRow, long x0,
         if (top == bottom)
             continue;
 
-        memset(winding, 0, sizeof(winding));
+        if (whole) {
+            memset(winding, 0, sizeof(winding));
+            for (size_t i = 0; i < count; i++) {
+                if (rects[i].winding == 0 || top < rects[i].minY || top >= rects[i].maxY)
+                    continue;
+                for (long x = rects[i].minX; x < rects[i].maxX; x++)
+                    winding[x - x0] += rects[i].winding;
+            }
+            for (long x = 0; x < x1 - x0; x++)
+                keep[x] = (evenOdd ? (winding[x] & 1) == 0 : winding[x] == 0) ? 0 : 0xFF;
+            for (long y = top; y < bottom; y++) {
+                uint8_t *line = bytes + y * bytesPerRow + x0;
+
+                for (long x = 0; x < x1 - x0; x++)
+                    line[x] &= keep[x];
+            }
+            continue;
+        }
+
+        memset(cover, 0, sizeof(cover));
         for (size_t i = 0; i < count; i++) {
-            if (rects[i].winding == 0 || top < rects[i].minY || top >= rects[i].maxY)
+            double rowCover = MIN(top + 1, rects[i].maxY) - MAX(top, rects[i].minY);
+
+            if (rects[i].winding == 0 || rowCover <= 0)
                 continue;
-            for (long x = rects[i].minX; x < rects[i].maxX; x++)
-                winding[x - x0] += rects[i].winding;
+            for (long x = floor(rects[i].minX); x < ceil(rects[i].maxX); x++)
+                cover[x - x0] += rowCover * (MIN(x + 1, rects[i].maxX) - MAX(x, rects[i].minX));
         }
         for (long x = 0; x < x1 - x0; x++)
-            keep[x] = (evenOdd ? (winding[x] & 1) == 0 : winding[x] == 0) ? 0 : 0xFF;
+            keep[x] = MIN(255, lroundf(cover[x] * 255));
         for (long y = top; y < bottom; y++) {
             uint8_t *line = bytes + y * bytesPerRow + x0;
 
             for (long x = 0; x < x1 - x0; x++)
-                line[x] &= keep[x];
+                line[x] = (line[x] * (unsigned) keep[x] + 127) / 255;
         }
     }
     return YES;
@@ -772,12 +814,11 @@ ONYX2D_STATIC BOOL O2ContextClipToPathShape(O2Context_builtin *self,
     uint8_t *source = O2SurfaceGetPixelBytes(coverage);
     size_t sourceBytesPerRow = O2SurfaceGetBytesPerRow(coverage);
 
-    // The unflipped coverage context keeps device row y in
-    // its row boxHeight - 1 - y; copied row for row, asymmetric clips came out
-    // upside down within their bounds. Test: tests/onyx2d-clip-to-rects.m
+    // The flipped coverage context keeps device row y in its row y.
+    // Test: tests/onyx2d-clip-to-rects.m
     for (long y = 0; y < boxHeight; y++) {
         uint8_t *line = bytes + (y0 + y) * bytesPerRow + x0;
-        uint8_t *from = source + (boxHeight - 1 - y) * sourceBytesPerRow;
+        uint8_t *from = source + y * sourceBytesPerRow;
 
         for (long x = 0; x < boxWidth; x++)
             line[x] = (line[x] * (unsigned) from[x] + 127) / 255;
