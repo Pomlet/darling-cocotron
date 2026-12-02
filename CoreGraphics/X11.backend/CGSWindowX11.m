@@ -858,7 +858,7 @@ static CGFloat toplevelDeviceExtent(CGFloat points, CGFloat scale)
 }
 
 // The X server paints an opaque background itself; a translucent one keeps the pixels the
-// window has. Evidence: Oriel tests/appkit/X11ResizeBackground.m (e4abee2f9).
+// window has. Evidence: Pomlet tests/appkit/X11ResizeBackground.m (e4abee2f9).
 -(CGError) setToplevelBackgroundRed:(CGFloat) red green:(CGFloat) green blue:(CGFloat) blue alpha:(CGFloat) alpha
 {
 	if (!_toplevel)

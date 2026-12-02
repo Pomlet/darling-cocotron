@@ -144,7 +144,7 @@ static void renderFreeTypeBitmap(O2Context_builtin_FT *self, O2Surface *surface,
     O2ContextBuiltinAddDamage((O2Context_builtin *) self, O2RectMake(minX, minY, renderWidth, renderHeight));
 
     // Blend modes without a byte implementation blend in
-    // float. Oriel 72fdf114.
+    // float. Pomlet 72fdf114.
     O2argb32f *floatBuffer = NULL;
     if (self->_blend_argb8u_PRE == NULL && self->_blend_argb32f_PRE != NULL) {
         if ((size_t) renderWidth > SIZE_MAX / (2 * sizeof(O2argb32f)))
@@ -240,7 +240,7 @@ static void renderFreeTypeBitmap(O2Context_builtin_FT *self, O2Surface *surface,
     // Glyphs go into the active transparency layer, and
     // use the paint and blend function of the current fill and blend mode
     // (global alpha included) rather than those left by the last fill.
-    // Oriel 5a0a4687, 72fdf114.
+    // Pomlet 5a0a4687, 72fdf114.
     O2Surface *surface = _surface;
     if ([_layerStack count] > 0)
         surface = O2LayerGetSurface([_layerStack lastObject]);
@@ -321,7 +321,7 @@ static void renderFreeTypeBitmap(O2Context_builtin_FT *self, O2Surface *surface,
         // QUIRK: macOS transforms the outlines by the
         // whole matrix, so a flipped CTM under the identity text matrix draws
         // glyphs upside down and a half turn turns them over; upstream kept
-        // them upright. Oriel c7141dc9; needs a check in Word.
+        // them upright. Pomlet c7141dc9; needs a check in Word.
         O2FreeTypeGlyphMatrix glyphMatrix = { 0x10000, 0, 0, 0x10000 };
         const O2FreeTypeGlyphMatrix *matrix = NULL;
         O2Float scale = scaleY;

@@ -2,7 +2,7 @@
 // The System color catalog answers for the documented color names with macOS 10.14's light
 // appearance values and has no color for any other name, and it agrees with the class methods
 // of the same names. Values observed on macOS 10.14.4 (sRGB; mac-probes/ua3-system-colors.m). The
-// system hues resolve to macOS 26's Dark Aqua values in that appearance (Oriel 73b2d35cb samples).
+// system hues resolve to macOS 26's Dark Aqua values in that appearance (Pomlet 73b2d35cb samples).
 #import <AppKit/AppKit.h>
 #include <stdio.h>
 #include <math.h>

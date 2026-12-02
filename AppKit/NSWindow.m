@@ -1125,7 +1125,7 @@ static NSString *menuBarStylePreference(void) {
 }
 
 // A new backing surface has none of the old pixels, so the whole window is drawn again.
-// Evidence: Oriel tests/appkit/WindowExposePixels.m (baa243c43).
+// Evidence: Pomlet tests/appkit/WindowExposePixels.m (baa243c43).
 - (void) platformWindowDidInvalidateCGContext: (CGWindow *) window {
     [NS_EXTRA(NSWindow, self)->_threadToContext removeAllObjects];
     [_backgroundView setNeedsDisplay: YES];
@@ -1484,7 +1484,7 @@ static NSString *menuBarStylePreference(void) {
             }
         }
 
-        // Zeroing weak, as Oriel kept it (732db7967): a delegate that goes away before its window
+        // Zeroing weak, as Pomlet kept it (732db7967): a delegate that goes away before its window
         // stops getting the window's messages instead of receiving them as a dangling pointer.
         objc_storeWeak(&_delegate, delegate);
 
@@ -1906,7 +1906,7 @@ static NSString *menuBarStylePreference(void) {
 
 // The window takes the size of the controller's view; removing the controller installs a
 // plain content view of the same frame, and installing another content view removes the controller.
-// Evidence: macOS (Oriel tests/appkit/WindowContentController.m, ce7c55b63).
+// Evidence: macOS (Pomlet tests/appkit/WindowContentController.m, ce7c55b63).
 - (void) setContentViewController: (NSViewController *) controller {
     NSViewController *previous = NS_EXTRA(NSWindow, self)->_contentViewController;
 
@@ -3444,7 +3444,7 @@ static NSRect constrainRectToScreen(NSRect rect, NSScreen *screen) {
     NSTouchCancelAll(self);
 
     // A closed sheet ends as cancelled, and so do the sheets of a closed window, waiting ones
-    // first so that none is attached on the way (Oriel 71a34fb5).
+    // first so that none is attached on the way (Pomlet 71a34fb5).
     [[self sheetParent] endSheet: self returnCode: NSModalResponseCancel];
     for (NSWindow *sheet in [[self sheets] reverseObjectEnumerator])
         [self endSheet: sheet returnCode: NSModalResponseCancel];
@@ -4768,7 +4768,7 @@ static const NSTimeInterval FullScreenConfirmationTimeout = 3.0;
 // -viewDid... call after, which the caller sends with
 // +[NSViewController _didPerformAppearanceTransitions:].
 // A controller whose view a -viewWill... callback inserts hears both calls too, so the
-// views are collected again until no callback adds one. Evidence: macOS (Oriel
+// views are collected again until no callback adds one. Evidence: macOS (Pomlet
 // tests/appkit/ViewControllerAppearance.m, 868936356).
 - (NSArray *) _willChangeViewAppearanceForVisible: (BOOL) visible {
     NSMutableArray *appearance = nil;
@@ -4919,7 +4919,7 @@ static const NSTimeInterval FullScreenConfirmationTimeout = 3.0;
     return NS_EXTRA(NSWindow, self)->_sheetContext;
 }
 
-// A sheet begun while another one is attached waits until that one ends (Oriel 71a34fb5).
+// A sheet begun while another one is attached waits until that one ends (Pomlet 71a34fb5).
 - (void) _beginSheetContext: (NSSheetContext *) context {
     NSWindow *sheet = [context sheet];
     if (sheet == self || [sheet sheetParent] != nil)

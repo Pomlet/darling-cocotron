@@ -109,7 +109,7 @@ static void socketCallback(CFSocketRef s, CFSocketCallBackType type, CFDataRef a
     [self processPendingEvents];
     g_inSocketCallback = false;
     // Xlib may have read the events already, after the socket was found readable; such a
-    // wake is not one for the reader. Evidence: Oriel tests/appkit/X11NativeEventWakeup.m (idle wait).
+    // wake is not one for the reader. Evidence: Pomlet tests/appkit/X11NativeEventWakeup.m (idle wait).
     if (g_processedEvents == processed)
         _CGSEventStreamNoteIdleWake();
 }
@@ -1260,7 +1260,7 @@ static NSArray<NSNumber*>* rootWindowList(Display* display, const char* name);
 
 	// Events handled outside the socket source run no source, so a wait that only ends
 	// after a source would sleep through them; the reader is woken. Through the socket source the wait ends
-	// anyway. Evidence: Oriel tests/appkit/X11NativeEventWakeup.m (ae661a8f1, 15022df4c).
+	// anyway. Evidence: Pomlet tests/appkit/X11NativeEventWakeup.m (ae661a8f1, 15022df4c).
 	if (g_processedEvents != processed && !g_inSocketCallback && pthread_main_np())
 		_CGSEventStreamWakeReader();
 }

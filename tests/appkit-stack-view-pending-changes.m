@@ -3,7 +3,7 @@
 // Every setting and membership change of a stack view asks for a constraint update and a layout
 // pass, even one that changes nothing. Turning the stack view turns its alignment, and moving a
 // view within it keeps the view's visibility priority. A stack view made by stackViewWithViews:
-// is placed by constraints. Observed on macOS (Oriel tests/appkit/StackMembership.m). No ARC, no
+// is placed by constraints. Observed on macOS (Pomlet tests/appkit/StackMembership.m). No ARC, no
 // display server.
 #import <AppKit/AppKit.h>
 #include <stdio.h>

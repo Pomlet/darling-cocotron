@@ -2,7 +2,7 @@
 //
 // Setting needsLayout or needsUpdateConstraints to NO leaves pending work in place, on the view
 // itself and on its superview; the layout pass clears the flags. Asking for a constraint update
-// does not mark the view for layout. Observed on macOS (Oriel
+// does not mark the view for layout. Observed on macOS (Pomlet
 // tests/appkit/PendingFlags.m). No ARC, no display server.
 #import <AppKit/AppKit.h>
 #include <stdio.h>

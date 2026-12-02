@@ -1,5 +1,5 @@
 [package]
-name = "oriel-layout-engine"
+name = "pomlet-layout-engine"
 version = "0.1.0"
 edition = "2024"
 license = "MIT"
@@ -7,7 +7,7 @@ publish = false
 description = "Incremental linear constraint solver with strict priorities, for Auto Layout"
 
 [lib]
-name = "oriel_layout"
+name = "pomlet_layout"
 crate-type = ["staticlib", "rlib"]
 
 [profile.dev]

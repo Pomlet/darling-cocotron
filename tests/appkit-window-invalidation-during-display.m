@@ -1,5 +1,5 @@
 // Copyright (C) 2026 Lubos Dolezel
-// Oriel guest test: a view marked for display while the window draws, here by a view
+// Pomlet guest test: a view marked for display while the window draws, here by a view
 // drawn after it, keeps the window marked too, so the next pass draws it. Before, the window cleared
 // its flag after the pass and status bar items invalidated during it were never drawn.
 #import <AppKit/AppKit.h>

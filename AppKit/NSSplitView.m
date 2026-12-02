@@ -80,7 +80,7 @@ NSString *const NSSplitViewWillResizeSubviewsNotification =
 }
 
 // A new split view has its layout pending, and that layout arranges the panes it was given
-// (Oriel's comparison against native AppKit, 294dfcff6, docs/appkit-deferred-split-layout.md there).
+// (Pomlet's comparison against native AppKit, 294dfcff6, docs/appkit-deferred-split-layout.md there).
 - (instancetype) initWithFrame: (NSRect) frame {
     self = [super initWithFrame: frame];
     if (self != nil) {
@@ -229,7 +229,7 @@ NSString *const NSSplitViewWillResizeSubviewsNotification =
 
 // The autosaved layout is the one macOS writes, a defaults array under "NSSplitView Subview
 // Frames <name>" with one "x, y, width, height, hidden, NO" record per pane, so a layout saved by either reads in
-// the other. Evidence: macOS (Oriel tests/appkit/SplitViewAutosave.m, 7cac37ca3).
+// the other. Evidence: macOS (Pomlet tests/appkit/SplitViewAutosave.m, 7cac37ca3).
 static NSString *autosaveKey(NSString *name) {
     return [@"NSSplitView Subview Frames " stringByAppendingString: name];
 }
@@ -453,7 +453,7 @@ static const char preferredLengthKey;
 // hidden (collapsed) ones included; a hidden subview takes no space and keeps
 // its frame. When no visible subview has a length, two share the space
 // equally, and of three or more the first and last stay empty while the ones
-// between share it (Oriel's comparison against native AppKit for two to five
+// between share it (Pomlet's comparison against native AppKit for two to five
 // panes, docs/appkit-zero-split-panes.md there). Constraint-based split views
 // whose subviews hold their lengths at different priorities use those
 // priorities instead (-_lengthsByHoldingPriorityForTotal:).

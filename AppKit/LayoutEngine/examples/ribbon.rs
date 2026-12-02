@@ -3,7 +3,7 @@
 
 use std::time::Instant;
 
-use oriel_layout::{Engine, REQUIRED, Relation, Symbol};
+use pomlet_layout::{Engine, REQUIRED, Relation, Symbol};
 
 
 struct Frame {

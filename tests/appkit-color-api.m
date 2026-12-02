@@ -119,7 +119,7 @@ static void testSystemEffects(void) {
     NSColor *fromLabel = [[NSColor labelColor] colorWithSystemEffect: 1];
     CHECK(fromLabel != nil && [srgb(fromLabel) alphaComponent] > [srgb([NSColor labelColor]) alphaComponent], "effect of a catalog color");
 
-    // In Dark Aqua the effects lighten (Oriel 73b2d35cb samples).
+    // In Dark Aqua the effects lighten (Pomlet 73b2d35cb samples).
     NSColor *pressed = [base colorWithSystemEffect: 1], *disabled = [label colorWithSystemEffect: 3];
     [NSAppearance setCurrentAppearance: [NSAppearance appearanceNamed: NSAppearanceNameDarkAqua]];
     CHECK(isColor(pressed, 0.3804, 0.5804, 0.9804, 1, 0.005), "dark pressed lightens");

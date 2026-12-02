@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: MIT
-// Oriel. Needs a window server. No ARC.
+// Pomlet. Needs a window server. No ARC.
 // A window delegate that forwards to an inner object, as Microsoft Word's CUIDocumentShellWindowDelegate does,
 // is registered for the notifications the inner object handled when it was set. Replacing it unregisters it
 // even after the inner object is gone, so the window's later notifications do not reach it; Word quit with

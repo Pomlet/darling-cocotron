@@ -4,7 +4,7 @@ __RC*
 __RM*
 __RX*
 __RY*
-_oriel_layout_*
+_pomlet_layout_*
 _rust_eh_personality
 __rust_*
 ___isOSVersionAtLeast

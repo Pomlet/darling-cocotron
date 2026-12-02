@@ -959,7 +959,7 @@ static NSColor *systemCatalogColor(NSColorName name, NSColor *fallback) {
 
 // A System hue: its Aqua value as for systemCatalogColor, and in Dark Aqua the sRGB value
 // `dark` (0xRRGGBB).
-// QUIRK: the Dark Aqua values are those of macOS 26 (Oriel 73b2d35cb samples); the Aqua ones stay
+// QUIRK: the Dark Aqua values are those of macOS 26 (Pomlet 73b2d35cb samples); the Aqua ones stay
 // those of macOS 10.14, which tests/appkit-system-catalog-colors.m pins. Not documented.
 static NSColor *systemHueColor(NSColorName name, NSColor *fallback, uint32_t dark) {
     NSColor *light = systemCatalogValue(name, fallback);
@@ -1681,7 +1681,7 @@ static CGFloat quantizedComponent(CGFloat value) {
 // QUIRK: in Dark Aqua the effects lighten instead: pressed adds 0.18 to the premultiplied RGB
 // channels and to the alpha, deep pressed 0.32, rollover 0.24, each in 8-bit steps, and disabled
 // keeps half the alpha. Not documented.
-// Evidence: Oriel 73b2d35cb's macOS sRGB samples; no upstream probe of Dark Aqua.
+// Evidence: Pomlet 73b2d35cb's macOS sRGB samples; no upstream probe of Dark Aqua.
 // Test: tests/appkit-color-api.m (testSystemEffects)
 static NSColor *colorWithDarkEffect(CGFloat r, CGFloat g, CGFloat b, CGFloat a, NSColorSystemEffect effect) {
     CGFloat amount;
@@ -1740,7 +1740,7 @@ static NSColor *colorWithEffect(NSColor *color, NSColorSystemEffect effect, BOOL
 
     // QUIRK: a translucent color keeps its premultiplied RGB scaled by 1 - amount, without the
     // offset, and its alpha becomes a * (1 - amount) + 2 * amount (at most opaque).
-    // Evidence: Oriel 509a930f0's macOS sRGB samples of (0.2, 0.4, 0.6, 0.5); agrees with the
+    // Evidence: Pomlet 509a930f0's macOS sRGB samples of (0.2, 0.4, 0.6, 0.5); agrees with the
     // translucent black samples above.
     // Test: tests/appkit/SystemColorEffect.m
     if (amount > 0.0 && a < 1.0)

@@ -1,5 +1,5 @@
 // Copyright (C) 2026 Lubos Dolezel
-// Oriel guest test: activating constraints does not mark a view for a constraint update,
+// Pomlet guest test: activating constraints does not mark a view for a constraint update,
 // so a view whose -updateConstraints calls super and then replaces its constraints is updated once
 // per request, and an idle window's layout pass does nothing. The new constraints still lay out.
 #import <AppKit/AppKit.h>
@@ -39,7 +39,7 @@ int main(void) {
         [view setWidth: 100];
         [content addSubview: view];
 
-        // A new view starts with a pending constraint update. Evidence: macOS (Oriel tests/appkit/IntrinsicSizeCache.m).
+        // A new view starts with a pending constraint update. Evidence: macOS (Pomlet tests/appkit/IntrinsicSizeCache.m).
         [content layoutSubtreeIfNeeded];
         CHECK([view updates] == 1);
         [view setUpdates: 0];

@@ -2,7 +2,7 @@
 //
 // Conversions with a nil view in a view that is in no window use the coordinates the topmost
 // superview's frame is in, and a converted size has no sign. The expected values were observed on
-// macOS (Oriel tests/appkit/DetachedConversion.m). No ARC, no display server.
+// macOS (Pomlet tests/appkit/DetachedConversion.m). No ARC, no display server.
 #import <AppKit/AppKit.h>
 #include <math.h>
 #include <stdio.h>

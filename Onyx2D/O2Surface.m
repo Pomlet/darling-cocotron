@@ -856,7 +856,7 @@ size_t O2SurfaceGetBytesPerRow(O2Surface *surface) {
 
 // Images this file made by copying a surface's pixels
 // into storage nobody else can write, so their contents never change.
-// Oriel 402c4d4b.
+// Pomlet 402c4d4b.
 static char O2SurfaceSnapshotKey;
 
 BOOL O2SurfaceImageIsImmutableSnapshot(O2ImageRef image) {

@@ -2,7 +2,7 @@
 //
 // Alignment insets larger than the frame give an empty alignment rect centred where the inset
 // rect would be; the frame for an empty alignment rect still adds the insets. Observed on macOS
-// (Oriel tests/appkit/AlignmentGeometryAPIs.m), for an unflipped view in an unflipped superview.
+// (Pomlet tests/appkit/AlignmentGeometryAPIs.m), for an unflipped view in an unflipped superview.
 // No ARC, no display server.
 #import <AppKit/AppKit.h>
 #include <stdio.h>

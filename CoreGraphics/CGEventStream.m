@@ -230,7 +230,7 @@ void _CGSEventStreamSetWakeSource(CFRunLoopSourceRef source)
 static atomic_bool g_idleWake;
 
 // Window system events that post no event (damage, geometry) still end the reader's wait,
-// so that the application lays out and redraws what they invalidated. Evidence: Oriel
+// so that the application lays out and redraws what they invalidated. Evidence: Pomlet
 // tests/appkit/X11NativeEventWakeup.m (ae661a8f1, 15022df4c).
 void _CGSEventStreamWakeReader(void)
 {

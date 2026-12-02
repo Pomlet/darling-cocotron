@@ -6,7 +6,7 @@
 #import "NSViewIntrinsicSize.h"
 #import <Foundation/NSException.h>
 #import <objc/runtime.h>
-#include "LayoutEngine/oriel_layout.h"
+#include "LayoutEngine/pomlet_layout.h"
 #include <set>
 #include <vector>
 #include <cmath>
@@ -69,12 +69,12 @@ BOOL DarlingLayoutIsPlacing(NSView *view) {
 }
 
 namespace {
-struct Var { OrielLayoutVariable id; };
+struct Var { PomletLayoutVariable id; };
 
 // A linear expression over solver variables: sum(coefficient * variable) + constant.
 struct Expr {
     static const int capacity = 16;
-    OrielLayoutTerm terms[capacity];
+    PomletLayoutTerm terms[capacity];
     int count = 0;
     double constant = 0;
 
@@ -114,9 +114,9 @@ struct Constraint {
     }
 };
 
-Constraint operator==(const Expr &a, const Expr &b) { return {a - b, OrielLayoutEqual}; }
-Constraint operator<=(const Expr &a, const Expr &b) { return {a - b, OrielLayoutLessOrEqual}; }
-Constraint operator>=(const Expr &a, const Expr &b) { return {a - b, OrielLayoutGreaterOrEqual}; }
+Constraint operator==(const Expr &a, const Expr &b) { return {a - b, PomletLayoutEqual}; }
+Constraint operator<=(const Expr &a, const Expr &b) { return {a - b, PomletLayoutLessOrEqual}; }
+Constraint operator>=(const Expr &a, const Expr &b) { return {a - b, PomletLayoutGreaterOrEqual}; }
 
 struct Geometry { Var x, y, width, height; };
 
@@ -129,7 +129,7 @@ const double almostRequired = 999.999;
 const uint32_t sourceOrdinal = UINT32_MAX;
 
 // A constraint solver for one view's subtree that is kept from one pass to the next (see
-// LayoutEngine/oriel_layout.h). Each pass declares all constraints derived from the views again,
+// LayoutEngine/pomlet_layout.h). Each pass declares all constraints derived from the views again,
 // each under a key that stays the same from pass to pass; the solver applies only what changed, so
 // a pass that only resizes the root updates a few constants in place.
 //
@@ -142,8 +142,8 @@ class Engine {
 public:
     enum Mode { LayoutMode, FitMode };
 
-    explicit Engine(Mode mode) : mode(mode), solver(oriel_layout_new()) {}
-    ~Engine() { oriel_layout_free(solver); }
+    explicit Engine(Mode mode) : mode(mode), solver(pomlet_layout_new()) {}
+    ~Engine() { pomlet_layout_free(solver); }
 
     bool busy = false;
 
@@ -181,7 +181,7 @@ public:
 
 private:
     Mode mode;
-    OrielLayoutEngine *solver;
+    PomletLayoutEngine *solver;
     // The relevant views of the last pass over a window's whole tree, and the generation it was made at.
     std::set<NSView *> lastRelevant;
     uint64_t relevantGeneration = 0;
@@ -210,7 +210,7 @@ private:
         }
         ~Pass() {
             if (!done)
-                oriel_layout_reset(engine.solver);
+                pomlet_layout_reset(engine.solver);
             engine.end();
             engine.busy = false;
         }
@@ -238,11 +238,11 @@ private:
 
     Geometry geometry(id item) {
         uintptr_t owner = (uintptr_t)item;
-        return {{oriel_layout_variable(solver, owner, 0)}, {oriel_layout_variable(solver, owner, 1)},
-                {oriel_layout_variable(solver, owner, 2)}, {oriel_layout_variable(solver, owner, 3)}};
+        return {{pomlet_layout_variable(solver, owner, 0)}, {pomlet_layout_variable(solver, owner, 1)},
+                {pomlet_layout_variable(solver, owner, 2)}, {pomlet_layout_variable(solver, owner, 3)}};
     }
 
-    double value(Var variable) const { return oriel_layout_value(solver, variable.id); }
+    double value(Var variable) const { return pomlet_layout_value(solver, variable.id); }
 
     void collect(NSView *view) {
         seen.insert(view);
@@ -357,7 +357,7 @@ private:
         uintptr_t owner = (uintptr_t)(source ? source : generatedOwner);
         uint32_t ordinal = source ? sourceOrdinal : generatedOrdinal++;
         const Expr &e = constraint.expression;
-        oriel_layout_declare(solver, owner, ordinal, e.terms, e.count, e.constant, constraint.relation,
+        pomlet_layout_declare(solver, owner, ordinal, e.terms, e.count, e.constant, constraint.relation,
                              constraint.priority);
     }
 
@@ -521,7 +521,7 @@ private:
             add((g.width == (double)target.width) | targetPriority);
             add((g.height == (double)target.height) | targetPriority);
             // The root's alignment rect does not shrink below empty, so a view
-            // with alignment insets fits to at least those insets. Evidence: macOS (Oriel
+            // with alignment insets fits to at least those insets. Evidence: macOS (Pomlet
             // tests/appkit/NSImageViewSizing.m, f529a9cf3: a framed image view fits to 6 by 6).
             NSEdgeInsets insets = [root alignmentRectInsets];
             add((g.width >= insets.left + insets.right) | (double)(NSLayoutPriorityRequired - 1));
@@ -534,22 +534,22 @@ private:
     // Returns false when the solver failed.
     bool solve() {
         for (int attempt = 0; attempt < 2; ++attempt) {
-            oriel_layout_begin(solver);
+            pomlet_layout_begin(solver);
             build();
-            if (!oriel_layout_solve(solver)) {
+            if (!pomlet_layout_solve(solver)) {
                 NSLog(@"Layout solver failed; laying out from scratch");
                 continue;
             }
             bool rootBroken = false;
             uintptr_t owner;
             uint32_t ordinal;
-            for (size_t i = 0; oriel_layout_broken(solver, i, &owner, &ordinal); ++i)
+            for (size_t i = 0; pomlet_layout_broken(solver, i, &owner, &ordinal); ++i)
                 rootBroken |= mode == LayoutMode && owner == (uintptr_t)root && ordinal < 4;
             if (rootBroken && attempt == 0) {
-                oriel_layout_reset(solver);
+                pomlet_layout_reset(solver);
                 continue;
             }
-            for (size_t i = 0; oriel_layout_broken(solver, i, &owner, &ordinal); ++i)
+            for (size_t i = 0; pomlet_layout_broken(solver, i, &owner, &ordinal); ++i)
                 NSLog(@"Unable to simultaneously satisfy constraints. Will attempt to recover by breaking constraint %@",
                       ordinal == sourceOrdinal ? [(NSLayoutConstraint *)owner description] : @"(a view frame)");
             return true;

@@ -69,7 +69,7 @@ static char contentTintColorKey;
     return self;
 }
 
-// The factory requires an image. Evidence: macOS (Oriel tests/appkit/NSImageViewSizing.m,
+// The factory requires an image. Evidence: macOS (Pomlet tests/appkit/NSImageViewSizing.m,
 // 614c69845); the SDK declares the parameter nonnull.
 + (NSImageView *) imageViewWithImage: (NSImage *) image {
     NSParameterAssert(image != nil);
@@ -97,7 +97,7 @@ static char contentTintColorKey;
     return NO;
 }
 
-// The setting is kept, with a new view animating by default as on macOS (Oriel 732db7967); an
+// The setting is kept, with a new view animating by default as on macOS (Pomlet 732db7967); an
 // animated image still shows its first frame.
 - (BOOL) animates {
     return [(NSImageCell *) _cell _animates];
@@ -107,7 +107,7 @@ static char contentTintColorKey;
     return [_cell image];
 }
 
-// The color a template image is drawn in; nil for the appearance's own (Oriel 732db7967).
+// The color a template image is drawn in; nil for the appearance's own (Pomlet 732db7967).
 // Associated, since NSImageView's layout has no room for an ivar.
 - (NSColor *) contentTintColor {
     return objc_getAssociatedObject(self, &contentTintColorKey);
@@ -132,7 +132,7 @@ static char contentTintColorKey;
 // dimensions). Not documented. Evidence: black-box observation on macOS 10.14.4 and 26.7.3 (tier 2),
 // identical on both; probe vd-upstream mac-probes/ua7-imageview-size.m.
 // Test: tests/appkit-image-view-intrinsic-size.m (test_quirk_image_view_frame_style_has_no_intrinsic_size)
-// A framed image view is laid out by the image inside its frame, 3 points in on every side. Oriel's
+// A framed image view is laid out by the image inside its frame, 3 points in on every side. Pomlet's
 // value (732db7967), not yet probed on macOS; an unframed view aligns by its bounds.
 - (NSEdgeInsets) alignmentRectInsets {
     if ([self imageFrameStyle] == NSImageFrameNone)
@@ -144,7 +144,7 @@ static char contentTintColorKey;
     if ([self imageFrameStyle] != NSImageFrameNone)
         return NSMakeSize(NSViewNoIntrinsicMetric, NSViewNoIntrinsicMetric);
 
-    // Whole points, rounded up. Evidence: macOS (Oriel tests/appkit/NSImageViewSizing.m,
+    // Whole points, rounded up. Evidence: macOS (Pomlet tests/appkit/NSImageViewSizing.m,
     // f529a9cf3: a 100.5 by 70.25 image gives 101 by 71).
     NSSize size = [[self image] size];
 
@@ -178,7 +178,7 @@ static char contentTintColorKey;
 }
 
 // The intrinsic size is invalidated only when the image or frame style changes.
-// Evidence: macOS (Oriel tests/appkit/NSImageViewSizing.m, f529a9cf3).
+// Evidence: macOS (Pomlet tests/appkit/NSImageViewSizing.m, f529a9cf3).
 - (void) setImage: (NSImage *) image {
     BOOL changed = [_cell image] != image;
 

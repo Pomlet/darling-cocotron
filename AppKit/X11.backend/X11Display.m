@@ -1034,7 +1034,7 @@ static int ignoreBadWindowWhileOrdering(Display *display, XErrorEvent *errorEven
             break;
         // The focus coming back from a child window, such as the native
         // subwindow of an embedded web view, keeps the window active; only the
-        // input method follows the keyboard back (Oriel 0c48371e).
+        // input method follows the keyboard back (Pomlet 0c48371e).
         if (ev->xfocus.detail == NotifyInferior) {
             if (window != nil && window->_xic != NULL)
                 XSetICFocus(window->_xic);

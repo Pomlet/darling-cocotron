@@ -156,7 +156,7 @@ static const struct {
 }
 
 // Target and delegate are weak, as Apple declares them; a deallocated one reads as nil.
-// Oriel ClickRegression.
+// Pomlet ClickRegression.
 - (id) target {
     return objc_loadWeak(&_target);
 }

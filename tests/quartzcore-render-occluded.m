@@ -1,6 +1,6 @@
 // Copyright (C) 2026 Lubos Dolezel
 //
-// Oriel contract: -[CALayer renderInContext:] skips what an opaque sublayer hides over the whole clip,
+// Pomlet contract: -[CALayer renderInContext:] skips what an opaque sublayer hides over the whole clip,
 // the sublayers wholly under it and the superlayer's own background, and draws the same pixels as before.
 // A sublayer with a transparent pixel, an opacity below 1 or a clip it does not cover hides nothing.
 #import <Foundation/Foundation.h>
@@ -8,7 +8,7 @@
 #include <stdio.h>
 #include <string.h>
 
-@interface CALayer (OrielRendering)
+@interface CALayer (PomletRendering)
 - (id)_contentsForRendering:(CGRect *)rect;
 @end
 

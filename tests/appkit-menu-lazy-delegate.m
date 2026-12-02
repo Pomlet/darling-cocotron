@@ -1,5 +1,5 @@
 /*
- * Oriel.
+ * Pomlet.
  *
  * A menu delegate that populates its menu lazily, as Microsoft Word's menus
  * do, answers -numberOfItemsInMenu: and fills the items in

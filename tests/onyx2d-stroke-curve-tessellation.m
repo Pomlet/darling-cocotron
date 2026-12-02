@@ -3,7 +3,7 @@
 
  Licensed under the MIT license, the same as the rest of this project.
 */
-// Oriel contract: a stroked curve covers the pixels its ideal outline covers, whatever the
+// Pomlet contract: a stroked curve covers the pixels its ideal outline covers, whatever the
 // CTM scale, and stroking a small circle costs about as much as a few straight strokes. The built-in
 // context cut every curve into 256 chords and stroked each as a box, so a 20 point spinner ring took
 // over 2 ms, about 230 times a rectangle's stroke.

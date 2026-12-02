@@ -236,7 +236,7 @@ NS_EXTRA_SYNTHESIZE_COPY(NSView, identifier, _identifier, NSUserInterfaceItemIde
         return;
     NS_EXTRA(NSView, self)->_translatesAutoresizingMaskIntoConstraints = flag;
     // Translation drops the intrinsic size constraints at once; either change waits for a
-    // constraint update. Evidence: macOS (Oriel tests/appkit/IntrinsicSizeCache.m, 3640fa931).
+    // constraint update. Evidence: macOS (Pomlet tests/appkit/IntrinsicSizeCache.m, 3640fa931).
     if (flag)
         [self _discardIntrinsicSizeConstraints];
     NS_EXTRA(NSView, self)->_needsUpdateConstraints = YES;
@@ -443,7 +443,7 @@ typedef struct __VFlags {
 
     // The defaults; the Auto Layout state of the archive is decoded below.
     NS_EXTRA(NSView, self)->_translatesAutoresizingMaskIntoConstraints = YES;
-    // A new view starts with a pending constraint update. Evidence: macOS (Oriel
+    // A new view starts with a pending constraint update. Evidence: macOS (Pomlet
     // tests/appkit/IntrinsicSizeCache.m, 3640fa931).
     NS_EXTRA(NSView, self)->_needsUpdateConstraints = YES;
     NS_EXTRA(NSView, self)->_allowedTouchTypes = NSTouchTypeMaskDirect;
@@ -704,7 +704,7 @@ typedef struct __VFlags {
     [NS_EXTRA(NSView, self)->_layerContext setFrame: _frame];
 
     NS_EXTRA(NSView, self)->_translatesAutoresizingMaskIntoConstraints = YES;
-    // A new view starts with a pending constraint update. Evidence: macOS (Oriel
+    // A new view starts with a pending constraint update. Evidence: macOS (Pomlet
     // tests/appkit/IntrinsicSizeCache.m, 3640fa931).
     NS_EXTRA(NSView, self)->_needsUpdateConstraints = YES;
     NS_EXTRA(NSView, self)->_alphaValue = 1.0;
@@ -1236,7 +1236,7 @@ static inline void buildTransformsIfNeeded(NSView *self) {
                                                                        bitsPerPixel: 0] autorelease];
 
     // The size is in points, so a backing-scale snapshot draws at the size of the rect.
-    // Oriel ddbb594ea.
+    // Pomlet ddbb594ea.
     [bitmap setSize: rect.size];
     return bitmap;
 }
@@ -1477,7 +1477,7 @@ static void displayScheduledChild(NSView *child, NSRect rect) {
 
 // A -wantsUpdateLayer view is drawn by its backing layer, which it gets even when it does
 // not want a layer, after -updateLayer; its -drawRect: is not called and the layer's opacity applies.
-// Evidence: macOS (Oriel docs/appkit-clipping-archives.md, tests/appkit/UpdateLayerDisplay.m, 12d190f84).
+// Evidence: macOS (Pomlet docs/appkit-clipping-archives.md, tests/appkit/UpdateLayerDisplay.m, 12d190f84).
 static BOOL drawsThroughUpdatedLayer(NSView *view) {
     return [view wantsUpdateLayer] && !hasRenderedSubtree(view);
 }
@@ -1613,7 +1613,7 @@ static void drawViewTreeInContext(NSView *view, CGContextRef port, NSRect rect) 
 // or inherited, changed, and to the subviews that inherit it, superviews
 // before their subviews. A subview that is hidden itself does not change.
 // The subviews that inherit the change are chosen before the callback, so one the callback
-// hides is still told once. Evidence: consistent with the rule above (Oriel tests/appkit/EffectiveVisibility.m).
+// hides is still told once. Evidence: consistent with the rule above (Pomlet tests/appkit/EffectiveVisibility.m).
 static void sendHiddenStateChange(NSView *view, BOOL hidden) {
     NSMutableArray *inheriting = [NSMutableArray array];
 
@@ -1798,7 +1798,7 @@ static void sendHiddenStateChange(NSView *view, BOOL hidden) {
 
     // Only the view's own area counts, not what its ancestors leave visible, so a
     // superview that passes points on reaches subviews beyond its bounds.
-    // Evidence: Oriel tests/appkit/HitTestOwnArea.m.
+    // Evidence: Pomlet tests/appkit/HitTestOwnArea.m.
     if (NSMouseInRect(point, [self bounds], [self isFlipped]) == NO) {
         return nil;
     } else {
@@ -1830,7 +1830,7 @@ static CGAffineTransform conversionTransform(NSView *from, NSView *to) {
 }
 
 // A converted size has no sign, also through a flip or for a negative size.
-// Evidence: macOS (Oriel tests/appkit/DetachedConversion.m).
+// Evidence: macOS (Pomlet tests/appkit/DetachedConversion.m).
 static NSSize convertSize(NSSize size, CGAffineTransform transform) {
     size = CGSizeApplyAffineTransform(size, transform);
     return NSMakeSize(fabs(size.width), fabs(size.height));
@@ -2170,7 +2170,7 @@ static BOOL applyFrame(NSView *self, NSRect frame) {
                                                         // tracking areas
 
     // Only a size change resizes the subviews. Evidence: Apple, autoresizesSubviews: the view
-    // applies the autoresizing behavior to its subviews "when its frame size changes"; macOS (Oriel
+    // applies the autoresizing behavior to its subviews "when its frame size changes"; macOS (Pomlet
     // tests/appkit/ViewFrameDispatch.m, 8c2c77c16).
     if (resized && NS_EXTRA(NSView, self)->_autoresizesSubviews) {
         [self resizeSubviewsWithOldSize: oldSize];
@@ -2219,7 +2219,7 @@ static void postFrameChange(NSView *self) {
     // with the origin, the size, both or neither changed.
     // Test: appkit_view_window_macos_defaults.m (setFrame: QUIRK).
     // The notification comes from the setter that finishes the change: -setFrameOrigin: when the
-    // size stays, else -setFrameSize:, before a subclass's override of it continues. Evidence: macOS (Oriel
+    // size stays, else -setFrameSize:, before a subclass's override of it continues. Evidence: macOS (Pomlet
     // tests/appkit/ViewFrameDispatch.m, 8c2c77c16).
     BOOL resizing = !NSEqualSizes(_frame.size, frame.size);
 
@@ -2909,7 +2909,7 @@ static void cancelToolTipForRemovedArea(NSTrackingArea *area) {
 static char inputContextKey;
 
 // Created on first use for a view that is a text input client.
-// A view adopting the legacy NSTextInput protocol gets one too. Evidence: macOS (Oriel
+// A view adopting the legacy NSTextInput protocol gets one too. Evidence: macOS (Pomlet
 // tests/appkit/TextInputClient.m, efa7185c2).
 - (NSTextInputContext *) inputContext {
     if (![self conformsToProtocol: @protocol(NSTextInputClient)] &&
@@ -3308,13 +3308,13 @@ static char inputContextKey;
 }
 
 // The legacy offset stays 0 when a subclass overrides only the last baseline. Evidence: macOS
-// (Oriel tests/appkit/BaselineAnchors.m, 72ec108ad).
+// (Pomlet tests/appkit/BaselineAnchors.m, 72ec108ad).
 - (CGFloat) baselineOffsetFromBottom {
     return 0;
 }
 
 // The fitting size includes the constraints a pending update installs, so a
-// stack view that was never laid out measures its views. Evidence: macOS (Oriel
+// stack view that was never laid out measures its views. Evidence: macOS (Pomlet
 // tests/appkit/StackVerticalEqualSpacing.m measures 40 by 50 before any layout pass).
 // Test: tests/appkit-view-fitting-size-updates-constraints.m
 - (NSSize) fittingSize {
@@ -3323,7 +3323,7 @@ static char inputContextKey;
 }
 
 // The frame is in the superview's coordinates, so the superview's flippedness decides which
-// inset lies at the origin; a view without one uses the bottom inset. Evidence: macOS (Oriel
+// inset lies at the origin; a view without one uses the bottom inset. Evidence: macOS (Pomlet
 // tests/appkit/AlignmentGeometryAPIs.m, 4f7c0157a).
 - (NSRect) frameForAlignmentRect: (NSRect) alignmentRect {
     NSEdgeInsets insets = [self alignmentRectInsets];
@@ -3334,7 +3334,7 @@ static char inputContextKey;
 }
 
 // QUIRK: insets larger than the frame leave an empty alignment rect at the
-// middle of where the inset rect would be. Evidence: macOS (Oriel tests/appkit/AlignmentGeometryAPIs.m).
+// middle of where the inset rect would be. Evidence: macOS (Pomlet tests/appkit/AlignmentGeometryAPIs.m).
 // Test: tests/appkit-view-alignment-rect-empty.m
 - (NSRect) alignmentRectForFrame: (NSRect) frame {
     NSEdgeInsets insets = [self alignmentRectInsets];
@@ -5183,7 +5183,7 @@ static void describeSubtree(NSView *view, NSUInteger depth, NSMutableString *res
         NS_EXTRA(NSView, self)->_hasVerticalContentHuggingPriority = YES;
     }
     // A changed priority invalidates the intrinsic size, whose constraints carry it.
-    // Evidence: macOS (Oriel tests/appkit/IntrinsicSizeCache.m, 3640fa931).
+    // Evidence: macOS (Pomlet tests/appkit/IntrinsicSizeCache.m, 3640fa931).
     if (previous != contentHuggingPriority) {
         [self invalidateIntrinsicContentSize];
         [[self superview] _subviewContentHuggingPriorityDidChange: self];
@@ -5528,7 +5528,7 @@ static NSMutableArray *installedViewLayoutGuides(NSView *view, BOOL create) {
 }
 
 // QUIRK: setting needsLayout or needsUpdateConstraints to NO does nothing; only
-// the layout pass clears them. Evidence: macOS (Oriel tests/appkit/PendingFlags.m).
+// the layout pass clears them. Evidence: macOS (Pomlet tests/appkit/PendingFlags.m).
 // Test: tests/appkit-view-pending-flags.m
 - (void) setNeedsLayout: (BOOL) flag {
     if (!flag)
@@ -5543,7 +5543,7 @@ static NSMutableArray *installedViewLayoutGuides(NSView *view, BOOL create) {
 }
 
 // Asking for a constraint update does not mark the view for layout; the next
-// layout pass still runs, as the layout inputs changed. Evidence: macOS (Oriel
+// layout pass still runs, as the layout inputs changed. Evidence: macOS (Pomlet
 // tests/appkit/PendingFlags.m and StackHiddenState.m). Test: tests/appkit-view-pending-flags.m
 - (void) setNeedsUpdateConstraints: (BOOL) flag {
     if (!flag)
@@ -5580,7 +5580,7 @@ static NSMutableArray *installedViewLayoutGuides(NSView *view, BOOL create) {
 }
 
 // The traversals visit views through private methods, not through their public entry points.
-// Evidence: macOS (Oriel tests/appkit/ConstraintLayoutLifecycle.m, 92b0ea425).
+// Evidence: macOS (Pomlet tests/appkit/ConstraintLayoutLifecycle.m, 92b0ea425).
 - (void) updateConstraintsForSubtreeIfNeeded {
     [self _updateConstraintsInSubtree];
 }
@@ -5645,7 +5645,7 @@ static NSMutableArray *installedViewLayoutGuides(NSView *view, BOOL create) {
 }
 
 // The update phase covers the whole view tree, not only the subtree laid out. Evidence: macOS
-// (Oriel tests/appkit/ConstraintLayoutLifecycle.m, 92b0ea425: laying out a child updates its superview's constraints).
+// (Pomlet tests/appkit/ConstraintLayoutLifecycle.m, 92b0ea425: laying out a child updates its superview's constraints).
 - (void) _layoutSubtreeIfNeeded {
     if (DarlingLayoutLastGeneration(self, DarlingLayoutKindLayout) == DarlingLayoutGeneration(self) &&
         !NS_EXTRA(NSView, self)->_needsLayout)

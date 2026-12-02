@@ -1,4 +1,4 @@
-// (Oriel). CGImages with 16-bit RGB samples draw with the 8 most
+// (Pomlet). CGImages with 16-bit RGB samples draw with the 8 most
 // significant bits of each sample, rounded. Checks, drawing 1x2 images into an
 // 8-bit RGBA context:
 // - 48-bit pixels with no alpha, big- and little-endian, are opaque;

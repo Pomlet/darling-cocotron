@@ -741,7 +741,7 @@ CFTypeRef CTFontCopyAttribute(CTFontRef font, CFStringRef attribute)
     CFTypeRef value = CTFontDescriptorCopyAttribute(descriptor, attribute);
     CFRelease(descriptor);
     // Every font reports the Roman Macintosh script (bit 0); the other
-    // scripts are not derived from the font. Oriel 72dd16ad.
+    // scripts are not derived from the font. Pomlet 72dd16ad.
     if (value == NULL && attribute != NULL &&
         CFEqual(attribute, kCTFontMacintoshEncodingsAttribute))
         value = [[NSNumber alloc] initWithUnsignedLongLong: 1];
@@ -900,7 +900,7 @@ CFDictionaryRef CTFontCopyTraits(CTFontRef font)
 
 // Word imports this; macOS gives a font a list, never NULL. Fallback
 // fonts are chosen per character when drawing (O2FontCreateWithCodePointCoverage), so the
-// list is empty rather than the system's per-language cascade. Oriel 732db796.
+// list is empty rather than the system's per-language cascade. Pomlet 732db796.
 CFArrayRef CTFontCopyDefaultCascadeListForLanguages(CTFontRef font, CFArrayRef languagePrefList)
 {
     if (font == NULL)
@@ -987,7 +987,7 @@ CFStringEncoding CTFontGetStringEncoding(CTFontRef font)
 }
 
 // Word imports this; macOS gives a font a list, never NULL. Only
-// English is reported. Oriel 732db796.
+// English is reported. Pomlet 732db796.
 CFArrayRef CTFontCopySupportedLanguages(CTFontRef font)
 {
     if (font == NULL)

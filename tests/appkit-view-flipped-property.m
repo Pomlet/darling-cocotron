@@ -1,4 +1,4 @@
-// (Oriel). NSView and NSGraphicsContext declare flipped with an isFlipped getter, as
+// (Pomlet). NSView and NSGraphicsContext declare flipped with an isFlipped getter, as
 // the macOS SDK does, so both spellings compile and agree. No ARC, no display server.
 #import <AppKit/AppKit.h>
 #include <stdio.h>

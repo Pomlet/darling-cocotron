@@ -53,7 +53,7 @@ int main(void)
         NSRect alignment = NSMakeRect(10, 20, 30, 40);
         expect(NSEqualRects([view frameForAlignmentRect:alignment], NSMakeRect(8, 17, 36, 44)),
                @"unflipped: the bottom inset lies at the origin");
-        // The superview's flippedness decides, not the view's own. Evidence: macOS (Oriel
+        // The superview's flippedness decides, not the view's own. Evidence: macOS (Pomlet
         // tests/appkit/AlignmentGeometryAPIs.m).
         view.flippedView = YES;
         expect(NSEqualRects([view frameForAlignmentRect:alignment], NSMakeRect(8, 17, 36, 44)),

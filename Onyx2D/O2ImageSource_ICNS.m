@@ -261,7 +261,7 @@ static bool isPNGElementType(uint32_t type) {
 // Decodes the PNG payload of an element and adds the image. Returns false when the payload is not a PNG
 // file or does not decode, which leaves the element ignored like any unknown one.
 // Ic10 to ic14 are the @2x forms of the 512, 16, 32, 128
-// and 256 point icons, so their pixels are at 144 DPI. Oriel e6db45a1.
+// and 256 point icons, so their pixels are at 144 DPI. Pomlet e6db45a1.
 static bool isDoubleDensityElementType(uint32_t type) {
     switch (type) {
     case BigEndianOSType('i', 'c', '1', '0'):

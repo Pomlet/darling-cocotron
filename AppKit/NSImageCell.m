@@ -253,7 +253,7 @@ static NSSize scaledImageSizeInFrameSize(NSSize imageSize, NSSize frameSize,
 
         // QUIRK: an image view draws a template image in its contentTintColor, else in black at
         // 50 % opacity (light appearance) or white at 55 % (Dark Aqua).
-        // Evidence: black-box renders on macOS 10.14.4 (tier 2); the Dark Aqua value is Oriel's
+        // Evidence: black-box renders on macOS 10.14.4 (tier 2); the Dark Aqua value is Pomlet's
         // sample (732db7967).
         // Test: tests/appkit-template-image-tint.m (test_quirk_template_image_colours)
         if ([image isKindOfClass: [NSImage class]] && [image isTemplate]) {

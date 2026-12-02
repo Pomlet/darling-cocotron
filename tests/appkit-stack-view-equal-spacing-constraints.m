@@ -2,7 +2,7 @@
 //
 // A vertical equal spacing stack view that Auto Layout places keeps its views' sizes and shares
 // the room between them out evenly; its fitting size is its views with the spacing between them.
-// Observed on macOS (Oriel tests/appkit/StackVerticalEqualSpacing.m). No ARC.
+// Observed on macOS (Pomlet tests/appkit/StackVerticalEqualSpacing.m). No ARC.
 #import <AppKit/AppKit.h>
 #include <math.h>
 #include <stdio.h>

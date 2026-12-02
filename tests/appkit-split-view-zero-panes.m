@@ -2,7 +2,7 @@
 //
 // -[NSSplitView adjustSubviews] with panes that all have zero length: two share the space equally;
 // of three or more the first and last stay empty and the ones between share it, their ends rounded
-// to whole points. Oriel compared this against native AppKit for two to five panes. No ARC.
+// to whole points. Pomlet compared this against native AppKit for two to five panes. No ARC.
 #import <AppKit/AppKit.h>
 #include <stdio.h>
 

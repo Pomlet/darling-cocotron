@@ -1,4 +1,4 @@
-// (Oriel). 8-bit CMYK pixels are C, M, Y, K bytes, with the default
+// (Pomlet). 8-bit CMYK pixels are C, M, Y, K bytes, with the default
 // byte order as with the big-endian one, as Quartz lays out CMYK bitmap
 // contexts ("Supported Pixel Formats" lists CMYK with kCGImageAlphaNone only).
 // Onyx2D converts them without colour management, as it converts a device CMYK

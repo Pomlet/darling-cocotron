@@ -47,7 +47,7 @@ void O2DContextClipAndFillEdges(O2Context_builtin *self, int fillRuleMask);
 
 // The context's global alpha (CGContextSetAlpha) scales every
 // paint except image paints, which apply it themselves. This paint wraps another
-// one and multiplies its premultiplied spans by that alpha. Oriel 29983c97.
+// one and multiplies its premultiplied spans by that alpha. Pomlet 29983c97.
 @interface O2Paint_globalAlpha : O2Paint {
   @public
     O2Paint *_source;
@@ -239,7 +239,7 @@ static void O2ContextClearSavedClips(O2Context_builtin *self);
 {
     // No context for an empty or non-finite size, nor
     // when the surface cannot be allocated, instead of a context drawing
-    // into no surface. Oriel fee6a6fd.
+    // into no surface. Pomlet fee6a6fd.
     if (!isfinite(size.width) || !isfinite(size.height) ||
         size.width <= 0 || size.height <= 0)
         return NULL;
@@ -299,7 +299,7 @@ static void clearLayerPixels(O2LayerRef layer, O2Rect drawn) {
                                             color: nil];
     O2GStateSetAlpha(O2ContextCurrentGState(self), 1.);
     // The clip applies once, when the completed layer is composited.
-    // Evidence: macOS (Oriel tests/appkit/ViewOffscreenPixels.m, 29983c97c).
+    // Evidence: macOS (Pomlet tests/appkit/ViewOffscreenPixels.m, 29983c97c).
     O2ContextResetClip(self);
 }
 
@@ -397,7 +397,7 @@ ONYX2D_STATIC void O2ContextClipViewportToPath(O2Context_builtin *self,
 
 // A clip that cannot be realized, for want of memory,
 // clips everything away rather than letting drawing through unclipped.
-// Oriel b6603e6d.
+// Pomlet b6603e6d.
 static void O2ContextClipAway(O2Context_builtin *self) {
     O2RasterizerSetViewport(self, 0, 0, 0, 0);
 }
@@ -800,7 +800,7 @@ ONYX2D_STATIC BOOL O2ContextClipToPathShape(O2Context_builtin *self,
 
     // The coverage is rendered only inside the viewport,
     // which now holds the path's bounds intersected with every earlier
-    // clip; nothing is drawn outside it. Oriel 57daa1e9.
+    // clip; nothing is drawn outside it. Pomlet 57daa1e9.
     long x0 = MAX(0, (long) self->_vpx);
     long y0 = MAX(0, (long) self->_vpy);
     long x1 = MIN((long) width, (long) self->_vpx + self->_vpwidth);
@@ -839,7 +839,7 @@ ONYX2D_STATIC BOOL O2ContextClipToPathShape(O2Context_builtin *self,
 
     // Coverage of the path, rendered white on black by the context's own
     // anti-aliasing rasterizer into a surface of the area's size, which
-    // O2Surface allocates zeroed (Oriel 88ecffe3).
+    // O2Surface allocates zeroed (Pomlet 88ecffe3).
     O2ColorSpaceRef gray = O2ColorSpaceCreateDeviceGray();
     O2Surface *coverage = [[O2Surface alloc] initWithBytes: NULL
                                                      width: boxWidth
@@ -867,7 +867,7 @@ ONYX2D_STATIC BOOL O2ContextClipToPathShape(O2Context_builtin *self,
 
     // The clip edge is anti-aliased only when the
     // clipping context is, at its quality, as a fill there would be.
-    // Oriel c8f835bb.
+    // Pomlet c8f835bb.
     O2GState *state = O2ContextCurrentGState(self);
     O2GState *coverageState = O2ContextCurrentGState(context);
 
@@ -986,7 +986,7 @@ static void O2ContextClipViewportToPhases(O2Context_builtin *self,
 
 /* Views clip again to new phase objects for the same
    shapes, so phases also match when they clip to equal paths, or to the
-   same unchangeable mask image in the same place. Oriel 402c4d4b. */
+   same unchangeable mask image in the same place. Pomlet 402c4d4b. */
 static BOOL O2ClipPhasesEquivalent(O2ClipPhase *a, O2ClipPhase *b) {
     if (a == b)
         return YES;
@@ -1026,7 +1026,7 @@ static NSUInteger O2ClipPhasesCommonPrefix(NSArray *a, NSArray *b) {
    that restoring an ancestor of a masked clip, or clipping a sibling under
    it, does not rasterize the ancestor's paths and masks again. Masks are
    only read once saved; a clip written into a saved mask writes a copy.
-   Bounded by count and by mask memory. Oriel 615e70e9. */
+   Bounded by count and by mask memory. Pomlet 615e70e9. */
 enum {
     O2SavedClipCapacity = 16,
     O2SavedClipBytes = 64 * 1024 * 1024
@@ -1144,7 +1144,7 @@ static NSUInteger O2ContextRestoreSavedClip(O2Context_builtin *self,
    are rectangles, which only narrowed the viewport: restoring a state, or
    clipping a sibling view to another rectangle, then touches no mask, and
    adding clips applies only the added phases. Clips realized with a mask
-   are also kept to restore from. Oriel 8959e389, 7e901005, 615e70e9. */
+   are also kept to restore from. Pomlet 8959e389, 7e901005, 615e70e9. */
 - (void) clipToState: (O2ClipState *) clipState {
     O2GState *gState = O2ContextCurrentGState(self);
     NSArray *phases = [O2GStateClipState(gState) clipPhases];
@@ -1234,7 +1234,7 @@ ONYX2D_STATIC O2Paint *paintFromColor(O2Context_builtin *self, O2ColorRef color,
 
         // The pattern color's alpha applies to the tile, and an
         // uncolored (stencil) pattern is painted in the components of the color, read
-        // through the pattern space's base space. Oriel dcb24f71.
+        // through the pattern space's base space. Pomlet dcb24f71.
         O2Float rgb[4] = {0, 0, 0, 1};
         BOOL stencil = !O2PatternIsColored(pattern);
         if (stencil) {
@@ -1954,7 +1954,7 @@ static uint8_t O2ClipMaskCoverage(O2Image *image, O2argb8u pixel) {
 // The coverage of up to two rows of a mask image, each
 // read and converted once, so that the device pixels sampling the same rows
 // do not decode them again. Without row storage (a rotated mask, or no
-// memory) single samples are read. Oriel 13eb4405, 815cedf8.
+// memory) single samples are read. Pomlet 13eb4405, 815cedf8.
 typedef struct {
     O2Image *image;
     long width;
@@ -1997,7 +1997,7 @@ static uint8_t O2ClipMaskRowsAt(O2ClipMaskRows *rows, long u, long v) {
 // The coverage of the mask image at a point of it. A
 // scaled mask is interpolated between the four nearest samples, as an image
 // drawn at that quality is, unless the context's interpolation quality is
-// none; a point on a sample's centre needs no interpolation. Oriel
+// none; a point on a sample's centre needs no interpolation. Pomlet
 // ebb94038, 3014196f.
 static uint8_t O2ClipMaskSample(O2ClipMaskRows *rows, O2Point p,
                                 BOOL interpolate)
@@ -2052,7 +2052,7 @@ static BOOL O2ContextDeviceClipToMask_builtin(O2Context_builtin *self,
     O2AffineTransform surfaceToImage = O2AffineTransformIdentity;
 
     // A singular or non-finite mapping covers no pixel.
-    // Oriel 57daa1e9.
+    // Pomlet 57daa1e9.
     if (!degenerate) {
         imageToSurface = createImageToSurfaceTransform(
                 image, rect, O2ClipPhaseTransform(phase));
@@ -2097,7 +2097,7 @@ static BOOL O2ContextDeviceClipToMask_builtin(O2Context_builtin *self,
 
     // An unscaled mask moved by whole pixels, perhaps
     // flipped, maps each device pixel onto one sample, so its rows are read
-    // as spans. Oriel f3b52fc0.
+    // as spans. Pomlet f3b52fc0.
     O2AffineTransform s = surfaceToImage;
     BOOL aligned = !degenerate && s.a == 1 && s.b == 0 && s.c == 0 &&
                    (s.d == 1 || s.d == -1) && floor(s.tx) == s.tx &&

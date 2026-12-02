@@ -66,7 +66,7 @@ CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE SOFTWARE. */
 #include <dlfcn.h>
 #include <mach-o/dyld_priv.h>
 
-@interface NSDocumentController (OrielShared)
+@interface NSDocumentController (PomletShared)
 + (NSDocumentController *) _sharedDocumentControllerIfCreated;
 @end
 
@@ -1594,7 +1594,7 @@ static void applicationDelegateNotifications(NSDelegateNotification notes[16]) {
     return NS_EXTRA(NSApplication, self)->_finishedLaunching;
 }
 
-// With ORIEL_VIEW_DUMP naming a directory, SIGUSR2 writes the view tree of
+// With POMLET_VIEW_DUMP naming a directory, SIGUSR2 writes the view tree of
 // every window there, one file per window number, from the main queue. tools/word-session views
 // sends the signal once the file "enabled" there is newer than the process, since SIGUSR2 otherwise
 // terminates it. The main menu goes to menu.txt, hidden items included, with the update hooks each
@@ -1633,7 +1633,7 @@ static void appendMenuDescription(NSMutableString *text, NSMenu *menu, int depth
 }
 
 static void installViewDump(void) {
-    const char *directory = getenv("ORIEL_VIEW_DUMP");
+    const char *directory = getenv("POMLET_VIEW_DUMP");
 
     if (directory == NULL || *directory == '\0')
         return;
@@ -2349,7 +2349,7 @@ static BOOL terminateAfterLastWindowClosedSetting(void) {
 - (void) updateWindows {
     [[NSNotificationCenter defaultCenter] postNotificationName: NSApplicationWillUpdateNotification object: self];
     // Callbacks may close or open windows; the snapshot lets go of them when the pass ends.
-    // Evidence: Word regression (Oriel tests/appkit/WindowCallbackSnapshot.m, e2a262777).
+    // Evidence: Word regression (Pomlet tests/appkit/WindowCallbackSnapshot.m, e2a262777).
     NSArray *windows = [_windows copy];
     @try {
         for (NSWindow *window in windows)
@@ -2440,7 +2440,7 @@ static BOOL activationInProgress;
 }
 
 // -stopModalWithCode: can come from any thread while the main thread begins and ends
-// sessions, so the stack is read and changed under its lock. Evidence: Oriel tests/appkit/ModalIdleSDK.m.
+// sessions, so the stack is read and changed under its lock. Evidence: Pomlet tests/appkit/ModalIdleSDK.m.
 - (NSModalSessionX *) _currentModalSession {
     NSMutableArray *stack = NS_EXTRA(NSApplication, self)->_modalStack;
 

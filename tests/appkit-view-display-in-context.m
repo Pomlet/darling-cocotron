@@ -4,7 +4,7 @@
 // subviews at their frames, into the given context; a subview's alphaValue applies to what it
 // drew, a hidden subview draws nothing, and the current graphics context is the same afterwards.
 // A flipped view drawn into an unflipped context keeps its top at the top. The pixel values were
-// checked on macOS (Oriel tests/appkit/ViewOffscreenPixels.m). No ARC, no display server.
+// checked on macOS (Pomlet tests/appkit/ViewOffscreenPixels.m). No ARC, no display server.
 #import <AppKit/AppKit.h>
 #include <stdio.h>
 #include <string.h>

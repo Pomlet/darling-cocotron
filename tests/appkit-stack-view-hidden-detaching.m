@@ -3,7 +3,7 @@
 // In programs built with the 10.11 SDK or later, a stack view that detaches hidden views detaches
 // them by hiding them: they stay subviews and arranged subviews, and a priority of not visible
 // hides the view. Only a change of what is detached asks the stack view for a constraint update.
-// Observed on macOS (Oriel tests/appkit/StackHiddenState.m and StackVisibilityPriority.m); the
+// Observed on macOS (Pomlet tests/appkit/StackHiddenState.m and StackVisibilityPriority.m); the
 // AppKit 10.11 release notes describe the hiding. No ARC, no display server.
 #import <AppKit/AppKit.h>
 #include <stdint.h>

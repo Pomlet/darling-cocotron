@@ -1692,7 +1692,7 @@ static CGFloat rowHeightAtIndex(NSTableView *self, NSInteger index) {
 }
 
 // Inside an update group, reloads and row count changes wait for the outermost -endUpdates,
-// which reads the data source once. Evidence: Word regression (Oriel tests/appkit/TableUpdateGroups.m, 3ddf2ec1f).
+// which reads the data source once. Evidence: Word regression (Pomlet tests/appkit/TableUpdateGroups.m, 3ddf2ec1f).
 - (void) reloadData {
     if (NS_EXTRA(NSTableView, self)->_updatesNestingCount > 0) {
         NS_EXTRA(NSTableView, self)->_reloadDuringUpdates = YES;
@@ -3671,7 +3671,7 @@ static NSNumber *CellViewKey(NSInteger row, NSInteger column, BOOL group) {
     NSView *view = [[[self _cellViewAtColumn: column row: row make: makeIfNecessary] retain] autorelease];
 
     // A delegate that reloaded the table while making the view made a view of the old
-    // data. Evidence: Oriel tests/appkit/TableCellViews.m (f2191f5e8).
+    // data. Evidence: Pomlet tests/appkit/TableCellViews.m (f2191f5e8).
     if (generation != NS_EXTRA(NSTableView, self)->_cellViewGeneration)
         return nil;
     return view;

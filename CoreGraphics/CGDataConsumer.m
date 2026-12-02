@@ -38,7 +38,7 @@ void CGDataConsumerRelease(CGDataConsumerRef self) {
     O2DataConsumerRelease((O2DataConsumerRef)self);
 }
 
-// Word imports it; upstream did not define it. Oriel 732db796.
+// Word imports it; upstream did not define it. Pomlet 732db796.
 CGDataConsumerRef CGDataConsumerRetain(CGDataConsumerRef self) {
     return (CGDataConsumerRef)O2DataConsumerRetain((O2DataConsumerRef)self);
 }

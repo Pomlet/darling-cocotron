@@ -246,7 +246,7 @@ static void addPrefixCacheDirectory(FcConfig *config) {
 // The fonts of the prefix itself, found by fontconfig as macOS finds its fonts in the system,
 // local and user Fonts folders; fontconfig only knows the host's directories. A directory is
 // absent when the prefix has no fonts there. Office installs its fonts
-// (Calibri, Cambria, ...) in /Library/Fonts and names them without registering them (Oriel 54ed72b7).
+// (Calibri, Cambria, ...) in /Library/Fonts and names them without registering them (Pomlet 54ed72b7).
 static void addFontDirectory(FcConfig *config, NSString *guestPath) {
     // stat() takes a guest path, fontconfig a host path.
     struct stat info;
@@ -1587,7 +1587,7 @@ NSUInteger O2FreeTypeSubpixelSteps(BOOL quantized) {
         FT_Set_Transform(_face, &ftMatrix, &delta);
 
         // Embedded bitmap strikes of scalable fonts ignore the
-        // transform and subpixel offset, and macOS draws the outlines. Oriel f5c6826c.
+        // transform and subpixel offset, and macOS draws the outlines. Pomlet f5c6826c.
         FT_Int32 loadFlags = O2FONT_GLYPH_LOAD_FLAGS;
         if (FT_IS_SCALABLE(_face))
             loadFlags |= FT_LOAD_NO_BITMAP;

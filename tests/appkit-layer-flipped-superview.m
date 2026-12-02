@@ -6,7 +6,7 @@
  * origin y = 0) must show at the top, as it does without layers.
  *
  * Geometry, as on macOS 26 (native oracle tests/appkit/ViewLayerFlip.m in
- * Oriel): a layer's frame is its view's frame, and the layer is
+ * Pomlet): a layer's frame is its view's frame, and the layer is
  * geometryFlipped where the view's flipping differs from its superview's.
  * The layer of a subview keeps its frame when the flipped superview's size
  * changes. (macOS 10.14 instead mirrors the sublayers of a flipped view

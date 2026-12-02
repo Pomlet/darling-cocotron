@@ -1,4 +1,4 @@
-// Oriel. Contract: CGPDFContextAddDestinationAtPoint, CGPDFContextSetDestinationForRect and
+// Pomlet. Contract: CGPDFContextAddDestinationAtPoint, CGPDFContextSetDestinationForRect and
 // CGPDFContextSetURLForRect (documented signatures; Word's PDF export writes its hyperlinks and heading
 // bookmarks through them) and the kCGPDFOutlineDestination keys of CGPDFContextSetOutline.
 // Darling design (not observed): the file holds what PDF 32000-1 describes for these, read back through

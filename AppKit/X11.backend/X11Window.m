@@ -578,7 +578,7 @@ static NSData *makeWindowIcon(X11Display *display) {
 
     _isModal = [delegate isSheet] || [NSApp modalWindow] == delegate;
     // A file panel is a dialog even while it runs modeless, but only a modal one blocks its parent
-    // (Oriel 4ec558dcc).
+    // (Pomlet 4ec558dcc).
     BOOL isFilePanel = [delegate isKindOfClass: NSClassFromString(@"NSSavePanel")];
 
     const char *windowType;
@@ -1263,7 +1263,7 @@ static const int X11ChromelessCornerRadius = 5;
     if (_window != 0 && _delegate != nil && [_delegate alphaValue] != _appliedAlpha)
         [self setAlphaValue: [_delegate alphaValue]];
 
-    // Evidence: Oriel tests/appkit/X11ResizeBackground.m (e4abee2f9).
+    // Evidence: Pomlet tests/appkit/X11ResizeBackground.m (e4abee2f9).
     if (_window != 0 && _delegate != nil) {
         NSColor *background = [[_delegate backgroundColor] colorUsingColorSpaceName: NSDeviceRGBColorSpace];
         CGFloat red = 0, green = 0, blue = 0, alpha = 0;
@@ -1496,7 +1496,7 @@ static const int X11ChromelessCornerRadius = 5;
                       aboveWindow: (CGWindow *) aboveWindow
 {
     [self setFrame: frame];
-    // Now a sheet: modal, and transient for the window it is attached to (Oriel c703e8504).
+    // Now a sheet: modal, and transient for the window it is attached to (Pomlet c703e8504).
     [self setModal: YES];
     [self placeAboveWindow: [aboveWindow windowNumber]];
 }

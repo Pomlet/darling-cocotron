@@ -61,7 +61,7 @@ BOOL DarlingInterpretKeyEvent(id client, NSEvent *event, BOOL textInputContextRu
         return NO;
 
     // A text input context interprets key-up events as it does key-down ones; other events are
-    // not its. Evidence: macOS (Oriel tests/appkit/TextInputClient.m, efa7185c2, passed on a native Mac).
+    // not its. Evidence: macOS (Pomlet tests/appkit/TextInputClient.m, efa7185c2, passed on a native Mac).
     if (textInputContextRules && [event type] != NSKeyDown && [event type] != NSKeyUp)
         return NO;
 
@@ -94,7 +94,7 @@ BOOL DarlingInterpretKeyEvent(id client, NSEvent *event, BOOL textInputContextRu
     // A client of a text input context gets text only, never control or
     // function key codes (merge of both sides' filters).
     // A legacy NSTextInput client of a context gets the text through -insertText:. Evidence:
-    // macOS (Oriel tests/appkit/TextInputClient.m, efa7185c2).
+    // macOS (Pomlet tests/appkit/TextInputClient.m, efa7185c2).
     if (textInputContextRules) {
         if (([event modifierFlags] & NSControlKeyMask) || !isInsertableText(string))
             return NO;

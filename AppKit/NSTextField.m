@@ -198,7 +198,7 @@ NS_EXTRA_DEALLOC(NSTextField)
 // With a preferred maximum width, the cell's text wraps at that width: the intrinsic height is
 // that of the wrapped lines and the width that of the widest of them. An editable field has no
 // intrinsic width and the height of its unwrapped text: it scrolls its text instead (Apple Frameworks
-// Engineer, developer forums thread 99836; the height is inferred, Oriel b7923072c).
+// Engineer, developer forums thread 99836; the height is inferred, Pomlet b7923072c).
 - (NSSize) intrinsicContentSize {
     CGFloat maxWidth = NS_EXTRA(NSTextField, self)->_preferredMaxLayoutWidth;
     NSCell *cell = [self cell];

@@ -63,10 +63,10 @@ int main(void)
         if (writable != (access([temporary fileSystemRepresentation], W_OK) == 0))
             fail("writable differs from access(W_OK)", [temporary fileSystemRepresentation]);
 
-        if ([[NSWorkspace sharedWorkspace] getFileSystemInfoForPath:@"/nonexistent-oriel-volume-path"
+        if ([[NSWorkspace sharedWorkspace] getFileSystemInfoForPath:@"/nonexistent-pomlet-volume-path"
                                                         isRemovable:NULL isWritable:NULL isUnmountable:NULL
                                                         description:NULL type:NULL])
-            fail("a missing path returned YES", "/nonexistent-oriel-volume-path");
+            fail("a missing path returned YES", "/nonexistent-pomlet-volume-path");
     }
     printf("%s\n", failures ? "FAIL" : "PASS");
     return failures ? 1 : 0;

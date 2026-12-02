@@ -2,7 +2,7 @@
 //
 // A new NSSplitView has its layout pending, and that layout arranges the panes it was given; adding
 // a pane leaves the frames alone, also through a later layout, until a layout is asked for again.
-// Oriel compared this against native AppKit (docs/appkit-deferred-split-layout.md there). No ARC.
+// Pomlet compared this against native AppKit (docs/appkit-deferred-split-layout.md there). No ARC.
 #import <AppKit/AppKit.h>
 #include <stdio.h>
 

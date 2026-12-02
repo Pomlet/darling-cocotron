@@ -30,7 +30,7 @@ const CFStringRef kCTParagraphStyleAttributeName = CFSTR("NSParagraphStyle");
 const CFStringRef kCTGlyphInfoAttributeName = CFSTR("NSGlyphInfo");
 // The NSKernAttributeName string, so kerning set through AppKit
 // attributed strings reaches CTLine. No public Apple source states the macOS value, so
-// no test pins it. Oriel 3f87e2ab.
+// no test pins it. Pomlet 3f87e2ab.
 const CFStringRef kCTKernAttributeName = CFSTR("NSKern");
 // the string values of the next two are those of macOS 10.14.4 and 26.7.3 (printed from the constants)
 const CFStringRef kCTLanguageAttributeName = CFSTR("NSLanguage");

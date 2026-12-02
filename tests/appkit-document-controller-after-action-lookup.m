@@ -1,5 +1,5 @@
 /*
- * Oriel.
+ * Pomlet.
  *
  * Looking up an action's target (as menu validation does during launch) does
  * not create the shared document controller, so an application that makes its

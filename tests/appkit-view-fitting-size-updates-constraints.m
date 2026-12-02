@@ -2,7 +2,7 @@
 //
 // The fitting size of a view that waits for a constraint update includes the constraints its
 // -updateConstraints installs: a stack view that was never laid out measures its views. Observed
-// on macOS (Oriel tests/appkit/StackVerticalEqualSpacing.m). No ARC, no display server.
+// on macOS (Pomlet tests/appkit/StackVerticalEqualSpacing.m). No ARC, no display server.
 #import <AppKit/AppKit.h>
 #include <stdio.h>
 

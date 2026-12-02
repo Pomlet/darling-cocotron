@@ -1,5 +1,5 @@
 // Copyright (C) 2026 Lubos Dolezel
-// Oriel guest test: the program exports FreeType functions of its own, as an application
+// Pomlet guest test: the program exports FreeType functions of its own, as an application
 // that bundles FreeType does, and runs with a flat namespace. Onyx2D and CoreText still load fonts
 // through Darling's native FreeType and never call the program's.
 #import <ApplicationServices/ApplicationServices.h>

@@ -202,7 +202,7 @@ ONYX2D_STATIC BOOL initFunctionsForRGBColorSpace(O2Image *self,
 
             case kO2ImageAlphaFirst:
                 // Straight A, R, G, B bytes; the XRGB
-                // reader premultiplies them. Oriel 2ee70080.
+                // reader premultiplies them. Pomlet 2ee70080.
                 switch (bitmapInfo & kO2BitmapByteOrderMask) {
                 case kO2BitmapByteOrder16Big:
                 case kO2BitmapByteOrder32Big:
@@ -676,7 +676,7 @@ O2ImageCreateWithPNGDataProvider(O2DataProviderRef pngProvider,
 }
 
 O2ImageRef O2ImageCreateWithImageInRect(O2ImageRef self, O2Rect rect) {
-    // CGImageCreateWithImageInRect(NULL, ...) is NULL. Oriel e4cad87d.
+    // CGImageCreateWithImageInRect(NULL, ...) is NULL. Pomlet e4cad87d.
     if (self == NULL)
         return NULL;
 
@@ -1196,7 +1196,7 @@ O2argb8u *O2ImageRead_GA88_to_argb8u(O2Image *self, int x, int y,
         result.r = *scanline++;
         result.a = *scanline++;
         // Skipped alpha is padding and straight gray is
-        // premultiplied, as for RGBA. Oriel 2ba15262.
+        // premultiplied, as for RGBA. Pomlet 2ba15262.
         if (imageSkipsAlpha(self))
             result.a = 255;
         else if ((self->_bitmapInfo & kO2BitmapAlphaInfoMask) == kO2ImageAlphaLast)

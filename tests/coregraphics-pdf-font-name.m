@@ -1,5 +1,5 @@
 // Copyright (C) 2026 Lubos Dolezel
-// Oriel guest test: text drawn into a PDF context with a font whose name is not
+// Pomlet guest test: text drawn into a PDF context with a font whose name is not
 // Latin-1 (here Japanese, with a space) writes a valid PDF. The font's name reaches the font's
 // dictionary as a name object of its UTF-8 bytes, and reading the PDF back gives those bytes.
 // Before, the name's Latin-1 conversion returned NULL and drawing crashed. Darling finds a fallback

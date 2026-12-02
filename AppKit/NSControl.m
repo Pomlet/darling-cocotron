@@ -734,7 +734,7 @@ static NSMutableDictionary *cellClassDictionary = nil;
     CGFloat height = [self intrinsicContentSize].height;
 
     // The line takes the tallest font of the value, which can differ from the control's font.
-    // Evidence: macOS (Oriel tests/appkit/BaselineAnchors.m, 72ec108ad).
+    // Evidence: macOS (Pomlet tests/appkit/BaselineAnchors.m, 72ec108ad).
     NSAttributedString *value = [[self cell] attributedStringValue];
     if ([value length] != 0) {
         __block CGFloat valueAscent = 0, valueDescent = 0;
@@ -774,7 +774,7 @@ static NSMutableDictionary *cellClassDictionary = nil;
 }
 
 // A control's legacy offset is its last baseline, while NSView's stays 0. Evidence: macOS
-// (tests/appkit-view-fitting-size-baseline.m; Oriel tests/appkit/BaselineAnchors.m).
+// (tests/appkit-view-fitting-size-baseline.m; Pomlet tests/appkit/BaselineAnchors.m).
 - (CGFloat) baselineOffsetFromBottom {
     return [self lastBaselineOffsetFromBottom];
 }

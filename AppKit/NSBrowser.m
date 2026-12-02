@@ -916,7 +916,7 @@ NSString *const NSBrowserColumnConfigurationDidChangeNotification = @"NSBrowserC
 }
 
 // Column zero counts as loaded once it has a matrix, even an empty one, so an empty browser is not
-// reloaded at every redraw (Oriel 5705f4eb4).
+// reloaded at every redraw (Pomlet 5705f4eb4).
 - (BOOL) isLoaded {
     return [NS_EXTRA(NSBrowser, self)->_matrices count] != 0;
 }

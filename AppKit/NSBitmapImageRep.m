@@ -526,7 +526,7 @@ NSBitmapImageRepPropertyKey NSImageCurrentFrame = @"NSImageCurrentFrame";
             CFRelease(bitmapData);
 
             // Callers edit the exposed planes, so later drawing and exports read them, not the
-            // source image. Oriel c7e4417f1. The rep keeps the image's colour space.
+            // source image. Pomlet c7e4417f1. The rep keeps the image's colour space.
             [self colorSpace];
             CGImageRelease(NS_EXTRA(NSBitmapImageRep, self)->_cgImage);
             NS_EXTRA(NSBitmapImageRep, self)->_cgImage = NULL;

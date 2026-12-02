@@ -1,4 +1,4 @@
-// Oriel contract: an image whose clear pixels O2ImageIsOpaque has found is drawn blended only where it is
+// Pomlet contract: an image whose clear pixels O2ImageIsOpaque has found is drawn blended only where it is
 // not clear, with the same pixels as before, flipped or not, at any alpha and under a clip.
 #import <Foundation/Foundation.h>
 #import <ApplicationServices/ApplicationServices.h>

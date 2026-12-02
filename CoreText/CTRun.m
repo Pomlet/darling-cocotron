@@ -203,7 +203,7 @@ void CTRunDraw(CTRunRef run, CGContextRef context, CFRange range)
 
     // The run fills with its kCTForegroundColorAttributeName, black when
     // it has none, unless kCTForegroundColorFromContextAttributeName asks for the context's
-    // fill color. The color is restored afterwards. Oriel 74a8516b.
+    // fill color. The color is restored afterwards. Pomlet 74a8516b.
     CFDictionaryRef attributes = CTRunGetAttributes(run);
     CFTypeRef fromContext = CFDictionaryGetValue(attributes,
                                                  kCTForegroundColorFromContextAttributeName);

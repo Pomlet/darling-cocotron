@@ -84,7 +84,7 @@ static BOOL _NSLayoutItemIsLegal(id item)
     NS_EXTRA(NSLayoutConstraint, constraint)->_secondItem = view2;
     // QUIRK: without a second item the second attribute is NotAnAttribute, whatever the caller
     // passed (a width constraint is often made with attribute:NSLayoutAttributeWidth twice), as
-    // for a decoded constraint. Not documented. Evidence: black-box observation on macOS (Oriel
+    // for a decoded constraint. Not documented. Evidence: black-box observation on macOS (Pomlet
     // fixture tests/appkit/MissingConstraintItem.m, native control).
     // Test: appkit-layout-constraint-model.m (a constraint without a second item)
     NS_EXTRA(NSLayoutConstraint, constraint)->_secondAttribute = view2 != nil ? attr2 : NSLayoutAttributeNotAnAttribute;
@@ -157,7 +157,7 @@ static BOOL _NSLayoutItemIsLegal(id item)
         if ([coder containsValueForKey:@"NSPriority"])
             NS_EXTRA(NSLayoutConstraint, self)->_priority = [coder decodeFloatForKey:@"NSPriority"];
 
-        // Oriel's layout classes read NSIdentifier (foundation c15715be2); kept as a fallback for archives
+        // Pomlet's layout classes read NSIdentifier (foundation c15715be2); kept as a fallback for archives
         // that use the generic key. Needs a Word nib to confirm either key.
         NSString *identifier = [coder decodeObjectForKey:@"NSLayoutIdentifier"];
         if (identifier == nil)

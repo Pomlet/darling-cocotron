@@ -6,7 +6,7 @@
 //  - test_quirk_template_image_colours: black at 50 % opacity in a borderless button and in an image
 //    view, 25 % when the button is disabled; white on the dark bezel of a textured button in its on state;
 //    a bordered button never shows the image's red. A plain (not template) image keeps its colours.
-//    An image view's contentTintColor replaces the black; in Dark Aqua it uses white at 55 % (Oriel's
+//    An image view's contentTintColor replaces the black; in Dark Aqua it uses white at 55 % (Pomlet's
 //    sample, not part of the 10.14.4 observation).
 //  - test_quirk_textured_segment_selected_template: in a textured segmented control a selected segment
 //    with a template image shows it in the accent colour (blue) and keeps the bezel of an unselected one;

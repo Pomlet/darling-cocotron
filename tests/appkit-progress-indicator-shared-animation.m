@@ -1,5 +1,5 @@
 // Copyright (C) 2026 Lubos Dolezel
-// Oriel guest test: animating progress indicators keep advancing each, but those on one run
+// Pomlet guest test: animating progress indicators keep advancing each, but those on one run
 // loop with the same animation delay share one timer. Stopping or freeing one leaves the others running,
 // the timer stops with the last one, even when an indicator stops them all from animate:, without
 // over-releasing it, and setting the delay does not start an animation.
