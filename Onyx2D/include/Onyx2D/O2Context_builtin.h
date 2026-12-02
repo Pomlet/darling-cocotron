@@ -132,6 +132,9 @@ typedef struct {
 
     // see O2ContextBuiltinTakeDamage.
     O2Rect _damage;
+
+    // A finished transparency layer, cleared, for the next one of the same size.
+    O2LayerRef _spareLayer;
 }
 
 - (void) setWidth: (size_t) width

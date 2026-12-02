@@ -165,6 +165,7 @@ static void O2ContextClearSavedClips(O2Context_builtin *self);
 }
 
 - (void) dealloc {
+    O2LayerRelease(_spareLayer);
     [_clipMask release];
     [_realizedClipPhases release];
     O2ContextClearSavedClips(self);
@@ -254,8 +255,31 @@ static void O2ContextClearSavedClips(O2Context_builtin *self);
     return result;
 }
 
+// Clears what a transparency layer drew, so it can be reused instead of allocating and clearing a whole surface.
+// The layer's damage covers every pixel drawn into it, as its composite already assumes.
+static void clearLayerPixels(O2LayerRef layer, O2Rect drawn) {
+    O2Surface *surface = O2LayerGetSurface(layer);
+    uint8_t *bytes = O2SurfaceGetPixelBytes(surface);
+    size_t bytesPerPixel = O2ImageGetBitsPerPixel((O2ImageRef) surface) / 8;
+    size_t bytesPerRow = O2ImageGetBytesPerRow(surface);
+    int x0 = MAX(0, (int) floor(drawn.origin.x));
+    int y0 = MAX(0, (int) floor(drawn.origin.y));
+    int x1 = MIN((int) O2ImageGetWidth(surface), (int) ceil(drawn.origin.x + drawn.size.width));
+    int y1 = MIN((int) O2ImageGetHeight(surface), (int) ceil(drawn.origin.y + drawn.size.height));
+
+    for (int y = y0; y < y1 && x0 < x1; y++)
+        memset(bytes + y * bytesPerRow + x0 * bytesPerPixel, 0, (x1 - x0) * bytesPerPixel);
+}
+
 - (void) beginTransparencyLayerWithInfo: (NSDictionary *) unused {
-    O2LayerRef layer = O2LayerCreateWithContext(self, [self size], unused);
+    O2LayerRef layer = _spareLayer;
+    O2Surface *spare = layer != NULL ? O2LayerGetSurface(layer) : nil;
+
+    if (spare != nil && O2ImageGetWidth(spare) == ceil([self size].width) &&
+        O2ImageGetHeight(spare) == ceil([self size].height))
+        _spareLayer = NULL;
+    else
+        layer = O2LayerCreateWithContext(self, [self size], unused);
 
     [self->_layerStack addObject: layer];
     // the damage collected until the layer ends is what was drawn into it.
@@ -337,7 +361,15 @@ static void O2ContextClearSavedClips(O2Context_builtin *self);
         O2ContextDrawLayerInRect(self, O2RectMake(0, 0, size.width, size.height),
                                  layer);
     O2ContextRestoreGState(self);
-    O2LayerRelease(layer);
+
+    O2Surface *surface = O2LayerGetSurface(layer);
+    if (surface != nil && O2SurfaceGetPixelBytes(surface) != NULL &&
+        O2ImageGetBitsPerPixel((O2ImageRef) surface) % 8 == 0) {
+        clearLayerPixels(layer, drawn);
+        O2LayerRelease(_spareLayer);
+        _spareLayer = layer;
+    } else
+        O2LayerRelease(layer);
 }
 
 void O2ContextDeviceClipReset_builtin(O2Context_builtin *self) {
