@@ -3285,12 +3285,7 @@ static NSRect constrainRectToScreen(NSRect rect, NSScreen *screen) {
 - (void) _layoutAndDisplayIfNeeded {
     if ([self isVisible] && ![self isMiniaturized]) {
         [self _fitContentSizeToConstraints];
-        DarlingLayoutSetDisplayCycle(YES);
-        @try {
-            [_backgroundView _layoutSubtreeIfNeeded];
-        } @finally {
-            DarlingLayoutSetDisplayCycle(NO);
-        }
+        [_backgroundView _layoutSubtreeIfNeeded];
     }
     [self displayIfNeeded];
 }

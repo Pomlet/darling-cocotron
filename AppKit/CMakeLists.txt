@@ -731,6 +731,10 @@ add_backend(X11
 )
 
 set_source_files_properties(DarlingLayout.mm PROPERTIES LANGUAGE CXX COMPILE_FLAGS "-std=c++14 -fexceptions")
+# The constraint solver behind DarlingLayout.mm; its C ABI and Rust internals stay private to AppKit.
+darling_link_cargo_staticlib(AppKit LayoutEngine oriel_layout)
+set_property(TARGET AppKit APPEND_STRING PROPERTY LINK_FLAGS
+	" -Wl,-unexported_symbols_list,${CMAKE_CURRENT_SOURCE_DIR}/LayoutEngine/rust-unexported.txt")
 # CoreUI's asset codec headers, for NSAssetCatalog's deepmap2 bitmaps.
 set_source_files_properties(NSAssetCatalogDeepMap.cpp PROPERTIES LANGUAGE CXX
 	COMPILE_FLAGS "-std=c++11 -fno-exceptions -fno-rtti -I${CMAKE_SOURCE_DIR}/src/private-frameworks/CoreUI/AssetCatalog")

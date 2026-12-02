@@ -6,9 +6,6 @@ extern "C" {
 // out with constraints. The solver is kept with the view, so a pass after a small change only
 // updates what changed.
 void DarlingLayoutSubtree(NSView *root);
-// Layout passes run while set lay out views drawn right after; checks that need a solve from
-// scratch then wait for the next pass.
-void DarlingLayoutSetDisplayCycle(BOOL active);
 // The smallest frame size of root that satisfies the constraints of its subtree;
 // no frame is changed.
 NSSize DarlingLayoutFittingSize(NSView *root);
