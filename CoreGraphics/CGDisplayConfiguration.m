@@ -59,3 +59,43 @@ void CGDisplayPostReconfiguration(CGDirectDisplayID display, CGDisplayChangeSumm
         copy[i].callback(display, flags, copy[i].userInfo);
     free(copy);
 }
+
+// Configuration transactions. The X11 desktop cannot mirror displays, so a transaction can only
+// record "no mirroring", which is already the state; completing it changes nothing.
+struct _CGDisplayConfigRef {
+    int unused;
+};
+
+CGError CGBeginDisplayConfiguration(CGDisplayConfigRef *config) {
+    if (config == NULL)
+        return kCGErrorIllegalArgument;
+    *config = calloc(1, sizeof **config);
+    return *config ? kCGErrorSuccess : kCGErrorFailure;
+}
+
+CGError CGConfigureDisplayMirrorOfDisplay(CGDisplayConfigRef config, CGDirectDisplayID display, CGDirectDisplayID master) {
+    if (config == NULL)
+        return kCGErrorIllegalArgument;
+    return master == kCGNullDirectDisplay ? kCGErrorSuccess : kCGErrorCannotComplete;
+}
+
+CGError CGCancelDisplayConfiguration(CGDisplayConfigRef config) {
+    if (config == NULL)
+        return kCGErrorIllegalArgument;
+    free(config);
+    return kCGErrorSuccess;
+}
+
+CGError CGCompleteDisplayConfiguration(CGDisplayConfigRef config, CGConfigureOption option) {
+    if (config == NULL)
+        return kCGErrorIllegalArgument;
+    free(config);
+    return kCGErrorSuccess;
+}
+
+void CGRestorePermanentDisplayConfiguration(void) {
+}
+
+boolean_t CGDisplayIsAlwaysInMirrorSet(CGDirectDisplayID display) {
+    return FALSE;
+}
