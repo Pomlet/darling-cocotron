@@ -3869,6 +3869,20 @@ static BOOL layerContentsNeedFullRedraw(NSView *view) {
 // A -wantsUpdateLayer view gives its layer its contents itself, so the view
 // draws no bitmap into it (see -_lockFocusInContext: and -unlockFocus), and only a layer class with
 // its own -display is asked to display: CALayer's would replace the contents with an empty bitmap.
+// A layer-backed view whose class does not override -drawRect: draws nothing into its layer, so,
+// as on macOS, where AppKit gives such a view no backing store, the layer gets no bitmap that would
+// only be cleared and composed again on every display. Test: tests/appkit/LayerDrawsNothing.m
+static BOOL layerDrawsNothing(NSView *view) {
+    static IMP plainDrawRect;
+    if (plainDrawRect == NULL)
+        plainDrawRect = [NSView instanceMethodForSelector: @selector(drawRect:)];
+
+    return view->_layer != nil && viewBeingPrinted == nil && ![view wantsUpdateLayer] &&
+           !NS_EXTRA(NSView, view)->_layerContentsAreOwned && !NSShowAllViews &&
+           ![NSGraphicsContext inQuartzDebugMode] && !hasRenderedSubtree(view) &&
+           [[view class] instanceMethodForSelector: @selector(drawRect:)] == plainDrawRect;
+}
+
 static BOOL layerImplementsDisplay(CALayer *layer) {
     return [[layer class] instanceMethodForSelector: @selector(display)] !=
            [CALayer instanceMethodForSelector: @selector(display)];
@@ -4427,61 +4441,70 @@ static void displaySubviewsInRect(NSView *self, NSRect rect) {
         for (NSInteger i = 0; layerFocusRedrawsAll && !fullRedraw && i < rectsCount; i++)
             layerFocusRedrawsAll = i == 0 && NSContainsRect(rects[i], bounds);
         layerFocusRedrawsAll = layerFocusRedrawsAll && (fullRedraw || rectsCount > 0);
-        [self lockFocus];
-        layerFocusRedrawsAll = NO;
-
-        NSGraphicsContext *context = [NSGraphicsContext currentContext];
-        CGContextRef graphicsPort = [context graphicsPort];
-
-        shouldFlush = [context isDrawingToScreen];
-
-        CGContextClipToRect(graphicsPort, rect);
-
-        // Rect only bounds the rects being drawn; a view under an opaque view that redraws
-        // several areas may lie in just one of them, or in none, and must not paint over the parts its
-        // ancestor did not erase (tests/appkit/RepeatedRedrawErases.m). A full redraw draws all of rect.
-        if (!fullRedraw && !getenv("TOD_NOCLIP"))
-            clipToRectsBeingDrawn(graphicsPort, rects, rectsCount);
-
-        // A layer keeps its earlier contents (see -_lockFocusInContext:), so
-        // the part being redrawn starts out clear, as a new layer does.
-        // The view's shape does not limit the clear, so old pixels outside a changed shape
-        // disappear too (tests/appkit/BackingDamage.m, b8ea128e3).
-        if (_layer != nil && viewBeingPrinted == nil && ![self wantsUpdateLayer]) {
-            CGContextSaveGState(graphicsPort);
-            CGContextResetClip(graphicsPort);
-            if (!fullRedraw)
-                clipToRectsBeingDrawn(graphicsPort, rects, rectsCount);
-            CGContextClearRect(graphicsPort, rect);
-            CGContextRestoreGState(graphicsPort);
-        }
-
-        // [_window dirtyRect:[self convertRect:rect toView:nil]];
-        if ([NSGraphicsContext inQuartzDebugMode]) {
-            [[NSColor yellowColor] set];
-            NSRectFill(rect);
+        // A view that draws nothing keeps an empty layer instead of a clear bitmap, except the root of
+        // a layer tree composed into a window, whose contents erase what the tree showed there before.
+        BOOL drawsNothing = softwareRoot != self && layerDrawsNothing(self) &&
+                            ([_layer contents] == nil || layerFocusRedrawsAll);
+        if (drawsNothing) {
+            layerFocusRedrawsAll = NO;
+            [_layer setContents: nil];
         } else {
-            if (_layer != nil && [self wantsUpdateLayer]) {
-                drawInAppearance(self, ^{
-                    [self updateLayer];
-                    [self _drawContentOverUpdatedLayer];
-                });
-                // A custom backing layer may implement -display (e.g. a Metal
-                // blit layer). View invalidation must also invalidate that layer.
-                if (layerImplementsDisplay(_layer))
-                    [_layer setNeedsDisplay];
-            }
-            else if (!drawRenderedSubtree(self, graphicsPort))
-                drawInAppearance(self, ^{
-                    [self drawRect: rect];
-                });
-            if (NSShowAllViews) {
-                [[self _borderColorForNSShowAllViews] set];
-                NSFrameRect(rect);
-            }
-        }
+            [self lockFocus];
+            layerFocusRedrawsAll = NO;
 
-        [self unlockFocus];
+            NSGraphicsContext *context = [NSGraphicsContext currentContext];
+            CGContextRef graphicsPort = [context graphicsPort];
+
+            shouldFlush = [context isDrawingToScreen];
+
+            CGContextClipToRect(graphicsPort, rect);
+
+            // Rect only bounds the rects being drawn; a view under an opaque view that redraws
+            // several areas may lie in just one of them, or in none, and must not paint over the parts its
+            // ancestor did not erase (tests/appkit/RepeatedRedrawErases.m). A full redraw draws all of rect.
+            if (!fullRedraw && !getenv("TOD_NOCLIP"))
+                clipToRectsBeingDrawn(graphicsPort, rects, rectsCount);
+
+            // A layer keeps its earlier contents (see -_lockFocusInContext:), so
+            // the part being redrawn starts out clear, as a new layer does.
+            // The view's shape does not limit the clear, so old pixels outside a changed shape
+            // disappear too (tests/appkit/BackingDamage.m, b8ea128e3).
+            if (_layer != nil && viewBeingPrinted == nil && ![self wantsUpdateLayer]) {
+                CGContextSaveGState(graphicsPort);
+                CGContextResetClip(graphicsPort);
+                if (!fullRedraw)
+                    clipToRectsBeingDrawn(graphicsPort, rects, rectsCount);
+                CGContextClearRect(graphicsPort, rect);
+                CGContextRestoreGState(graphicsPort);
+            }
+
+            // [_window dirtyRect:[self convertRect:rect toView:nil]];
+            if ([NSGraphicsContext inQuartzDebugMode]) {
+                [[NSColor yellowColor] set];
+                NSRectFill(rect);
+            } else {
+                if (_layer != nil && [self wantsUpdateLayer]) {
+                    drawInAppearance(self, ^{
+                        [self updateLayer];
+                        [self _drawContentOverUpdatedLayer];
+                    });
+                    // A custom backing layer may implement -display (e.g. a Metal
+                    // blit layer). View invalidation must also invalidate that layer.
+                    if (layerImplementsDisplay(_layer))
+                        [_layer setNeedsDisplay];
+                }
+                else if (!drawRenderedSubtree(self, graphicsPort))
+                    drawInAppearance(self, ^{
+                        [self drawRect: rect];
+                    });
+                if (NSShowAllViews) {
+                    [[self _borderColorForNSShowAllViews] set];
+                    NSFrameRect(rect);
+                }
+            }
+
+            [self unlockFocus];
+        }
 
         displaySubviewsInRect(self, region);
 
