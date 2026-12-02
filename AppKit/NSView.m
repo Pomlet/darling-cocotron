@@ -122,7 +122,7 @@ const NSViewFullScreenModeOptionKey NSFullScreenModeAllScreens =
 
 static void retireLayerContext(NSView *self);
 
-// a view's safe area layout guide. Layout reads its frame, the view's
+// A view's safe area layout guide. Layout reads its frame, the view's
 // -safeAreaRect, and places nothing on it. Whether macOS lists it among -layoutGuides is not known;
 // it is not listed here.
 @interface _NSViewSafeAreaLayoutGuide : NSLayoutGuide {
@@ -235,7 +235,7 @@ NS_EXTRA_SYNTHESIZE_COPY(NSView, identifier, _identifier, NSUserInterfaceItemIde
     if (NS_EXTRA(NSView, self)->_translatesAutoresizingMaskIntoConstraints == flag)
         return;
     NS_EXTRA(NSView, self)->_translatesAutoresizingMaskIntoConstraints = flag;
-    // translation drops the intrinsic size constraints at once; either change waits for a
+    // Translation drops the intrinsic size constraints at once; either change waits for a
     // constraint update. Evidence: macOS (Oriel tests/appkit/IntrinsicSizeCache.m, 3640fa931).
     if (flag)
         [self _discardIntrinsicSizeConstraints];
@@ -443,7 +443,7 @@ typedef struct __VFlags {
 
     // The defaults; the Auto Layout state of the archive is decoded below.
     NS_EXTRA(NSView, self)->_translatesAutoresizingMaskIntoConstraints = YES;
-    // a new view starts with a pending constraint update. Evidence: macOS (Oriel
+    // A new view starts with a pending constraint update. Evidence: macOS (Oriel
     // tests/appkit/IntrinsicSizeCache.m, 3640fa931).
     NS_EXTRA(NSView, self)->_needsUpdateConstraints = YES;
     NS_EXTRA(NSView, self)->_allowedTouchTypes = NSTouchTypeMaskDirect;
@@ -704,7 +704,7 @@ typedef struct __VFlags {
     [NS_EXTRA(NSView, self)->_layerContext setFrame: _frame];
 
     NS_EXTRA(NSView, self)->_translatesAutoresizingMaskIntoConstraints = YES;
-    // a new view starts with a pending constraint update. Evidence: macOS (Oriel
+    // A new view starts with a pending constraint update. Evidence: macOS (Oriel
     // tests/appkit/IntrinsicSizeCache.m, 3640fa931).
     NS_EXTRA(NSView, self)->_needsUpdateConstraints = YES;
     NS_EXTRA(NSView, self)->_alphaValue = 1.0;
@@ -815,7 +815,7 @@ static CGAffineTransform concatViewTransform(CGAffineTransform result,
     return result;
 }
 
-// the scale from the view's bounds to its frame, which a backing layer applies on screen.
+// The scale from the view's bounds to its frame, which a backing layer applies on screen.
 static CGSize boundsScale(NSView *self) {
     NSSize bounds = self->_bounds.size;
     NSSize frame = self->_frame.size;
@@ -824,7 +824,7 @@ static CGSize boundsScale(NSView *self) {
                       bounds.height != 0 ? frame.height / bounds.height : 1);
 }
 
-// maps the bounds into the frame-sized bitmap a layer-backed view draws into, so bounds
+// Maps the bounds into the frame-sized bitmap a layer-backed view draws into, so bounds
 // smaller or larger than the frame are scaled as when the view draws into its window.
 // Test: tests/appkit/BackingComposition.m (checkGeometry, scaled).
 - (CGAffineTransform) createTransformToLayer {
@@ -845,7 +845,7 @@ static CGSize boundsScale(NSView *self) {
     return result;
 }
 
-// only views that clip to their bounds clip their subviews; a subview paints wherever it
+// Only views that clip to their bounds clip their subviews; a subview paints wherever it
 // lies inside its clipping ancestors (clipsToBounds NO, the default since the macOS 14 SDK). The visible rect
 // is the part of the bounds in that area. Evidence: tests/appkit/ClippingArchiveRoundTrip.m,
 // ClipViewViewport.m.
@@ -869,7 +869,7 @@ static NSRect calculatePaintRect(NSView *self) {
     return NSIntersectionRect(NS_EXTRA(NSView, self)->_paintRect, [self bounds]);
 }
 
-// places the layer at the view's frame and flips its geometry where the view's
+// Places the layer at the view's frame and flips its geometry where the view's
 // flipping differs from that of the layer it is in: the superview's layer, or none for a root
 // layer. The layer's coordinates are then the view's own, so layers an application adds to a
 // flipped view's layer are placed top-down, as on macOS. Evidence: tests/appkit/ViewLayerFlip.m
@@ -890,6 +890,23 @@ static void configureLayerPosition(NSView *self) {
     [layer setGeometryFlipped: [self isFlipped] != (attached && [superview isFlipped])];
 }
 
+// A backing layer has the window's pixels per point, so its bitmap lands on the window's pixels as it is
+// instead of being resampled to them.
+static CGFloat layerBackingScale(NSView *self) {
+    CGFloat scale = self->_window != nil ? [self->_window backingScaleFactor] : 1;
+
+    return scale > 0 ? scale : 1;
+}
+
+// The bitmap -lockFocus draws a backing layer into: the frame in the layer's pixels.
+static CGSize layerPixelSize(NSView *self) {
+    CGFloat scale = [self->_layer contentsScale];
+    CGFloat width = ceil(self->_frame.size.width * scale - 0.001);
+    CGFloat height = ceil(self->_frame.size.height * scale - 0.001);
+
+    return CGSizeMake(width > 0 ? width : 0, height > 0 ? height : 0);
+}
+
 static inline void configureLayerGeometry(NSView *self) {
     CALayer *layer = self->_layer;
 
@@ -901,7 +918,7 @@ static inline void configureLayerGeometry(NSView *self) {
 
     configureLayerPosition(self);
     [layer setBounds: self->_bounds];
-    // the layer keeps the view's coordinates; its transform scales them to the frame, so
+    // The layer keeps the view's coordinates; its transform scales them to the frame, so
     // it covers the frame in its superlayer. A hosted layer's transform is the application's, as is one that
     // does more than scale.
     CGAffineTransform transform = [layer affineTransform];
@@ -909,6 +926,8 @@ static inline void configureLayerGeometry(NSView *self) {
     if (!NS_EXTRA(NSView, self)->_layerIsHosted && transform.b == 0 && transform.c == 0 &&
         transform.tx == 0 && transform.ty == 0 && (transform.a != scale.width || transform.d != scale.height))
         [layer setAffineTransform: CGAffineTransformMakeScale(scale.width, scale.height)];
+    if (!NS_EXTRA(NSView, self)->_layerIsHosted && [layer contentsScale] != layerBackingScale(self))
+        [layer setContentsScale: layerBackingScale(self)];
     [CATransaction commit];
 }
 
@@ -1216,7 +1235,7 @@ static inline void buildTransformsIfNeeded(NSView *self) {
                                                                         bytesPerRow: 0
                                                                        bitsPerPixel: 0] autorelease];
 
-    // the size is in points, so a backing-scale snapshot draws at the size of the rect.
+    // The size is in points, so a backing-scale snapshot draws at the size of the rect.
     // Oriel ddbb594ea.
     [bitmap setSize: rect.size];
     return bitmap;
@@ -1296,7 +1315,7 @@ static void drawSubviewFocusRings(NSView *view, CGContextRef port) {
     }
 }
 
-// a view draws with its effective appearance as the current drawing appearance,
+// A view draws with its effective appearance as the current drawing appearance,
 // so that dynamic colors and named images resolve for the view's appearance, not the application's.
 static void drawInAppearance(NSView *view, void (^draw)(void)) {
     NSAppearance *appearance = [view effectiveAppearance];
@@ -1368,7 +1387,7 @@ static void clipToViewShape(NSView *shaped, NSView *target, CGContextRef port) {
     CGContextSetCTM(port, saved);
 }
 
-// a SwiftUI group (a shadow) keeps its subviews for layout and events but
+// A SwiftUI group (a shadow) keeps its subviews for layout and events but
 // paints them as one image (_darlingRenderedSubtreeImage), which may reach outside its bounds
 // (_darlingRenderedSubtreeBounds). A change inside the group repaints the whole image.
 static BOOL hasRenderedSubtree(NSView *view) {
@@ -1456,7 +1475,7 @@ static void displayScheduledChild(NSView *child, NSRect rect) {
     }
 }
 
-// a -wantsUpdateLayer view is drawn by its backing layer, which it gets even when it does
+// A -wantsUpdateLayer view is drawn by its backing layer, which it gets even when it does
 // not want a layer, after -updateLayer; its -drawRect: is not called and the layer's opacity applies.
 // Evidence: macOS (Oriel docs/appkit-clipping-archives.md, tests/appkit/UpdateLayerDisplay.m, 12d190f84).
 static BOOL drawsThroughUpdatedLayer(NSView *view) {
@@ -1593,7 +1612,7 @@ static void drawViewTreeInContext(NSView *view, CGContextRef port, NSRect rect) 
 // Sends -viewDidHide or -viewDidUnhide to a view whose hidden state, its own
 // or inherited, changed, and to the subviews that inherit it, superviews
 // before their subviews. A subview that is hidden itself does not change.
-// the subviews that inherit the change are chosen before the callback, so one the callback
+// The subviews that inherit the change are chosen before the callback, so one the callback
 // hides is still told once. Evidence: consistent with the rule above (Oriel tests/appkit/EffectiveVisibility.m).
 static void sendHiddenStateChange(NSView *view, BOOL hidden) {
     NSMutableArray *inheriting = [NSMutableArray array];
@@ -1777,7 +1796,7 @@ static void sendHiddenStateChange(NSView *view, BOOL hidden) {
 
     point = [self convertPoint: point fromView: [self superview]];
 
-    // only the view's own area counts, not what its ancestors leave visible, so a
+    // Only the view's own area counts, not what its ancestors leave visible, so a
     // superview that passes points on reaches subviews beyond its bounds.
     // Evidence: Oriel tests/appkit/HitTestOwnArea.m.
     if (NSMouseInRect(point, [self bounds], [self isFlipped]) == NO) {
@@ -1810,7 +1829,7 @@ static CGAffineTransform conversionTransform(NSView *from, NSView *to) {
     return CGAffineTransformConcat(toWindow, fromWindow);
 }
 
-// a converted size has no sign, also through a flip or for a negative size.
+// A converted size has no sign, also through a flip or for a negative size.
 // Evidence: macOS (Oriel tests/appkit/DetachedConversion.m).
 static NSSize convertSize(NSSize size, CGAffineTransform transform) {
     size = CGSizeApplyAffineTransform(size, transform);
@@ -1929,7 +1948,7 @@ NSRect _NSAlignRectToPixelGrid(NSRect rect, NSAlignmentOptions options) {
     return rect;
 }
 
-// no list means nothing is known beyond the rect being displayed. Clipping to no rects
+// No list means nothing is known beyond the rect being displayed. Clipping to no rects
 // leaves the clip alone, so an empty list clips to an empty rect.
 static void clipToRectsBeingDrawn(CGContextRef port, const NSRect *rects, NSInteger count) {
     if (rects == NULL)
@@ -1966,7 +1985,7 @@ static NSRect layerContextFrame(NSView *self) {
     return frame;
 }
 
-// the context is cleared before it is invalidated and released, so that nothing
+// The context is cleared before it is invalidated and released, so that nothing
 // it calls back into on the way out sees it as this view's context.
 static void retireLayerContext(NSView *self) {
     CALayerContext *context = NS_EXTRA(NSView, self)->_layerContext;
@@ -2017,7 +2036,7 @@ static BOOL viewTreeHostsLayer(NSView *view) {
     return NO;
 }
 
-// a layer tree is drawn into the window's own bitmap, by a software
+// A layer tree is drawn into the window's own bitmap, by a software
 // CALayerContext, unless it has content that only the GL renderer draws: a layer that a view hosts
 // (set with -setLayer:), or a Metal or OpenGL layer. Such a tree keeps a native child window over
 // the window, as before. Layer-backed views otherwise get no child window: in Word, GL child windows
@@ -2038,7 +2057,7 @@ static void layerTreeChanged(NSView *view) {
         [root _createLayerContextIfNeeded];
 }
 
-// draws the tree of a software root into the window's bitmap over the rects
+// Draws the tree of a software root into the window's bitmap over the rects
 // being drawn within rect (in the root's coordinates), onto what the views under the root drew there.
 // The root layer's coordinates are the view's own (see configureLayerPosition()).
 static void drawSoftwareLayerTree(NSView *self, NSRect rect) {
@@ -2115,7 +2134,7 @@ static BOOL applyFrame(NSView *self, NSRect frame) {
     BOOL resized = !NSEqualSizes(self->_frame.size, frame.size);
     if (resized)
         NS_EXTRA(NSView, self)->_needsLayout = YES;
-    // an animation that moves plain autoresizing views lays nothing out again.
+    // An animation that moves plain autoresizing views lays nothing out again.
     if (geometryIsLayoutInput(self)) {
         if (resized || DarlingLayoutPlacementMatters(self))
             layoutInputsChanged(self);
@@ -2149,7 +2168,7 @@ static BOOL applyFrame(NSView *self, NSRect frame) {
                                                         // invalidates
                                                         // tracking areas
 
-    // only a size change resizes the subviews. Evidence: Apple, autoresizesSubviews: the view
+    // Only a size change resizes the subviews. Evidence: Apple, autoresizesSubviews: the view
     // applies the autoresizing behavior to its subviews "when its frame size changes"; macOS (Oriel
     // tests/appkit/ViewFrameDispatch.m, 8c2c77c16).
     if (resized && NS_EXTRA(NSView, self)->_autoresizesSubviews) {
@@ -2188,7 +2207,7 @@ static void postFrameChange(NSView *self) {
     // 27.0.1 arm64 (tier 2) of an NSView subclass overriding both setters,
     // with the origin, the size, both or neither changed.
     // Test: appkit_view_window_macos_defaults.m (setFrame: QUIRK).
-    // the notification comes from the setter that finishes the change: -setFrameOrigin: when the
+    // The notification comes from the setter that finishes the change: -setFrameOrigin: when the
     // size stays, else -setFrameSize:, before a subclass's override of it continues. Evidence: macOS (Oriel
     // tests/appkit/ViewFrameDispatch.m, 8c2c77c16).
     BOOL resizing = !NSEqualSizes(_frame.size, frame.size);
@@ -2545,7 +2564,7 @@ static int setWindowDepth;
     NS_EXTRA(NSView, self)->_previousKeyView = previous;
 }
 
-// key view links are not retained, so every view remembers which views name it as their
+// Key view links are not retained, so every view remembers which views name it as their
 // next key view (several may); a deallocated view splices them through to its own next key view.
 static void addKeyViewReferrer(NSView *view, NSView *referrer) {
     if (NS_EXTRA(NSView, view)->_keyViewReferrers == NULL)
@@ -2641,7 +2660,7 @@ static NSToolTipTag addToolTipArea(NSView *self, NSRect rect, id object, void *u
     return tag;
 }
 
-// the view's tooltip follows its visible rect, so a view that is laid out after
+// The view's tooltip follows its visible rect, so a view that is laid out after
 // its tooltip was set (and so had empty bounds then) still shows it.
 - (void) setToolTip: (NSString *) string {
     [self removeAllToolTips];
@@ -2656,7 +2675,7 @@ static NSToolTipTag addToolTipArea(NSView *self, NSRect rect, id object, void *u
     return addToolTipArea(self, rect, object, userData, 0);
 }
 
-// the tooltip window refers to the area it shows without retaining it, so a
+// The tooltip window refers to the area it shows without retaining it, so a
 // tooltip that is shown or about to be shown is taken down with its area.
 static void cancelToolTipForRemovedArea(NSTrackingArea *area) {
     if (![area _isToolTip])
@@ -2879,7 +2898,7 @@ static void cancelToolTipForRemovedArea(NSTrackingArea *area) {
 static char inputContextKey;
 
 // Created on first use for a view that is a text input client.
-// a view adopting the legacy NSTextInput protocol gets one too. Evidence: macOS (Oriel
+// A view adopting the legacy NSTextInput protocol gets one too. Evidence: macOS (Oriel
 // tests/appkit/TextInputClient.m, efa7185c2).
 - (NSTextInputContext *) inputContext {
     if (![self conformsToProtocol: @protocol(NSTextInputClient)] &&
@@ -2987,6 +3006,11 @@ static char inputContextKey;
 // Tells this view and, depth first, its subviews that the window's backing
 // properties changed.
 - (void) _backingPropertiesDidChange {
+    if (_layer != nil && !NS_EXTRA(NSView, self)->_layerIsHosted &&
+        [_layer contentsScale] != layerBackingScale(self)) {
+        configureLayerGeometry(self);
+        [self setNeedsDisplay: YES];
+    }
     [self viewDidChangeBackingProperties];
     for (NSView *subview in [[[self subviews] copy] autorelease])
         [subview _backingPropertiesDidChange];
@@ -3272,13 +3296,13 @@ static char inputContextKey;
     return 0;
 }
 
-// the legacy offset stays 0 when a subclass overrides only the last baseline. Evidence: macOS
+// The legacy offset stays 0 when a subclass overrides only the last baseline. Evidence: macOS
 // (Oriel tests/appkit/BaselineAnchors.m, 72ec108ad).
 - (CGFloat) baselineOffsetFromBottom {
     return 0;
 }
 
-// the fitting size includes the constraints a pending update installs, so a
+// The fitting size includes the constraints a pending update installs, so a
 // stack view that was never laid out measures its views. Evidence: macOS (Oriel
 // tests/appkit/StackVerticalEqualSpacing.m measures 40 by 50 before any layout pass).
 // Test: tests/appkit-view-fitting-size-updates-constraints.m
@@ -3287,7 +3311,7 @@ static char inputContextKey;
     return DarlingLayoutFittingSize(self);
 }
 
-// the frame is in the superview's coordinates, so the superview's flippedness decides which
+// The frame is in the superview's coordinates, so the superview's flippedness decides which
 // inset lies at the origin; a view without one uses the bottom inset. Evidence: macOS (Oriel
 // tests/appkit/AlignmentGeometryAPIs.m, 4f7c0157a).
 - (NSRect) frameForAlignmentRect: (NSRect) alignmentRect {
@@ -3394,7 +3418,7 @@ static char inputContextKey;
     if (_layer == nil) {
         return;
     }
-    // a rendered group's image holds its subviews, so their layers stay out of the tree
+    // A rendered group's image holds its subviews, so their layers stay out of the tree
     // and are not composed a second time. Test: tests/appkit/BackingComposition.m (checkCompletedSubtree).
     if (renderedAncestor(self) != nil) {
         [self _removeLayerFromSuperlayer];
@@ -3698,7 +3722,7 @@ static void clearNeedsDisplay(NSView *self) {
     return link;
 }
 
-// views marked for display while a display pass draws, while not retained. They are drawn in
+// Views marked for display while a display pass draws, while not retained. They are drawn in
 // the next pass, not again in this one. Test: tests/appkit-window-invalidation-during-display.m
 static CFMutableSetRef viewsInvalidatedDuringDisplay;
 static int displayPassDepth;
@@ -3826,12 +3850,12 @@ static BOOL layerContentsNeedFullRedraw(NSView *view) {
     if (contents == nil || CFGetTypeID((CFTypeRef) contents) != CGImageGetTypeID())
         return YES;
 
-    NSSize size = [view frame].size;
+    CGSize size = layerPixelSize(view);
     CGImageRef image = (CGImageRef) contents;
     return CGImageGetWidth(image) != (size_t) size.width || CGImageGetHeight(image) != (size_t) size.height;
 }
 
-// a -wantsUpdateLayer view gives its layer its contents itself, so the view
+// A -wantsUpdateLayer view gives its layer its contents itself, so the view
 // draws no bitmap into it (see -_lockFocusInContext: and -unlockFocus), and only a layer class with
 // its own -display is asked to display: CALayer's would replace the contents with an empty bitmap.
 static BOOL layerImplementsDisplay(CALayer *layer) {
@@ -3862,14 +3886,14 @@ static __thread NSView *softwareDisplayRoot;
     NS_EXTRA(NSView, self)->_canDrawConcurrently = canDraw;
 }
 
-// content a view shows above what its -updateLayer set (see NSButton).
+// Content a view shows above what its -updateLayer set (see NSButton).
 - (void) _drawContentOverUpdatedLayer {
 }
 
 // Tags the bitmap context -lockFocus makes for a view's layer with the view
 static char layerFocusKey;
 
-// a layer's contents image made by -unlockFocus shares the pixels of the bitmap context the
+// A layer's contents image made by -unlockFocus shares the pixels of the bitmap context the
 // view drew into instead of copying them; the image keeps that context alive and nothing draws into it again.
 // The next -lockFocus copies those pixels into a new bitmap. Test: tests/appkit/LayerFocusPixels.m
 static char layerSnapshotKey;
@@ -3910,10 +3934,9 @@ static CGImageRef createLayerSnapshot(CGContextRef context) {
             context = [[NSPrintOperation currentOperation] context];
         } else if (_layer != nil && ![self wantsUpdateLayer]) {
             CGColorSpaceRef colorSpace = CGColorSpaceCreateDeviceRGB();
-            CGFloat width = _frame.size.width;
-            CGFloat height = _frame.size.height;
-            size_t pixelsWide = width > 0 ? width : 0;
-            size_t pixelsHigh = height > 0 ? height : 0;
+            CGSize pixelSize = layerPixelSize(self);
+            size_t pixelsWide = pixelSize.width;
+            size_t pixelsHigh = pixelSize.height;
             size_t bytesPerRow = pixelsWide * 4;
             // The layer keeps what the view drew before: drawing (a redisplay
             // of a dirty rect, or a lockFocus of the view) only changes the
@@ -3975,10 +3998,14 @@ static CGImageRef createLayerSnapshot(CGContextRef context) {
         NSView *targetView = viewBeingPrinted == nil ? self : viewBeingPrinted;
         transform = CGAffineTransformConcat(transform,
                                             [targetView transformToLayer]);
+        if (objc_getAssociatedObject(context, &layerFocusKey) == self) {
+            CGFloat scale = [_layer contentsScale];
+            transform = CGAffineTransformConcat(transform, CGAffineTransformMakeScale(scale, scale));
+        }
         CGContextSetCTM(graphicsPort, transform);
     }
 
-    // the clip was reset, so the shapes of all enclosing views apply again.
+    // The clip was reset, so the shapes of all enclosing views apply again.
     for (NSView *ancestor = self; ancestor != nil; ancestor = [ancestor superview])
         clipToViewShape(ancestor, self, graphicsPort);
 
@@ -4009,7 +4036,7 @@ static CGImageRef createLayerSnapshot(CGContextRef context) {
     NSGraphicsContext *graphicsContext = [NSGraphicsContext currentContext];
     CGContextRef context = [graphicsContext graphicsPort];
 
-    // only drawing into the bitmap -lockFocus made for the layer becomes its contents, not
+    // Only drawing into the bitmap -lockFocus made for the layer becomes its contents, not
     // drawing into a context the caller passed, and AppKit doesn't draw into the layer of a layer-hosting view,
     // whose contents the app sets. Tests: tests/appkit/LayerContextOwnership.m, LayerFramePresentation.m
     BOOL layerFocus = objc_getAssociatedObject(graphicsContext, &layerFocusKey) == self;
@@ -4074,7 +4101,7 @@ static CGImageRef createLayerSnapshot(CGContextRef context) {
                         NS_EXTRA(NSView, self)->_rectsBeingRedrawn[rectsCount++] = r;
                     }
                 }
-                // later calls return the cached list, so it keeps only the rects kept here.
+                // Later calls return the cached list, so it keeps only the rects kept here.
                 NS_EXTRA(NSView, self)->_rectsBeingRedrawnCount = rectsCount;
                 *rects = NS_EXTRA(NSView, self)->_rectsBeingRedrawn;
                 *count = rectsCount;
@@ -4308,21 +4335,21 @@ static void displaySubviewsInRect(NSView *self, NSRect rect) {
 }
 
 - (void) _displayRectIgnoringOpacityInMaskPass: (NSRect) rect {
-    // a view inside a rendered group is painted as part of the group's image.
+    // A view inside a rendered group is painted as part of the group's image.
     NSView *group = renderedAncestor(self);
     if (group != nil) {
         displayScheduledChild(group, renderedVisibleRect(group));
         return;
     }
 
-    // a view drawn through -updateLayer gets its backing layer before it is displayed, as
+    // A view drawn through -updateLayer gets its backing layer before it is displayed, as
     // when drawn into a context (see drawsThroughUpdatedLayer()). Test: tests/appkit/BackingComposition.m.
     if (_layer == nil && viewBeingPrinted == nil && drawsThroughUpdatedLayer(self))
         [self _createLayersInTreeIfNeeded];
 
     NSRect visibleRect = renderedVisibleRect(self);
 
-    // a layer whose contents no longer fit the view starts from an empty bitmap (see
+    // A layer whose contents no longer fit the view starts from an empty bitmap (see
     // -_lockFocusInContext:), so all of it is drawn (tests/appkit/BackingDamage.m, b8ea128e3).
     BOOL fullRedraw = layerContentsNeedFullRedraw(self);
     if (fullRedraw)
@@ -4337,7 +4364,7 @@ static void displaySubviewsInRect(NSView *self, NSRect rect) {
     if (NSIsEmptyRect(region))
         return;
 
-    // the views of a software layer tree draw into their layers while the tree's
+    // The views of a software layer tree draw into their layers while the tree's
     // root is displayed, and the root then draws the tree into the window. A view in the tree that is
     // displayed on its own is displayed through the root, starting from the opaque view under it, so
     // that what lies under the tree is drawn again before the layers are blended onto it.
@@ -4388,7 +4415,7 @@ static void displaySubviewsInRect(NSView *self, NSRect rect) {
 
         CGContextClipToRect(graphicsPort, rect);
 
-        // rect only bounds the rects being drawn; a view under an opaque view that redraws
+        // Rect only bounds the rects being drawn; a view under an opaque view that redraws
         // several areas may lie in just one of them, or in none, and must not paint over the parts its
         // ancestor did not erase (tests/appkit/RepeatedRedrawErases.m). A full redraw draws all of rect.
         if (!fullRedraw && !getenv("TOD_NOCLIP"))
@@ -4396,7 +4423,7 @@ static void displaySubviewsInRect(NSView *self, NSRect rect) {
 
         // A layer keeps its earlier contents (see -_lockFocusInContext:), so
         // the part being redrawn starts out clear, as a new layer does.
-        // the view's shape does not limit the clear, so old pixels outside a changed shape
+        // The view's shape does not limit the clear, so old pixels outside a changed shape
         // disappear too (tests/appkit/BackingDamage.m, b8ea128e3).
         if (_layer != nil && viewBeingPrinted == nil && ![self wantsUpdateLayer]) {
             CGContextSaveGState(graphicsPort);
@@ -4457,7 +4484,7 @@ static void displaySubviewsInRect(NSView *self, NSRect rect) {
 
     // Don't do anything to interfere with what will be drawn in non-debug mode
     if ([NSGraphicsContext inQuartzDebugMode] == NO) {
-        // what was invalidated while the view drew stays for the next pass, as on macOS.
+        // What was invalidated while the view drew stays for the next pass, as on macOS.
         // Test: tests/appkit/BackingComposition.m (checkGroup).
         if (NS_EXTRA(NSView, self)->_invalidationCount == invalidations)
             removeRectFromInvalidInVisibleRect(self, rect, visibleRect);
@@ -4479,7 +4506,7 @@ static void displaySubviewsInRect(NSView *self, NSRect rect) {
     }
 }
 
-// the tree of this view's software layer context changed outside a display of
+// The tree of this view's software layer context changed outside a display of
 // the view (a layer property, an animation frame), so the view is displayed again to compose it. What the view
 // drew is in its layer already, so unless it is marked for display too it isn't drawn again, which would replace
 // contents the app gave the layer. Test: tests/appkit/LayerFramePresentation.m
@@ -4995,7 +5022,7 @@ static CGFloat backingScaleFactor(NSView *view) {
                                        self, NSStringFromRect(_frame)];
 }
 
-// macOS's private debugging aid, one line per view of the subtree. It reads
+// MacOS's private debugging aid, one line per view of the subtree. It reads
 // only stored state, so it does not lay out or draw. tools/word-session views calls it in Word.
 static void describeSubtree(NSView *view, NSUInteger depth, NSMutableString *result) {
     [result appendFormat: @"%*s%@ %p f=%@", (int) depth * 2, "", [view class], view,
@@ -5110,7 +5137,7 @@ static void describeSubtree(NSView *view, NSUInteger depth, NSMutableString *res
         NS_EXTRA(NSView, self)->_verticalContentHuggingPriority = contentHuggingPriority;
         NS_EXTRA(NSView, self)->_hasVerticalContentHuggingPriority = YES;
     }
-    // a changed priority invalidates the intrinsic size, whose constraints carry it.
+    // A changed priority invalidates the intrinsic size, whose constraints carry it.
     // Evidence: macOS (Oriel tests/appkit/IntrinsicSizeCache.m, 3640fa931).
     if (previous != contentHuggingPriority) {
         [self invalidateIntrinsicContentSize];
@@ -5193,7 +5220,7 @@ static void describeSubtree(NSView *view, NSUInteger depth, NSMutableString *res
     return NS_EXTRA(NSView, self)->_constraints ? [[NS_EXTRA(NSView, self)->_constraints copy] autorelease] : [NSArray array];
 }
 
-// installing or removing a constraint changes the layout, not the view's own
+// Installing or removing a constraint changes the layout, not the view's own
 // constraints, so it does not mark the view for a constraint update. An -updateConstraints that
 // installs constraints after calling super would otherwise run again on every pass. Evidence:
 // such an override (Office's message bar) does not repeat on macOS.
@@ -5362,7 +5389,7 @@ static NSMutableArray *installedViewLayoutGuides(NSView *view, BOOL create) {
     NS_EXTRA(NSView, self)->_layerUsesCoreImageFilters = flag;
 }
 
-// a view's layer has the view's own coordinates (see configureLayerPosition()),
+// A view's layer has the view's own coordinates (see configureLayerPosition()),
 // so points and rects convert unchanged. Evidence: black-box observation on macOS 26.7.3 (tier 2).
 // Test: appkit-view-geometry-api.
 - (NSPoint) convertPointToLayer: (NSPoint) point {
@@ -5407,7 +5434,7 @@ static NSMutableArray *installedViewLayoutGuides(NSView *view, BOOL create) {
 
 - (void) setAdditionalSafeAreaInsets: (NSEdgeInsets) insets {
     NS_EXTRA(NSView, self)->_additionalSafeAreaInsets = insets;
-    // the safe area layout guide follows the insets.
+    // The safe area layout guide follows the insets.
     if (NS_EXTRA(NSView, self)->_safeAreaLayoutGuide != nil)
         layoutInputsChanged(self);
 }
@@ -5470,7 +5497,7 @@ static NSMutableArray *installedViewLayoutGuides(NSView *view, BOOL create) {
     return NS_EXTRA(NSView, self)->_needsUpdateConstraints;
 }
 
-// asking for a constraint update does not mark the view for layout; the next
+// Asking for a constraint update does not mark the view for layout; the next
 // layout pass still runs, as the layout inputs changed. Evidence: macOS (Oriel
 // tests/appkit/PendingFlags.m and StackHiddenState.m). Test: tests/appkit-view-pending-flags.m
 - (void) setNeedsUpdateConstraints: (BOOL) flag {
@@ -5507,7 +5534,7 @@ static NSMutableArray *installedViewLayoutGuides(NSView *view, BOOL create) {
     NS_EXTRA(NSView, self)->_needsUpdateConstraints = NO;
 }
 
-// the traversals visit views through private methods, not through their public entry points.
+// The traversals visit views through private methods, not through their public entry points.
 // Evidence: macOS (Oriel tests/appkit/ConstraintLayoutLifecycle.m, 92b0ea425).
 - (void) updateConstraintsForSubtreeIfNeeded {
     [self _updateConstraintsInSubtree];
@@ -5572,7 +5599,7 @@ static NSMutableArray *installedViewLayoutGuides(NSView *view, BOOL create) {
     [self _layoutSubtreeIfNeeded];
 }
 
-// the update phase covers the whole view tree, not only the subtree laid out. Evidence: macOS
+// The update phase covers the whole view tree, not only the subtree laid out. Evidence: macOS
 // (Oriel tests/appkit/ConstraintLayoutLifecycle.m, 92b0ea425: laying out a child updates its superview's constraints).
 - (void) _layoutSubtreeIfNeeded {
     if (DarlingLayoutLastGeneration(self, DarlingLayoutKindLayout) == DarlingLayoutGeneration(self) &&
