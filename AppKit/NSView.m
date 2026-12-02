@@ -2124,6 +2124,7 @@ static BOOL applyFrame(NSView *self, NSRect frame) {
         return NO;
 
     NSSize oldSize = self->_bounds.size;
+    BOOL wasWhollyVisible = NSEqualRects(renderedVisibleRect(self), self->_bounds);
 
     // QUIRK: a change of the frame size marks the view as needing layout, whether the new size came
     // from the constraint solver, autoresizing or a direct call, and also outside of a window.
@@ -2186,6 +2187,16 @@ static BOOL applyFrame(NSView *self, NSRect frame) {
     // view redrawn at its new size on both. The software window backing needs the repaint,
     // otherwise a view that layout resizes keeps the pixels of its old size.
     // Test: tests/appkit-view-set-frame-needs-display.m
+    // A view of a software layer tree that only moves, wholly visible before and after, keeps what it and its
+    // subviews drew in their layers, as layer-backed views do on macOS: the layer moves with the view and
+    // the tree's root only composes the tree again. Test: tests/appkit/LayerMoveComposes.m
+    NSView *root = resized ? nil : softwareLayerRoot(self);
+    if (root != nil && root != self && softwareLayerRoot(self->_superview) == root && wasWhollyVisible &&
+        NSEqualRects(renderedVisibleRect(self), self->_bounds)) {
+        [root layerContextNeedsDisplay: NS_EXTRA(NSView, root)->_layerContext];
+        return YES;
+    }
+
     [self setNeedsDisplay: YES];
     [self->_superview setNeedsDisplay: YES];
     return YES;

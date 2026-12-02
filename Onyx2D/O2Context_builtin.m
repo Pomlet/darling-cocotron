@@ -166,7 +166,7 @@ static void O2ContextClearSavedClips(O2Context_builtin *self);
 
 - (void) dealloc {
     O2LayerRelease(_spareLayer);
-    [_clipMask release];
+    O2ClipMaskRelease(_clipMask, _clipMaskBounds);
     [_realizedClipPhases release];
     O2ContextClearSavedClips(self);
     free(_savedClips);
@@ -402,7 +402,82 @@ static void O2ContextClipAway(O2Context_builtin *self) {
     O2RasterizerSetViewport(self, 0, 0, 0, 0);
 }
 
+/* Clip masks are as large as the surface, and a view's drawing typically
+   makes one in a fresh context, so masks no context uses any more are kept
+   here to be reused: clearing the few rows a mask's bounds cover costs much
+   less than zeroing a new one. */
+#define O2SpareClipMaskCapacity 4
+
+static pthread_mutex_t O2SpareClipMaskLock = PTHREAD_MUTEX_INITIALIZER;
+static O2Surface *O2SpareClipMasks[O2SpareClipMaskCapacity];
+static O2ClipMaskBounds O2SpareClipMaskBounds[O2SpareClipMaskCapacity];
+static unsigned O2SpareClipMaskCount;
+
+/* Releases a clip mask, keeping it for reuse when nothing else holds it. */
+static void O2ClipMaskRelease(O2Surface *mask, O2ClipMaskBounds bounds) {
+    if (mask == nil)
+        return;
+    if ([mask retainCount] != 1) {
+        [mask release];
+        return;
+    }
+
+    O2Surface *evicted = nil;
+
+    pthread_mutex_lock(&O2SpareClipMaskLock);
+    if (O2SpareClipMaskCount == O2SpareClipMaskCapacity) {
+        evicted = O2SpareClipMasks[0];
+        O2SpareClipMaskCount--;
+        memmove(O2SpareClipMasks, O2SpareClipMasks + 1,
+                O2SpareClipMaskCount * sizeof(O2Surface *));
+        memmove(O2SpareClipMaskBounds, O2SpareClipMaskBounds + 1,
+                O2SpareClipMaskCount * sizeof(O2ClipMaskBounds));
+    }
+    O2SpareClipMasks[O2SpareClipMaskCount] = mask;
+    O2SpareClipMaskBounds[O2SpareClipMaskCount] = bounds;
+    O2SpareClipMaskCount++;
+    pthread_mutex_unlock(&O2SpareClipMaskLock);
+    [evicted release];
+}
+
+/* A kept clip mask of the size, cleared, or nil. */
+static O2Surface *O2ClipMaskReuse(size_t width, size_t height) {
+    O2Surface *mask = nil;
+    O2ClipMaskBounds bounds;
+
+    pthread_mutex_lock(&O2SpareClipMaskLock);
+    for (unsigned i = O2SpareClipMaskCount; i-- > 0;) {
+        if (O2ImageGetWidth(O2SpareClipMasks[i]) != width ||
+            O2ImageGetHeight(O2SpareClipMasks[i]) != height)
+            continue;
+
+        mask = O2SpareClipMasks[i];
+        bounds = O2SpareClipMaskBounds[i];
+        O2SpareClipMaskCount--;
+        memmove(O2SpareClipMasks + i, O2SpareClipMasks + i + 1,
+                (O2SpareClipMaskCount - i) * sizeof(O2Surface *));
+        memmove(O2SpareClipMaskBounds + i, O2SpareClipMaskBounds + i + 1,
+                (O2SpareClipMaskCount - i) * sizeof(O2ClipMaskBounds));
+        break;
+    }
+    pthread_mutex_unlock(&O2SpareClipMaskLock);
+    if (mask == nil)
+        return nil;
+
+    uint8_t *bytes = O2SurfaceGetPixelBytes(mask);
+    size_t bytesPerRow = O2SurfaceGetBytesPerRow(mask);
+
+    for (long y = bounds.y0; y < bounds.y1; y++)
+        memset(bytes + y * bytesPerRow + bounds.x0, 0, bounds.x1 - bounds.x0);
+    return mask;
+}
+
 static O2Surface *O2ContextCreateClipMask(size_t width, size_t height) {
+    O2Surface *reused = O2ClipMaskReuse(width, height);
+
+    if (reused != nil)
+        return reused;
+
     O2ColorSpaceRef gray = O2ColorSpaceCreateDeviceGray();
     O2Surface *mask = [[O2Surface alloc] initWithBytes: NULL
                                                  width: width
@@ -480,7 +555,7 @@ static O2Surface *O2ContextClipMaskForWriting(O2Context_builtin *self, long x0,
                 memcpy(to + y * bytesPerRow + kept.x0,
                        from + y * bytesPerRow + kept.x0, kept.x1 - kept.x0);
         }
-        [self->_clipMask release];
+        O2ClipMaskRelease(self->_clipMask, old);
         self->_clipMask = copy;
     } else {
         for (long y = old.y0; y < old.y1; y++) {
@@ -846,7 +921,7 @@ enum {
 
 static void O2SavedClipRelease(O2SavedClip *saved) {
     [saved->phases release];
-    [saved->mask release];
+    O2ClipMaskRelease(saved->mask, saved->maskBounds);
 }
 
 static void O2ContextRemoveSavedClip(O2Context_builtin *self, unsigned index) {
@@ -937,7 +1012,7 @@ static NSUInteger O2ContextRestoreSavedClip(O2Context_builtin *self,
     self->_savedClips[self->_savedClipCount - 1] = found;
 
     [found.mask retain];
-    [self->_clipMask release];
+    O2ClipMaskRelease(self->_clipMask, self->_clipMaskBounds);
     self->_clipMask = found.mask;
     self->_clipMaskBounds = found.maskBounds;
     if (bestCommon == [found.phases count])
@@ -987,7 +1062,7 @@ static NSUInteger O2ContextRestoreSavedClip(O2Context_builtin *self,
 
     if (start == 0) {
         O2ContextDeviceClipReset_builtin(self);
-        [_clipMask release];
+        O2ClipMaskRelease(_clipMask, _clipMaskBounds);
         _clipMask = nil;
     }
 
@@ -1224,6 +1299,13 @@ static void writeClippedRow(uint32_t *to, int count, const uint8_t *coverage,
         int end = i + 1;
 
         if (value == 0 || value == 255) {
+            // Eight bytes at a time across the long runs a rectangular clip leaves.
+            uint64_t run = value == 0 ? 0 : UINT64_MAX;
+            uint64_t next;
+
+            while (end + 8 <= count &&
+                   (memcpy(&next, coverage + end, 8), next == run))
+                end += 8;
             while (end < count && coverage[end] == value)
                 end++;
             if (value == 255)
