@@ -6,6 +6,7 @@
 #import "NSViewIntrinsicSize.h"
 #import <Foundation/NSException.h>
 #import <objc/runtime.h>
+#import <CoreFoundation/CoreFoundation.h>
 #include "third_party/kiwi/kiwi.h"
 #include <map>
 #include <set>
@@ -46,7 +47,7 @@ void DarlingLayoutInputsChanged(void) {
     __atomic_store_n(&sharedGeneration, __atomic_add_fetch(&layoutGeneration, 1, __ATOMIC_RELAXED), __ATOMIC_RELAXED);
 }
 
-// a window records its own changes, so that an animation in one window does not
+// A window records its own changes, so that an animation in one window does not
 // lay out the others again.
 void DarlingLayoutWindowInputsChanged(NSWindow *window) {
     if (window == nil) {
@@ -70,6 +71,9 @@ BOOL DarlingLayoutIsPlacing(NSView *view) {
 }
 
 namespace {
+// A window's display cycle is laying out views it draws right after.
+bool displayCycle = false;
+
 struct Geometry { kiwi::Variable x, y, width, height; };
 
 // Identifies a required constraint from one pass to the next: the NSLayoutConstraint it stands
@@ -135,13 +139,16 @@ public:
 
     bool busy = false;
 
-    // whether a move of the view, in the tree of the window whose root this engine
+    // Whether a move of the view, in the tree of the window whose root this engine
     // lays out, can change a layout result. It cannot when the last pass found that the view's geometry
     // does not matter (see findRelevant) and nothing changed since, as every change of what makes a
     // view relevant (constraints, layout flags, guides, the view tree) advances the generation.
     bool placementMatters(NSView *view, uint64_t generation) const {
         return generation != relevantGeneration || lastRelevant.count(view) != 0;
     }
+
+    // A layout was drawn unchecked and waits for the next pass to check it.
+    bool verificationPending() const { return verificationDeferred; }
 
     // Solves with the root held at its bounds and sets the frames of the views laid out with
     // constraints, and of layout guides.
@@ -185,6 +192,9 @@ private:
     // was last found to be the one by priority; empty when it was not.
     std::vector<std::pair<Key, double>> verifiedUnmet;
     int passesSinceVerified = 0;
+    // The layout was drawn by priority weights before being checked against the one by priority;
+    // the next pass checks it.
+    bool verificationDeferred = false;
     // The relevant views of the last pass over a window's whole tree, and the generation it was made at.
     std::set<NSView *> lastRelevant;
     uint64_t relevantGeneration = 0;
@@ -293,7 +303,7 @@ private:
         for (NSView *child in [view subviews]) collect(child);
     }
 
-    // an ancestor holds the constraints between a subtree's views and a guide it owns,
+    // An ancestor holds the constraints between a subtree's views and a guide it owns,
     // such as the window's content guide; those that only relate items of the subtree take part in its pass.
     void collectFromAncestors() {
         auto inSubtree = [&](id item) { return item == nil || seen.count(item); };
@@ -304,7 +314,7 @@ private:
                     [constraints addObject:constraint];
     }
 
-    // the views whose geometry can matter to the pass: the root, views laid out with
+    // The views whose geometry can matter to the pass: the root, views laid out with
     // constraints, the items of active constraints, the owners of layout guides, and their ancestors, which
     // hold them in place. Any other view only follows its superview by autoresizing, and nothing the pass
     // reads or sets depends on it, so it gets no constraints (a subtree of plain autoresizing views, such as
@@ -479,7 +489,7 @@ private:
                     rootSize.push_back(g.height == bounds.size.height);
                 }
             } else if (mode == LayoutMode && [[view window] contentView] == view && [view superview] != nil) {
-                // the window holds its content view at the content rect even when
+                // The window holds its content view at the content rect even when
                 // the view is laid out with constraints, so centring a subview in it moves the subview.
                 // Its size gives way, as the root's does, to required constraints of its content.
                 // Evidence: Microsoft AutoUpdate's notice window centres its stack this way.
@@ -549,7 +559,7 @@ private:
             generatedOrdinal = 1000;
             add((g.width == (double)target.width) | targetPriority);
             add((g.height == (double)target.height) | targetPriority);
-            // the root's alignment rect does not shrink below empty, so a view
+            // The root's alignment rect does not shrink below empty, so a view
             // with alignment insets fits to at least those insets. Evidence: macOS (Oriel
             // tests/appkit/NSImageViewSizing.m, f529a9cf3: a framed image view fits to 6 by 6).
             NSEdgeInsets insets = [root alignmentRectInsets];
@@ -559,6 +569,8 @@ private:
     }
 
     void solve() {
+        bool deferred = verificationDeferred;
+        verificationDeferred = false;
         build();
         if (reuseFromScratch()) return;
         // A conflict is resolved by the full rebuild, which breaks the constraints that come
@@ -580,6 +592,12 @@ private:
         std::vector<std::pair<Key, double>> unmet = higherPriorityUnmet();
         if (!verifiedUnmet.empty() && ++passesSinceVerified < 64 && sameUnmet(unmet, verifiedUnmet))
             return;
+        // A layout about to be drawn shows the weighted one at once; checking it, which solves
+        // from scratch, waits for the next pass, which corrects it when it differs.
+        if (mode == LayoutMode && displayCycle && !deferred) {
+            verificationDeferred = true;
+            return;
+        }
         std::vector<double> weighted = values();
         solveFromScratch();
         verifiedUnmet.clear();
@@ -799,7 +817,7 @@ private:
         NSMutableArray *keep = [NSMutableArray arrayWithCapacity:frames.size()];
         for (auto &entry : frames) [keep addObject:entry.first];
         for (auto &entry : frames) {
-            // a view is told only about a frame that changes. A view that rebuilds its
+            // A view is told only about a frame that changes. A view that rebuilds its
             // subviews whenever its frame is set changes the tree, which lays the window out again on the next
             // display cycle; setting the same frames again kept an idle window busy forever.
             // Test: tests/appkit-layout-unchanged-frames.m
@@ -906,7 +924,16 @@ void DarlingLayoutSubtree(NSView *root) {
     catch (const std::exception &error) {
         NSLog(@"Unable to simultaneously satisfy constraints: %s", error.what());
     }
+    // The check of a layout drawn unchecked runs once it is on screen.
+    if (!temporary && engine->verificationPending()) {
+        CFRunLoopPerformBlock(CFRunLoopGetMain(), kCFRunLoopCommonModes, ^{ [root setNeedsLayout:YES]; });
+        CFRunLoopWakeUp(CFRunLoopGetMain());
+    }
     if (temporary) delete engine;
+}
+
+void DarlingLayoutSetDisplayCycle(BOOL active) {
+    displayCycle = active;
 }
 
 NSSize DarlingLayoutPreferredSize(NSView *root, NSSize currentSize) {

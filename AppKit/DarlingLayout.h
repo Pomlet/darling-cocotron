@@ -6,6 +6,9 @@ extern "C" {
 // out with constraints. The solver is kept with the view, so a pass after a small change only
 // updates what changed.
 void DarlingLayoutSubtree(NSView *root);
+// Layout passes run while set lay out views drawn right after; checks that need a solve from
+// scratch then wait for the next pass.
+void DarlingLayoutSetDisplayCycle(BOOL active);
 // The smallest frame size of root that satisfies the constraints of its subtree;
 // no frame is changed.
 NSSize DarlingLayoutFittingSize(NSView *root);
@@ -29,7 +32,7 @@ void DarlingLayoutSetLastGeneration(NSView *root, DarlingLayoutKind kind, uint64
 // Whether the view is in a subtree whose frame a layout pass is setting: the frame changes that
 // result from it are not new input.
 BOOL DarlingLayoutIsPlacing(NSView *view);
-// whether moving the view (its frame origin, not its size) can change the result
+// Whether moving the view (its frame origin, not its size) can change the result
 // of a layout pass in its window. NO only for a view no constraint, layout guide or constrained
 // descendant depends on, as found by the last pass over the window's tree with nothing changed since.
 BOOL DarlingLayoutPlacementMatters(NSView *view);

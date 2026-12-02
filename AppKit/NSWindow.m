@@ -514,7 +514,7 @@ static void runPendingSourcesDuringDrag(NSTimeInterval budget) {
 - (void) _windowWasOrderedOut: (NSWindow *) window;
 @end
 
-// the guide of a titled window's content layout rect, owned by its frame view as on
+// The guide of a titled window's content layout rect, owned by its frame view as on
 // macOS, so it stays the same object when the content view is replaced. The window sets it; layout reads
 // it and places nothing on it.
 @interface _NSWindowContentLayoutGuide : NSLayoutGuide {
@@ -709,7 +709,7 @@ static NSString *menuBarStylePreference(void) {
     if (![NSWindow _usesInWindowMenuBar])
         return NO;
 
-    // the strip stands in for the screen's menu bar, so it sits above the
+    // The strip stands in for the screen's menu bar, so it sits above the
     // whole window, including a full-size content view and the title bar under it.
     return (styleMask & NSTitledWindowMask) != 0;
 }
@@ -1124,7 +1124,7 @@ static NSString *menuBarStylePreference(void) {
     return context;
 }
 
-// a new backing surface has none of the old pixels, so the whole window is drawn again.
+// A new backing surface has none of the old pixels, so the whole window is drawn again.
 // Evidence: Oriel tests/appkit/WindowExposePixels.m (baa243c43).
 - (void) platformWindowDidInvalidateCGContext: (CGWindow *) window {
     [NS_EXTRA(NSWindow, self)->_threadToContext removeAllObjects];
@@ -1402,7 +1402,7 @@ static NSString *menuBarStylePreference(void) {
     return _initialFirstResponder;
 }
 
-// unconditional, as a delegate may stop responding after it was registered: Microsoft Word's
+// Unconditional, as a delegate may stop responding after it was registered: Microsoft Word's
 // CUIDocumentShellWindowDelegate forwards to an inner delegate, and kept its stale registration otherwise.
 - (void) removeObserver: (NSNotificationName) name {
     [[NSNotificationCenter defaultCenter] removeObserver: [self delegate]
@@ -1475,7 +1475,7 @@ static NSString *menuBarStylePreference(void) {
             {NSWindowWillMoveNotification, @selector(windowWillMove:)},
             {nil, NULL}};
 
-    // each weak load autoreleases the delegate; drain those here so that
+    // Each weak load autoreleases the delegate; drain those here so that
     // releasing the delegate right after setting it still deallocates it.
     @autoreleasepool {
         if ([self delegate] != nil) {
@@ -1904,7 +1904,7 @@ static NSString *menuBarStylePreference(void) {
     return NS_EXTRA(NSWindow, self)->_contentViewController;
 }
 
-// the window takes the size of the controller's view; removing the controller installs a
+// The window takes the size of the controller's view; removing the controller installs a
 // plain content view of the same frame, and installing another content view removes the controller.
 // Evidence: macOS (Oriel tests/appkit/WindowContentController.m, ce7c55b63).
 - (void) setContentViewController: (NSViewController *) controller {
@@ -2670,7 +2670,7 @@ static NSString *menuBarStylePreference(void) {
     return result;
 }
 
-// where the window holds its content view, in its frame view, also when the
+// Where the window holds its content view, in its frame view, also when the
 // content view is laid out with constraints. Used by DarlingLayout.
 - (NSRect) _contentViewFrame {
     return contentRectInFrame(self, (NSRect) {NSZeroPoint, _frame.size});
@@ -3196,7 +3196,7 @@ static NSRect constrainRectToScreen(NSRect rect, NSScreen *screen) {
         return;
     }
 
-    // cleared before the pass, so views marked for display while it runs
+    // Cleared before the pass, so views marked for display while it runs
     // schedule another one. Test: tests/appkit-window-invalidation-during-display.m
     [self setViewsNeedDisplay: NO];
 
@@ -3250,7 +3250,7 @@ static NSRect constrainRectToScreen(NSRect rect, NSScreen *screen) {
         return;
     }
 
-    // the window system can give the window another size than the one asked for (a window
+    // The window system can give the window another size than the one asked for (a window
     // taller than the screen). Asking again gets the same answer and resizes the views once more, which can
     // change the tree and ask for another fit, on every display cycle. A size the window system answered with
     // the current one is not asked for again until the constraints or the window's size change.
@@ -3285,7 +3285,12 @@ static NSRect constrainRectToScreen(NSRect rect, NSScreen *screen) {
 - (void) _layoutAndDisplayIfNeeded {
     if ([self isVisible] && ![self isMiniaturized]) {
         [self _fitContentSizeToConstraints];
-        [_backgroundView _layoutSubtreeIfNeeded];
+        DarlingLayoutSetDisplayCycle(YES);
+        @try {
+            [_backgroundView _layoutSubtreeIfNeeded];
+        } @finally {
+            DarlingLayoutSetDisplayCycle(NO);
+        }
     }
     [self displayIfNeeded];
 }
@@ -4767,7 +4772,7 @@ static const NSTimeInterval FullScreenConfirmationTimeout = 3.0;
 // -viewWillDisappear before the window is shown or hidden, and the matching
 // -viewDid... call after, which the caller sends with
 // +[NSViewController _didPerformAppearanceTransitions:].
-// a controller whose view a -viewWill... callback inserts hears both calls too, so the
+// A controller whose view a -viewWill... callback inserts hears both calls too, so the
 // views are collected again until no callback adds one. Evidence: macOS (Oriel
 // tests/appkit/ViewControllerAppearance.m, 868936356).
 - (NSArray *) _willChangeViewAppearanceForVisible: (BOOL) visible {
@@ -5004,7 +5009,7 @@ static const NSTimeInterval FullScreenConfirmationTimeout = 3.0;
 - (void) platformWindowActivated: (CGWindow *) window
                  displayIfNeeded: (BOOL) displayIfNeeded
 {
-    // the focus that a window gets while the application launches does not make it key or
+    // The focus that a window gets while the application launches does not make it key or
     // the application active; that happens when launching ends (-[NSApplication _activateAfterLaunching]).
     if ([NSApp _isLaunchActivationPending]) {
         NS_EXTRA(NSWindow, self)->_isActive = YES;
