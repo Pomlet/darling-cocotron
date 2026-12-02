@@ -43,14 +43,17 @@ typedef NS_OPTIONS(NSUInteger, NSCollectionViewScrollPosition) {
     NSCollectionViewScrollPositionNearestVerticalEdge = 1 << 8,
 };
 
+typedef NSString *NSCollectionViewSupplementaryElementKind NS_SWIFT_BRIDGED_TYPEDEF;
+
+NS_ASSUME_NONNULL_BEGIN
 @protocol NSCollectionViewDataSource <NSObject>
 - (NSInteger)collectionView:(NSCollectionView *)view numberOfItemsInSection:(NSInteger)section;
 - (NSCollectionViewItem *)collectionView:(NSCollectionView *)view itemForRepresentedObjectAtIndexPath:(NSIndexPath *)path;
 @optional
 - (NSInteger)numberOfSectionsInCollectionView:(NSCollectionView *)view;
+- (NSView *)collectionView:(NSCollectionView *)view viewForSupplementaryElementOfKind:(NSCollectionViewSupplementaryElementKind)kind atIndexPath:(NSIndexPath *)path;
 @end
-
-typedef NSString *NSCollectionViewSupplementaryElementKind NS_SWIFT_BRIDGED_TYPEDEF;
+NS_ASSUME_NONNULL_END
 
 @interface NSCollectionView : NSView <NSDraggingSource> {
     NSArray *_content;
