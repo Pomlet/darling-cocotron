@@ -25,6 +25,10 @@
 }
 @end
 
+// The base class of the selection decorations a scrubber draws.
+@interface NSScrubberSelectionView : NSScrubberArrangedView
+@end
+
 @interface NSScrubberItemView : NSScrubberArrangedView {
     NS_LEGACY_IVAR_PAD(_NSScrubberItemViewReserved, 32)
 }
