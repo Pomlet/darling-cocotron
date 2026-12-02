@@ -84,7 +84,9 @@ typedef NS_ENUM(NSInteger, NSPrintRenderingQuality) {
 
 - (NSView *) view;
 - (NSPrintInfo *) printInfo;
+- (void) setPrintInfo: (NSPrintInfo *) printInfo;
 - (NSPrintPanel *) printPanel;
+- (void) setPrintPanel: (NSPrintPanel *) printPanel;
 - (BOOL) showsPrintPanel;
 - (void) setShowsPrintPanel: (BOOL) flag;
 
