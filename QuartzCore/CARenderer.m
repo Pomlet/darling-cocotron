@@ -469,10 +469,19 @@ static CGRect interpolateRectInLayerKey(CALayer *layer, NSString *key,
     return CGRectMake(0, 0, 0, 0);
 }
 
-// the software layer renderer (CALayerRendering.m) samples
+// The software layer renderer (CALayerRendering.m) samples
 // the same animated values the GL renderer draws with.
 CALayerFrameValues CARendererSampleLayer(CALayer *layer, CFTimeInterval time) {
     CALayerFrameValues values;
+
+    if (!CALayerHasAnimations(layer)) {
+        values.anchorPoint = layer.anchorPoint;
+        values.position = layer.position;
+        values.bounds = layer.bounds;
+        values.opacity = layer.opacity;
+        values.contentsRect = layer.contentsRect;
+        return values;
+    }
 
     values.anchorPoint = interpolatePointInLayerKey(layer, @"anchorPoint", time);
     values.position = interpolatePointInLayerKey(layer, @"position", time);
@@ -686,10 +695,10 @@ static void roundedRectOutline(CGRect r, CGFloat radius, BOOL continuous,
     }
 }
 
-// the outline the GL renderer fills, as a path, so that
+// The outline the GL renderer fills, as a path, so that
 // software-rendered corners match (continuous curves, maskedCorners).
 CGPathRef CARendererCreateRoundedRectPath(CALayer *layer, CGRect rect, CGFloat radius) {
-    // without a rounded corner the outline is the rectangle itself, as a rectangle path: a clip
+    // Without a rounded corner the outline is the rectangle itself, as a rectangle path: a clip
     // to it then only narrows where drawing goes instead of building a mask that slows down every later draw.
     // Test: tests/quartzcore/MasksToBoundsClip.m
     if (!(radius > 0) || (layer.maskedCorners & (kCALayerMinXMinYCorner | kCALayerMaxXMinYCorner |

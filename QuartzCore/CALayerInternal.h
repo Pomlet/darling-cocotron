@@ -73,7 +73,7 @@
             topRowFirst: (BOOL) topRowFirst;
 @end
 
-// what a renderer draws a layer with at a given time: the
+// What a renderer draws a layer with at a given time: the
 // model values, or the ones its running animations give at that time.
 typedef struct {
     CGPoint anchorPoint;
@@ -83,20 +83,23 @@ typedef struct {
     CGRect contentsRect;
 } CALayerFrameValues;
 
+// Whether the layer has animations, which renderers sample its values from.
+BOOL CALayerHasAnimations(CALayer *layer);
+
 CALayerFrameValues CARendererSampleLayer(CALayer *layer, CFTimeInterval time);
 // Where contents of the given size (in points) go in rect for a contentsGravity.
 CGRect CARendererContentsRectForGravity(NSString *gravity, CGRect rect, CGSize size);
 // The rounded outline of rect for the layer's cornerCurve and maskedCorners.
 CGPathRef CARendererCreateRoundedRectPath(CALayer *layer, CGRect rect, CGFloat radius);
 
-// draws the tree of layer into context, in layer's own
+// Draws the tree of layer into context, in layer's own
 // coordinates (see CALayerRendering.m). An opacity of NAN uses the layer's own.
 // A NULL time lays out and displays the tree, then draws the model values.
 void CALayerRenderTreeInContext(CALayer *layer, CGContextRef context, CGFloat opacity,
                                 const CFTimeInterval *time, NSArray *excludedLayers);
 
 @interface CARenderer (Internal)
-// lays out and displays the tree as -render does first, for
+// Lays out and displays the tree as -render does first, for
 // callers that must see every layer's new contents before drawing it.
 - (void) _prepareLayerTree;
 // Clear to transparent rather than opaque black before drawing, for frames

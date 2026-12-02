@@ -17,7 +17,7 @@
  * along with Darling.  If not, see <http://www.gnu.org/licenses/>.
  */
 
-// draws a layer tree into a CoreGraphics context, for
+// Draws a layer tree into a CoreGraphics context, for
 // -[CALayer renderInContext:] and for software layer contexts, which composite
 // layer-backed views into the window's own bitmap. It follows CARenderer's
 // geometry: a layer's background, contents and border lie in its bounds, in its
@@ -194,6 +194,33 @@ static void placeSublayer(CGContextRef context, CALayer *child, const CALayerFra
     }
 }
 
+// The rect a sublayer draws within, in its superlayer's coordinates: its frame, or CGRectInfinite
+// when its sublayers or contents can draw outside it.
+static CGRect drawnFrame(CALayer *child, const CALayerFrameValues *values) {
+    if (!child.masksToBounds || [child isKindOfClass: [CATransformLayer class]]) {
+        if ([child.sublayers count] != 0)
+            return CGRectInfinite;
+
+        // Shape layers and layer hosts give contents of their own extent.
+        static IMP plainContents;
+        if (plainContents == NULL)
+            plainContents = [CALayer instanceMethodForSelector: @selector(_contentsForRendering:)];
+        if ([child methodForSelector: @selector(_contentsForRendering:)] != plainContents)
+            return CGRectInfinite;
+
+        NSString *gravity = child.contentsGravity;
+        if (child.contents != nil && ![gravity isEqualToString: kCAGravityResize] &&
+            ![gravity isEqualToString: kCAGravityResizeAspect])
+            return CGRectInfinite;
+    }
+
+    CGRect bounds = values->bounds;
+    CGRect frame = CGRectMake(-values->anchorPoint.x * bounds.size.width, -values->anchorPoint.y * bounds.size.height,
+                              bounds.size.width, bounds.size.height);
+    frame = CGRectApplyAffineTransform(frame, CATransform3DGetAffineTransform(child.transform));
+    return CGRectOffset(frame, values->position.x, values->position.y);
+}
+
 static void renderLayer(CALayer *layer, CGContextRef context, const CALayerFrameValues *values,
                         CGFloat alpha, const CALayerRenderPass *pass)
 {
@@ -246,12 +273,19 @@ static void renderLayer(CALayer *layer, CGContextRef context, const CALayerFrame
                 CGContextTranslateCTM(context, -anchorX, -anchorY);
             }
 
+            // Sublayers outside the clip draw nothing. A context without bounds has no box.
+            CGRect clip = [children count] != 0 ? CGContextGetClipBoundingBox(context) : CGRectNull;
+            if (CGRectEqualToRect(clip, CGRectZero))
+                clip = CGRectInfinite;
+
             for (CALayer *child in children) {
                 if (pass->excludedLayers != nil &&
                     [pass->excludedLayers indexOfObjectIdenticalTo: child] != NSNotFound)
                     continue;
 
                 CALayerFrameValues childValues = layerValues(child, pass);
+                if (!CGRectIntersectsRect(drawnFrame(child, &childValues), clip))
+                    continue;
                 CGContextSaveGState(context);
                 placeSublayer(context, child, &childValues);
                 renderLayer(child, context, &childValues, alpha, pass);

@@ -74,7 +74,7 @@ NSString *const CAToneMapModeIfSupported = @"ifSupported";
                                 withObject: context];
     [NS_EXTRA(CALayer, self)->_mask _setContext: context];
 
-    // animations added before the layer was in a drawn tree
+    // Animations added before the layer was in a drawn tree
     // run from when it joins one.
     if (adopted && [NS_EXTRA(CALayer, self)->_animations count] != 0)
         [context startTimerIfNeeded];
@@ -165,7 +165,7 @@ NSString *const CAToneMapModeIfSupported = @"ifSupported";
 - (void) setAnchorPoint: (CGPoint) value {
     BOOL changed = !CGPointEqualToPoint(NS_EXTRA(CALayer, self)->_anchorPoint, value);
     NS_EXTRA(CALayer, self)->_anchorPoint = value;
-    // the tree is drawn again only when something asks.
+    // The tree is drawn again only when something asks.
     if (changed)
         [NS_EXTRA(CALayer, self)->_context startTimerIfNeeded];
 }
@@ -1446,7 +1446,7 @@ static void replaceColor(CGColorRef *slot, CGColorRef value) {
         return;
     }
 
-    // the bitmap has contentsScale pixels per point, which
+    // The bitmap has contentsScale pixels per point, which
     // is what the renderers assume when they place the contents. Unusable
     // geometry draws nothing rather than a bitmap of an undefined size.
     CGRect bounds = NS_EXTRA(CALayer, self)->_bounds;
@@ -1779,7 +1779,7 @@ static CFTimeInterval layerTimeFromAbsolute(CALayer *layer, CFTimeInterval time)
     NS_EXTRA(CALayer, self)->_needsDisplayOnBoundsChange = value;
 }
 
-// see CALayerRendering.m.
+// See CALayerRendering.m.
 - (void) renderInContext: (CGContextRef) context {
     CALayerRenderTreeInContext(self, context, NAN, NULL, nil);
 }
@@ -1836,7 +1836,11 @@ static CFTimeInterval layerTimeFromAbsolute(CALayer *layer, CFTimeInterval time)
     return [NS_EXTRA(CALayer, self)->_animations objectForKey: key];
 }
 
-// without the animation the layer shows its model values,
+BOOL CALayerHasAnimations(CALayer *layer) {
+    return [NS_EXTRA(CALayer, layer)->_animations count] != 0;
+}
+
+// Without the animation the layer shows its model values,
 // which need a frame.
 - (void) removeAllAnimations {
     BOOL changed = [NS_EXTRA(CALayer, self)->_animations count] != 0;
