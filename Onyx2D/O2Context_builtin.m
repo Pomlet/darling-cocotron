@@ -579,18 +579,19 @@ static int O2CompareLongs(const void *a, const void *b) {
     return (x > y) - (x < y);
 }
 
-/* A path made only of closed axis-aligned rectangles, such as the rectangles a
-   view redraws, is applied to the mask row by row without rasterizing it. With
-   whole-pixel corners every pixel is covered fully or not at all: it stays when
-   the windings of the rectangles over it add up to nonzero (odd, with the
-   even-odd rule), and is cleared otherwise. Rectangles with fractional corners,
-   as a backing scale leaves them, must not overlap; each pixel then keeps the
-   exact share of its area they cover. Returns NO, with the mask untouched, for
-   any other path.
-   Test: tests/onyx2d-clip-to-rects.m */
-static BOOL O2ClipMaskToDeviceRects(uint8_t *bytes, size_t bytesPerRow, long x0,
-                                    long y0, long x1, long y1, O2Path *path,
-                                    BOOL evenOdd)
+#define O2DeviceRectsMax 256
+
+// A rectangle of a clip path within the clipped area, with its turn direction.
+typedef struct {
+    double minX, minY, maxX, maxY;
+    int winding;
+} O2DeviceRect;
+
+/* Reads a path made only of closed axis-aligned rectangles, such as the
+   rectangles a view redraws, into rects clamped to the area. Returns their
+   count, and whether every corner is a whole pixel, or 0 for any other path. */
+static size_t O2DeviceRectsFromPath(O2Path *path, long x0, long y0, long x1,
+                                    long y1, O2DeviceRect *rects, BOOL *whole)
 {
     size_t elementCount = O2PathNumberOfElements(path);
     const unsigned char *elements = O2PathElements(path);
@@ -598,14 +599,10 @@ static BOOL O2ClipMaskToDeviceRects(uint8_t *bytes, size_t bytesPerRow, long x0,
     size_t count = elementCount / 5;
 
     if (count == 0 || count * 5 != elementCount ||
-        O2PathNumberOfPoints(path) != count * 4 || count > 256)
-        return NO;
+        O2PathNumberOfPoints(path) != count * 4 || count > O2DeviceRectsMax)
+        return 0;
 
-    struct {
-        double minX, minY, maxX, maxY;
-        int winding;
-    } rects[count];
-    BOOL whole = YES;
+    *whole = YES;
 
     for (size_t i = 0; i < count; i++) {
         const unsigned char *e = elements + i * 5;
@@ -616,7 +613,7 @@ static BOOL O2ClipMaskToDeviceRects(uint8_t *bytes, size_t bytesPerRow, long x0,
             e[2] != kO2PathElementAddLineToPoint ||
             e[3] != kO2PathElementAddLineToPoint ||
             e[4] != kO2PathElementCloseSubpath)
-            return NO;
+            return 0;
 
         BOOL horizontalFirst = p[0].y == p[1].y && p[1].x == p[2].x &&
                                p[2].y == p[3].y && p[3].x == p[0].x;
@@ -624,12 +621,12 @@ static BOOL O2ClipMaskToDeviceRects(uint8_t *bytes, size_t bytesPerRow, long x0,
                              p[2].x == p[3].x && p[3].y == p[0].y;
 
         if (!horizontalFirst && !verticalFirst)
-            return NO;
+            return 0;
         for (int j = 0; j < 4; j += 2) {
             if (!(fabs(p[j].x) < 1e7 && fabs(p[j].y) < 1e7))
-                return NO;
+                return 0;
             if (p[j].x != floor(p[j].x) || p[j].y != floor(p[j].y))
-                whole = NO;
+                *whole = NO;
         }
 
         O2Float turn = (p[1].x - p[0].x) * (p[2].y - p[1].y) -
@@ -645,15 +642,78 @@ static BOOL O2ClipMaskToDeviceRects(uint8_t *bytes, size_t bytesPerRow, long x0,
     }
 
     // Overlapping fractional rectangles would need their union's coverage.
-    for (size_t i = 0; !whole && i < count; i++) {
+    for (size_t i = 0; !*whole && i < count; i++) {
         for (size_t j = i + 1; rects[i].winding != 0 && j < count; j++) {
             if (rects[j].winding != 0 && rects[i].minX < rects[j].maxX &&
                 rects[j].minX < rects[i].maxX && rects[i].minY < rects[j].maxY &&
                 rects[j].minY < rects[i].maxY)
+                return 0;
+        }
+    }
+    return count;
+}
+
+// Whether a pixel with these windings is inside the clip.
+static BOOL O2DeviceRectsKeep(int winding, BOOL evenOdd) {
+    return evenOdd ? (winding & 1) != 0 : winding != 0;
+}
+
+/* Whether whole-pixel rectangles keep every pixel of the area, as one
+   rectangle drawn several times over it does, so that they clip nothing the
+   area does not. Walks the corners of their union: at each corner that lies
+   inside the area, the windings around it must keep the pixel there. */
+static BOOL O2DeviceRectsKeepArea(const O2DeviceRect *rects, size_t count,
+                                  long x0, long y0, long x1, long y1,
+                                  BOOL evenOdd)
+{
+    long xs[2 * count + 1], ys[2 * count + 1];
+    size_t xCount = 0, yCount = 0;
+
+    xs[xCount++] = x0;
+    ys[yCount++] = y0;
+    for (size_t i = 0; i < count; i++) {
+        if (rects[i].winding == 0)
+            continue;
+        if (rects[i].minX > x0 && rects[i].minX < x1)
+            xs[xCount++] = rects[i].minX;
+        if (rects[i].maxX > x0 && rects[i].maxX < x1)
+            xs[xCount++] = rects[i].maxX;
+        if (rects[i].minY > y0 && rects[i].minY < y1)
+            ys[yCount++] = rects[i].minY;
+        if (rects[i].maxY > y0 && rects[i].maxY < y1)
+            ys[yCount++] = rects[i].maxY;
+    }
+
+    // Each cell between consecutive edges has one winding; its top left pixel
+    // stands for it.
+    for (size_t row = 0; row < yCount; row++) {
+        for (size_t column = 0; column < xCount; column++) {
+            int winding = 0;
+
+            for (size_t i = 0; i < count; i++) {
+                if (xs[column] >= rects[i].minX && xs[column] < rects[i].maxX &&
+                    ys[row] >= rects[i].minY && ys[row] < rects[i].maxY)
+                    winding += rects[i].winding;
+            }
+            if (!O2DeviceRectsKeep(winding, evenOdd))
                 return NO;
         }
     }
+    return YES;
+}
 
+/* Rectangles from O2DeviceRectsFromPath are applied to the mask row by row
+   without rasterizing them. With whole-pixel corners every pixel is covered
+   fully or not at all: it stays when the windings of the rectangles over it
+   add up to nonzero (odd, with the even-odd rule), and is cleared otherwise.
+   Rectangles with fractional corners, as a backing scale leaves them, do not
+   overlap; each pixel then keeps the exact share of its area they cover.
+   Test: tests/onyx2d-clip-to-rects.m */
+static void O2ClipMaskToDeviceRects(uint8_t *bytes, size_t bytesPerRow, long x0,
+                                    long y0, long x1, long y1,
+                                    const O2DeviceRect *rects, size_t count,
+                                    BOOL whole, BOOL evenOdd)
+{
     // Rows between two consecutive rectangle edges keep the same pixels, so
     // which ones is worked out once per band of them. A fractional edge gets
     // a band of the one row it crosses.
@@ -692,7 +752,7 @@ static BOOL O2ClipMaskToDeviceRects(uint8_t *bytes, size_t bytesPerRow, long x0,
                     winding[x - x0] += rects[i].winding;
             }
             for (long x = 0; x < x1 - x0; x++)
-                keep[x] = (evenOdd ? (winding[x] & 1) == 0 : winding[x] == 0) ? 0 : 0xFF;
+                keep[x] = O2DeviceRectsKeep(winding[x], evenOdd) ? 0xFF : 0;
             for (long y = top; y < bottom; y++) {
                 uint8_t *line = bytes + y * bytesPerRow + x0;
 
@@ -720,7 +780,6 @@ static BOOL O2ClipMaskToDeviceRects(uint8_t *bytes, size_t bytesPerRow, long x0,
                 line[x] = (line[x] * (unsigned) keep[x] + 127) / 255;
         }
     }
-    return YES;
 }
 
 /* Clipping to a path keeps the area the path covers, with the coverage of its
@@ -751,6 +810,16 @@ ONYX2D_STATIC BOOL O2ContextClipToPathShape(O2Context_builtin *self,
     if (boxWidth <= 0 || boxHeight <= 0)
         return YES;
 
+    O2DeviceRect rects[O2DeviceRectsMax];
+    BOOL whole;
+    size_t count = O2DeviceRectsFromPath(path, x0, y0, x1, y1, rects, &whole);
+
+    // The viewport already keeps only the area. The check costs the cube of
+    // the count, which few rectangles keep small.
+    if (count > 0 && count <= 32 && whole &&
+        O2DeviceRectsKeepArea(rects, count, x0, y0, x1, y1, evenOdd))
+        return YES;
+
     // Everything outside the area is clipped away.
     O2Surface *mask = O2ContextClipMaskForWriting(self, x0, y0, x1, y1);
 
@@ -762,8 +831,11 @@ ONYX2D_STATIC BOOL O2ContextClipToPathShape(O2Context_builtin *self,
     uint8_t *bytes = O2SurfaceGetPixelBytes(mask);
     size_t bytesPerRow = O2SurfaceGetBytesPerRow(mask);
 
-    if (O2ClipMaskToDeviceRects(bytes, bytesPerRow, x0, y0, x1, y1, path, evenOdd))
+    if (count > 0) {
+        O2ClipMaskToDeviceRects(bytes, bytesPerRow, x0, y0, x1, y1, rects,
+                                count, whole, evenOdd);
         return YES;
+    }
 
     // Coverage of the path, rendered white on black by the context's own
     // anti-aliasing rasterizer into a surface of the area's size, which

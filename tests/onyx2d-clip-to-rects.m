@@ -5,7 +5,7 @@
 */
 // Oriel contract: a clip path keeps its orientation, and clipping to several rectangles keeps exactly the pixels the rectangles cover
 // under the nonzero rule (their union, minus where opposite windings cancel) or the even-odd rule, also
-// under a scaling CTM and nested in another clip, and it costs less than rasterizing the same area as a
+// under a scaling CTM and nested in another clip, also when they cover their bounds, and it costs less than rasterizing the same area as a
 // general path. A view redrawing more than one rectangle clips to them at every level of the view tree.
 // Prints BENCH lines (informational), then PASS or FAIL.
 #import <Foundation/Foundation.h>
@@ -138,6 +138,58 @@ int main(void)
             return (inside(a, x, y) || inside(c, x, y)) && (inside(cutA, x, y) || inside(cutB, x, y));
         });
         CGContextRelease(context);
+
+        // Rectangles that cover their whole bounds clip only to them.
+        context = makeContext();
+        CGRect repeated[] = {a, a, a};
+        CGContextClipToRects(context, repeated, 3);
+        checkClip("one rectangle repeated", context, ^BOOL(int x, int y) { return inside(a, x, y); });
+        CGContextRelease(context);
+
+        context = makeContext();
+        CGContextAddRect(context, a);
+        CGContextAddRect(context, a);
+        CGContextEOClip(context);
+        checkClip("one rectangle twice, even-odd", context, ^BOOL(int x, int y) { return NO; });
+        CGContextRelease(context);
+
+        context = makeContext();
+        CGContextAddRect(context, a);
+        addReversedRect(context, a);
+        CGContextClip(context);
+        checkClip("one rectangle cancelled by its reverse", context, ^BOOL(int x, int y) { return NO; });
+        CGContextRelease(context);
+
+        context = makeContext();
+        CGRect tiles[] = {CGRectMake(10, 10, 12, 20), CGRectMake(22, 10, 18, 7), CGRectMake(22, 17, 18, 13)};
+        CGContextClipToRects(context, tiles, 3);
+        checkClip("tiles of one rectangle", context, ^BOOL(int x, int y) { return inside(a, x, y); });
+        CGContextRelease(context);
+
+        // Covering rectangles keep an earlier path clip as it is.
+        CGContextRef alone = makeContext(), covered = makeContext();
+        CGRect covering[] = {CGRectMake(0, 0, 100, 100), CGRectMake(0, 0, 100, 100)};
+        for (int i = 0; i < 2; i++) {
+            context = i == 0 ? alone : covered;
+            CGContextMoveToPoint(context, 0, 0);
+            CGContextAddLineToPoint(context, 100, 0);
+            CGContextAddLineToPoint(context, 0, 100);
+            CGContextClosePath(context);
+            CGContextClip(context);
+            if (i == 1)
+                CGContextClipToRects(context, covering, 2);
+            CGContextFillRect(context, CGRectMake(0, 0, size, size));
+        }
+        int differ = 0;
+        for (int y = 0; y < size; y++)
+            for (int x = 0; x < size; x++)
+                differ += alphaAt(alone, x, y) != alphaAt(covered, x, y);
+        if (differ) {
+            failures++;
+            printf("FAIL: covering rectangles change %d pixels of a path clip\n", differ);
+        }
+        CGContextRelease(alone);
+        CGContextRelease(covered);
 
         // Half-pixel edges keep their partial coverage.
         context = makeContext();
