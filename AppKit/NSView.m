@@ -3905,8 +3905,10 @@ static __thread NSView *softwareDisplayRoot;
 static char layerFocusKey;
 
 // A layer's contents image made by -unlockFocus shares the pixels of the bitmap context the
-// view drew into instead of copying them; the image keeps that context alive and nothing draws into it again.
-// The next -lockFocus copies those pixels into a new bitmap. Test: tests/appkit/LayerFocusPixels.m
+// view drew into instead of copying them, and keeps that context alive; the key tags it with the context.
+// The next -lockFocus draws into that context again when nothing else holds either of them, and
+// otherwise copies the pixels into a new bitmap, so an image someone kept never changes.
+// Test: tests/appkit/LayerFocusPixels.m
 static char layerSnapshotKey;
 
 // Set while -display redraws and clears all of a layer, so -lockFocus starts it from a clear
@@ -3933,7 +3935,7 @@ static CGImageRef createLayerSnapshot(CGContextRef context) {
 
     CGDataProviderRelease(provider);
     if (image != NULL)
-        objc_setAssociatedObject((id) image, &layerSnapshotKey, (id) kCFBooleanTrue, OBJC_ASSOCIATION_ASSIGN);
+        objc_setAssociatedObject((id) image, &layerSnapshotKey, (id) context, OBJC_ASSOCIATION_ASSIGN);
     return image;
 }
 
@@ -3960,22 +3962,31 @@ static CGImageRef createLayerSnapshot(CGContextRef context) {
                 image = (CGImageRef) previous;
             if (layerFocusRedrawsAll)
                 image = NULL;
-            const void *previousPixels = NULL;
-            if (image != NULL && objc_getAssociatedObject(previous, &layerSnapshotKey) != nil &&
-                CGImageGetBytesPerRow(image) == bytesPerRow)
-                previousPixels = [(O2Image *) image directBytes];
-            void *pixels = NULL;
-            if (pixelsWide > 0 && pixelsHigh > 0)
-                pixels = previousPixels != NULL ? malloc(bytesPerRow * pixelsHigh)
-                                                : calloc(pixelsHigh, bytesPerRow);
-            if (pixels != NULL && previousPixels != NULL)
-                memcpy(pixels, previousPixels, bytesPerRow * pixelsHigh);
-            CGContextRef graphicsPort = CGBitmapContextCreateWithData(
-                    pixels, pixelsWide, pixelsHigh, 8, bytesPerRow, colorSpace,
-                    kCGImageAlphaPremultipliedFirst | kCGBitmapByteOrder32Host,
-                    pixels != NULL ? releaseLayerPixels : NULL, NULL);
-            if (graphicsPort != NULL && image != NULL && (pixels == NULL || previousPixels == NULL))
-                CGContextDrawImage(graphicsPort, CGRectMake(0, 0, pixelsWide, pixelsHigh), image);
+            CGContextRef snapshotContext = NULL;
+            if (image != NULL && CGImageGetBytesPerRow(image) == bytesPerRow)
+                snapshotContext = (CGContextRef) objc_getAssociatedObject(previous, &layerSnapshotKey);
+
+            // Only the layer holds the image, and only the image the context.
+            CGContextRef graphicsPort = NULL;
+            if (snapshotContext != NULL && CFGetRetainCount(previous) == 1 &&
+                CFGetRetainCount(snapshotContext) == 1)
+                graphicsPort = CGContextRetain(snapshotContext);
+
+            if (graphicsPort == NULL) {
+                const void *previousPixels = snapshotContext != NULL ? [(O2Image *) image directBytes] : NULL;
+                void *pixels = NULL;
+                if (pixelsWide > 0 && pixelsHigh > 0)
+                    pixels = previousPixels != NULL ? malloc(bytesPerRow * pixelsHigh)
+                                                    : calloc(pixelsHigh, bytesPerRow);
+                if (pixels != NULL && previousPixels != NULL)
+                    memcpy(pixels, previousPixels, bytesPerRow * pixelsHigh);
+                graphicsPort = CGBitmapContextCreateWithData(
+                        pixels, pixelsWide, pixelsHigh, 8, bytesPerRow, colorSpace,
+                        kCGImageAlphaPremultipliedFirst | kCGBitmapByteOrder32Host,
+                        pixels != NULL ? releaseLayerPixels : NULL, NULL);
+                if (graphicsPort != NULL && image != NULL && (pixels == NULL || previousPixels == NULL))
+                    CGContextDrawImage(graphicsPort, CGRectMake(0, 0, pixelsWide, pixelsHigh), image);
+            }
             context = [NSGraphicsContext
                     graphicsContextWithGraphicsPort: graphicsPort
                                             flipped: NO];
