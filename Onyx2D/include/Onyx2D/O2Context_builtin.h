@@ -82,11 +82,17 @@ typedef struct {
     O2InterpolationQuality interpolationQuality;
 } O2ClipRealization;
 
+// The device pixels a clip mask may keep; it is zero outside them.
+typedef struct {
+    long x0, y0, x1, y1;
+} O2ClipMaskBounds;
+
 // a clip realized earlier, kept so that restoring a
 // state with a masked clip need not rasterize it again.
 typedef struct {
     NSArray *phases;
     O2Surface *mask;
+    O2ClipMaskBounds maskBounds;
     int vpx, vpy, vpwidth, vpheight;
     O2ClipRealization realization;
 } O2SavedClip;
@@ -97,6 +103,7 @@ typedef struct {
     // Coverage (8-bit gray, one byte per device pixel) left by clipping to masks;
     // nil while no mask clips the context.
     O2Surface *_clipMask;
+    O2ClipMaskBounds _clipMaskBounds;
     // the clip phases _clipMask and the viewport were
     // last realized from, and under what; nil when they must be realized
     // again.

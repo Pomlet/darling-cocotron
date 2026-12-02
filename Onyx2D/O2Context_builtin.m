@@ -430,31 +430,78 @@ static BOOL O2ContextSavedClipsShareMask(O2Context_builtin *self,
     return NO;
 }
 
-// the clip mask a new clip is multiplied into, created
-// fully open the first time, and copied first while a saved clip shares
-// it; nil when it cannot be allocated.
-static O2Surface *O2ContextClipMaskForWriting(O2Context_builtin *self) {
+/* The clip mask a new clip of the given box is multiplied into, zero outside
+   the box: created open inside it the first time, and copied first while a
+   saved clip shares it. Only the mask's bounds, outside which it is zero, are
+   written or copied. Returns nil when it cannot be allocated. */
+static O2Surface *O2ContextClipMaskForWriting(O2Context_builtin *self, long x0,
+                                              long y0, long x1, long y1)
+{
     size_t width = O2ImageGetWidth(self->_surface);
     size_t height = O2ImageGetHeight(self->_surface);
 
-    if (self->_clipMask == nil && width != 0 && height != 0) {
+    if (width == 0 || height == 0)
+        return nil;
+
+    O2ClipMaskBounds old = self->_clipMaskBounds;
+    O2ClipMaskBounds box = {x0, y0, MAX(x0, x1), MAX(y0, y1)};
+
+    if (self->_clipMask == nil) {
+        old = (O2ClipMaskBounds){0, 0, (long) width, (long) height};
         self->_clipMask = O2ContextCreateClipMask(width, height);
-        if (self->_clipMask != nil)
-            memset(O2SurfaceGetPixelBytes(self->_clipMask), 0xFF,
-                   O2SurfaceGetBytesPerRow(self->_clipMask) * height);
-    } else if (self->_clipMask != nil &&
-               O2ContextSavedClipsShareMask(self, self->_clipMask))
-    {
+        if (self->_clipMask == nil)
+            return nil;
+
+        uint8_t *bytes = O2SurfaceGetPixelBytes(self->_clipMask);
+        size_t bytesPerRow = O2SurfaceGetBytesPerRow(self->_clipMask);
+
+        for (long y = box.y0; y < box.y1; y++)
+            memset(bytes + y * bytesPerRow + box.x0, 0xFF, box.x1 - box.x0);
+        self->_clipMaskBounds = box;
+        return self->_clipMask;
+    }
+
+    O2ClipMaskBounds kept = {MAX(old.x0, box.x0), MAX(old.y0, box.y0),
+                             MIN(old.x1, box.x1), MIN(old.y1, box.y1)};
+
+    if (kept.x1 < kept.x0 || kept.y1 < kept.y0)
+        kept = (O2ClipMaskBounds){0, 0, 0, 0};
+
+    uint8_t *from = O2SurfaceGetPixelBytes(self->_clipMask);
+    size_t bytesPerRow = O2SurfaceGetBytesPerRow(self->_clipMask);
+
+    if (O2ContextSavedClipsShareMask(self, self->_clipMask)) {
         O2Surface *copy = O2ContextCreateClipMask(width, height);
 
-        if (copy != nil)
-            memcpy(O2SurfaceGetPixelBytes(copy),
-                   O2SurfaceGetPixelBytes(self->_clipMask),
-                   O2SurfaceGetBytesPerRow(copy) * height);
+        if (copy != nil) {
+            uint8_t *to = O2SurfaceGetPixelBytes(copy);
+
+            for (long y = kept.y0; y < kept.y1; y++)
+                memcpy(to + y * bytesPerRow + kept.x0,
+                       from + y * bytesPerRow + kept.x0, kept.x1 - kept.x0);
+        }
         [self->_clipMask release];
         self->_clipMask = copy;
+    } else {
+        for (long y = old.y0; y < old.y1; y++) {
+            uint8_t *line = from + y * bytesPerRow;
+
+            if (y < kept.y0 || y >= kept.y1) {
+                memset(line + old.x0, 0, old.x1 - old.x0);
+            } else {
+                memset(line + old.x0, 0, kept.x0 - old.x0);
+                memset(line + kept.x1, 0, old.x1 - kept.x1);
+            }
+        }
     }
+    self->_clipMaskBounds = kept;
     return self->_clipMask;
+}
+
+static int O2CompareLongs(const void *a, const void *b) {
+    long x = *(const long *) a, y = *(const long *) b;
+
+    return (x > y) - (x < y);
 }
 
 /* a path made only of closed axis-aligned rectangles with
@@ -516,23 +563,44 @@ static BOOL O2ClipMaskToDeviceRects(uint8_t *bytes, size_t bytesPerRow, long x0,
         rects[i].winding = turn > 0 ? 1 : turn < 0 ? -1 : 0;
     }
 
-    int16_t winding[x1 - x0];
+    // Rows between two consecutive rectangle edges keep the same pixels, so
+    // which ones is worked out once per band of them.
+    long edges[2 * count + 2];
+    size_t edgeCount = 0;
 
-    for (long y = y0; y < y1; y++) {
-        uint8_t *line = bytes + y * bytesPerRow;
+    edges[edgeCount++] = y0;
+    edges[edgeCount++] = y1;
+    for (size_t i = 0; i < count; i++) {
+        if (rects[i].minY > y0 && rects[i].minY < y1)
+            edges[edgeCount++] = rects[i].minY;
+        if (rects[i].maxY > y0 && rects[i].maxY < y1)
+            edges[edgeCount++] = rects[i].maxY;
+    }
+    qsort(edges, edgeCount, sizeof(long), O2CompareLongs);
+
+    int16_t winding[x1 - x0];
+    uint8_t keep[x1 - x0];
+
+    for (size_t band = 0; band + 1 < edgeCount; band++) {
+        long top = edges[band], bottom = edges[band + 1];
+
+        if (top == bottom)
+            continue;
 
         memset(winding, 0, sizeof(winding));
         for (size_t i = 0; i < count; i++) {
-            if (rects[i].winding == 0 || y < rects[i].minY || y >= rects[i].maxY)
+            if (rects[i].winding == 0 || top < rects[i].minY || top >= rects[i].maxY)
                 continue;
             for (long x = rects[i].minX; x < rects[i].maxX; x++)
                 winding[x - x0] += rects[i].winding;
         }
-        for (long x = x0; x < x1; x++) {
-            int16_t w = winding[x - x0];
+        for (long x = 0; x < x1 - x0; x++)
+            keep[x] = (evenOdd ? (winding[x] & 1) == 0 : winding[x] == 0) ? 0 : 0xFF;
+        for (long y = top; y < bottom; y++) {
+            uint8_t *line = bytes + y * bytesPerRow + x0;
 
-            if (evenOdd ? (w & 1) == 0 : w == 0)
-                line[x] = 0;
+            for (long x = 0; x < x1 - x0; x++)
+                line[x] &= keep[x];
         }
     }
     return YES;
@@ -566,7 +634,8 @@ ONYX2D_STATIC BOOL O2ContextClipToPathShape(O2Context_builtin *self,
     if (boxWidth <= 0 || boxHeight <= 0)
         return YES;
 
-    O2Surface *mask = O2ContextClipMaskForWriting(self);
+    // Everything outside the area is clipped away.
+    O2Surface *mask = O2ContextClipMaskForWriting(self, x0, y0, x1, y1);
 
     if (mask == nil) {
         O2ContextClipAway(self);
@@ -575,18 +644,6 @@ ONYX2D_STATIC BOOL O2ContextClipToPathShape(O2Context_builtin *self,
 
     uint8_t *bytes = O2SurfaceGetPixelBytes(mask);
     size_t bytesPerRow = O2SurfaceGetBytesPerRow(mask);
-
-    // Everything outside the area is clipped away.
-    for (long y = 0; y < (long) height; y++) {
-        uint8_t *line = bytes + y * bytesPerRow;
-
-        if (y < y0 || y >= y1) {
-            memset(line, 0, width);
-        } else {
-            memset(line, 0, x0);
-            memset(line + x1, 0, width - x1);
-        }
-    }
 
     if (O2ClipMaskToDeviceRects(bytes, bytesPerRow, x0, y0, x1, y1, path, evenOdd))
         return YES;
@@ -837,6 +894,7 @@ static void O2ContextSaveRealizedClip(O2Context_builtin *self) {
 
     saved->phases = [self->_realizedClipPhases retain];
     saved->mask = [self->_clipMask retain];
+    saved->maskBounds = self->_clipMaskBounds;
     saved->vpx = self->_vpx;
     saved->vpy = self->_vpy;
     saved->vpwidth = self->_vpwidth;
@@ -881,6 +939,7 @@ static NSUInteger O2ContextRestoreSavedClip(O2Context_builtin *self,
     [found.mask retain];
     [self->_clipMask release];
     self->_clipMask = found.mask;
+    self->_clipMaskBounds = found.maskBounds;
     if (bestCommon == [found.phases count])
         O2RasterizerSetViewport(self, found.vpx, found.vpy, found.vpwidth,
                                 found.vpheight);
@@ -1781,15 +1840,6 @@ static BOOL O2ContextDeviceClipToMask_builtin(O2Context_builtin *self,
     size_t width = O2ImageGetWidth(self->_surface);
     size_t height = O2ImageGetHeight(self->_surface);
     O2Rect rect = O2ClipPhaseRect(phase);
-    O2Surface *mask = O2ContextClipMaskForWriting(self);
-
-    if (mask == nil) {
-        O2ContextClipAway(self);
-        return NO;
-    }
-
-    uint8_t *bytes = O2SurfaceGetPixelBytes(mask);
-    size_t bytesPerRow = O2SurfaceGetBytesPerRow(mask);
     BOOL degenerate = imageWidth == 0 || imageHeight == 0 ||
                       imageWidth > INT_MAX || imageHeight > INT_MAX ||
                       rect.size.width == 0 || rect.size.height == 0;
@@ -1858,6 +1908,15 @@ static BOOL O2ContextDeviceClipToMask_builtin(O2Context_builtin *self,
         y1 = MAX(y0, MIN(y1, imageTop + (long) imageHeight));
     }
 
+    O2Surface *mask = O2ContextClipMaskForWriting(self, x0, y0, x1, y1);
+
+    if (mask == nil) {
+        O2ContextClipAway(self);
+        return NO;
+    }
+
+    uint8_t *bytes = O2SurfaceGetPixelBytes(mask);
+    size_t bytesPerRow = O2SurfaceGetBytesPerRow(mask);
     O2ClipMaskRows rows = {
         .image = image,
         .width = (long) imageWidth,
@@ -1879,15 +1938,8 @@ static BOOL O2ContextDeviceClipToMask_builtin(O2Context_builtin *self,
             O2ContextCurrentGState(self)->_interpolationQuality !=
             kO2InterpolationNone;
 
-    for (long y = 0; y < (long) height; y++) {
+    for (long y = y0; y < y1 && x0 < x1; y++) {
         uint8_t *line = bytes + y * bytesPerRow;
-
-        if (y < y0 || y >= y1 || x0 >= x1) {
-            memset(line, 0, width);
-            continue;
-        }
-        memset(line, 0, x0);
-        memset(line + x1, 0, width - x1);
 
         if (aligned && rows.pixels != NULL) {
             long v = s.d == 1 ? y + (long) s.ty : (long) s.ty - y - 1;
