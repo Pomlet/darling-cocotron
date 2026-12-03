@@ -1670,25 +1670,50 @@ static NSLayoutPriority huggingHold(NSLayoutPriority priority, NSLayoutPriority 
     return created;
 }
 
-- (void) updateConstraints {
-    NSArray *old = objc_getAssociatedObject(self, &arrangementConstraintsKey);
+// Whether two lists of arrangement constraints say the same.
+static BOOL sameArrangement(NSArray *a, NSArray *b) {
+    if ([a count] != [b count])
+        return NO;
+    for (NSUInteger i = 0; i < [a count]; i++) {
+        NSLayoutConstraint *x = [a objectAtIndex: i], *y = [b objectAtIndex: i];
 
-    if (old != nil) {
-        [[old retain] autorelease];
-        objc_setAssociatedObject(self, &arrangementConstraintsKey, nil, OBJC_ASSOCIATION_RETAIN_NONATOMIC);
-        [self removeConstraints: old];
+        if ([x firstItem] != [y firstItem] || [x firstAttribute] != [y firstAttribute] || [x relation] != [y relation] ||
+            [x secondItem] != [y secondItem] || [x secondAttribute] != [y secondAttribute] ||
+            [x multiplier] != [y multiplier] || [x constant] != [y constant] || [x priority] != [y priority])
+            return NO;
     }
-    for (NSLayoutGuide *guide in [[objc_getAssociatedObject(self, &arrangementGuidesKey) retain] autorelease])
+    return YES;
+}
+
+- (void) updateConstraints {
+    NSArray *old = [[objc_getAssociatedObject(self, &arrangementConstraintsKey) retain] autorelease];
+    NSArray *oldGuides = [[objc_getAssociatedObject(self, &arrangementGuidesKey) retain] autorelease];
+
+    for (NSLayoutGuide *guide in oldGuides)
         [self removeLayoutGuide: guide];
     objc_setAssociatedObject(self, &arrangementGuidesKey, nil, OBJC_ASSOCIATION_RETAIN_NONATOMIC);
 
     BOOL active = [self _constraintArrangementIsActive];
+    NSArray *created = nil;
 
     [self _applyArrangementMode: active];
     // Without arranged views (all of them detached) there is nothing to constrain.
-    if (active && [[self _attachedEntries] count] != 0) {
-        NSArray *created = [self _arrangementConstraintsForEntries: [self _attachedEntries]];
+    if (active && [[self _attachedEntries] count] != 0)
+        created = [self _arrangementConstraintsForEntries: [self _attachedEntries]];
 
+    // The constraints in place stay when the new ones say the same (a subview's intrinsic size was invalidated but
+    // is what it was): replacing them would be a change of the layout's input that calls for another solve. Ones
+    // that name the stack's guides are always replaced, as the guides are new.
+    if (old != nil && created != nil && [oldGuides count] == 0 && [objc_getAssociatedObject(self, &arrangementGuidesKey) count] == 0 &&
+        sameArrangement(old, created)) {
+        [super updateConstraints];
+        return;
+    }
+    if (old != nil) {
+        objc_setAssociatedObject(self, &arrangementConstraintsKey, nil, OBJC_ASSOCIATION_RETAIN_NONATOMIC);
+        [self removeConstraints: old];
+    }
+    if (created != nil) {
         [self addConstraints: created];
         objc_setAssociatedObject(self, &arrangementConstraintsKey, created, OBJC_ASSOCIATION_RETAIN_NONATOMIC);
     }

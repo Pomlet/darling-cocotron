@@ -429,14 +429,22 @@ static NSMutableDictionary *cellClassDictionary = nil;
 }
 
 - (void) setBordered: (BOOL) flag {
+    BOOL bordered = [_cell isBordered], bezeled = [_cell isBezeled];
+
     [_cell setBordered: flag];
-    [self invalidateIntrinsicContentSize];
+    // The intrinsic size stays when the border does (see -[NSButton setImage:]).
+    if (!bordered != ![_cell isBordered] || !bezeled != ![_cell isBezeled])
+        [self invalidateIntrinsicContentSize];
     [self setNeedsDisplay: YES];
 }
 
 - (void) setBezeled: (BOOL) flag {
+    BOOL bordered = [_cell isBordered], bezeled = [_cell isBezeled];
+
     [_cell setBezeled: flag];
-    [self invalidateIntrinsicContentSize];
+    // The intrinsic size stays when the border does (see -[NSButton setImage:]).
+    if (!bordered != ![_cell isBordered] || !bezeled != ![_cell isBezeled])
+        [self invalidateIntrinsicContentSize];
     [self setNeedsDisplay: YES];
 }
 

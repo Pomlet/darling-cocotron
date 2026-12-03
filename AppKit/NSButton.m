@@ -25,6 +25,7 @@ CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE SOFTWARE. */
 #import <AppKit/NSController.h>
 #import <AppKit/NSFont.h>
 #import <AppKit/NSFontManager.h>
+#import <AppKit/NSImage.h>
 #import <AppKit/NSRaise.h>
 #import <AppKit/NSKeyEquivalentMatching.h>
 #import <AppKit/NSTrackingArea.h>
@@ -382,15 +383,26 @@ static BOOL overrides(Class class, Class base, SEL selector) {
     [_cell setKeyEquivalentModifierMask: value];
 }
 
+// The setters below leave the intrinsic size alone when the value stays: an invalidation is a change of the
+// layout's input, and an application that sets its buttons up again on a timer would have its window laid out
+// on every tick.
 - (void) setImage: (NSImage *) value {
+    // The button measures the image by its size: another image of the same size fits the same.
+    NSImage *before = [_cell image];
+    BOOL changed = (before == nil) != (value == nil) || !NSEqualSizes([before size], [value size]);
+
     [_cell setImage: value];
-    [self invalidateIntrinsicContentSize];
+    if (changed)
+        [self invalidateIntrinsicContentSize];
     [self setNeedsDisplay: YES];
 }
 
 - (void) setImagePosition: (NSCellImagePosition) value {
+    BOOL changed = value != [_cell imagePosition];
+
     [_cell setImagePosition: value];
-    [self invalidateIntrinsicContentSize];
+    if (changed)
+        [self invalidateIntrinsicContentSize];
     [self setNeedsDisplay: YES];
 }
 
