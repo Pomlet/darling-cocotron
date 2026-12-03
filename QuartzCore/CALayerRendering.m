@@ -35,6 +35,7 @@
 #import <Foundation/NSArray.h>
 #import <QuartzCore/CALayer.h>
 #import <QuartzCore/CATransformLayer.h>
+#import "CAFilter.h"
 #import "CALayerInternal.h"
 #import <Onyx2D/O2Image.h>
 #include <math.h>
@@ -397,6 +398,40 @@ static BOOL occluded(CGRect drawn, CGRect area, CALayerOccluder *occluders, NSUI
     return NO;
 }
 
+// The blend mode a compositingFilter composites the layer with: a filter name as a string, a CAFilter of
+// that type or a CIFilter of the matching Core Image name (CIMultiplyBlendMode). Normal for anything else.
+static CGBlendMode compositingBlendMode(id filter) {
+    static const struct { NSString *name; CGBlendMode mode; } modes[] = {
+        {@"multiplyBlendMode", kCGBlendModeMultiply}, {@"screenBlendMode", kCGBlendModeScreen},
+        {@"overlayBlendMode", kCGBlendModeOverlay}, {@"darkenBlendMode", kCGBlendModeDarken},
+        {@"lightenBlendMode", kCGBlendModeLighten}, {@"colorDodgeBlendMode", kCGBlendModeColorDodge},
+        {@"colorBurnBlendMode", kCGBlendModeColorBurn}, {@"softLightBlendMode", kCGBlendModeSoftLight},
+        {@"hardLightBlendMode", kCGBlendModeHardLight}, {@"differenceBlendMode", kCGBlendModeDifference},
+        {@"exclusionBlendMode", kCGBlendModeExclusion}, {@"hueBlendMode", kCGBlendModeHue},
+        {@"saturationBlendMode", kCGBlendModeSaturation}, {@"colorBlendMode", kCGBlendModeColor},
+        {@"luminosityBlendMode", kCGBlendModeLuminosity}, {@"plusD", kCGBlendModePlusDarker},
+        {@"plusL", kCGBlendModePlusLighter},
+    };
+    NSString *name = nil;
+
+    if ([filter isKindOfClass: [NSString class]])
+        name = filter;
+    else if ([filter isKindOfClass: [CAFilter class]])
+        name = [(CAFilter *) filter type];
+    else if ([filter respondsToSelector: @selector(name)])
+        name = [filter name];
+    if (![name isKindOfClass: [NSString class]])
+        return kCGBlendModeNormal;
+
+    if ([name hasPrefix: @"CI"] && [name length] > 2)
+        name = [[[name substringWithRange: NSMakeRange(2, 1)] lowercaseString]
+                stringByAppendingString: [name substringFromIndex: 3]];
+    for (size_t i = 0; i < sizeof(modes) / sizeof(modes[0]); i++)
+        if ([name isEqualToString: modes[i].name])
+            return modes[i].mode;
+    return kCGBlendModeNormal;
+}
+
 static void renderLayer(CALayer *layer, CGContextRef context, const CALayerFrameValues *values,
                         CGFloat alpha, const CALayerRenderPass *pass)
 {
@@ -414,7 +449,9 @@ static void renderLayer(CALayer *layer, CGContextRef context, const CALayerFrame
 
     // Copied: drawing code may add or remove sublayers.
     NSArray *children = [layer.sublayers copy];
-    BOOL group = opacity < 1 && layer.allowsGroupOpacity && [children count] > 0;
+    // A blend mode applies to the layer as a whole, composited over what is under it.
+    CGBlendMode blendMode = compositingBlendMode(layer.compositingFilter);
+    BOOL group = (opacity < 1 && layer.allowsGroupOpacity && [children count] > 0) || blendMode != kCGBlendModeNormal;
 
     CGContextSaveGState(context);
     @try {
@@ -426,6 +463,7 @@ static void renderLayer(CALayer *layer, CGContextRef context, const CALayerFrame
 
         if (group) {
             CGContextSetAlpha(context, alpha * opacity);
+            CGContextSetBlendMode(context, blendMode);
             CGContextBeginTransparencyLayer(context, NULL);
             alpha = 1;
         } else {
