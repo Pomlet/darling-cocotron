@@ -3754,6 +3754,11 @@ static void noteInvalidationDuringDisplay(NSView *view) {
     if (NS_EXTRA(NSView, self)->_needsDisplay) {
         NS_EXTRA(NSView, self)->_invalidationCount++;
         noteInvalidationDuringDisplay(self);
+        // A hidden view shows nothing to redraw; it draws when it is shown, which redraws where it is (see
+        // -setHidden:). An application that animates hidden views, as spinners that keep turning while hidden, would
+        // otherwise have their opaque ancestors repaint their area on every frame.
+        if ([self isHiddenOrHasHiddenAncestor])
+            return;
         // What is behind a view that does not fill its bounds is part of what has to be redrawn, as for
         // -setNeedsDisplayInRect:. Without it an opaque ancestor that already has a smaller area
         // invalid clips the redraw to that area, and the new content is drawn over the old.
@@ -3769,6 +3774,12 @@ static void noteInvalidationDuringDisplay(NSView *view) {
     NS_EXTRA(NSView, self)->_layerTreeOnlyNeedsComposition = NO;
     NS_EXTRA(NSView, self)->_invalidationCount++;
     noteInvalidationDuringDisplay(self);
+    // As in -setNeedsDisplay:, a hidden view only remembers that it has to draw, all of it.
+    if ([self isHiddenOrHasHiddenAncestor]) {
+        clearInvalidRects(self);
+        NS_EXTRA(NSView, self)->_needsDisplay = YES;
+        return;
+    }
     invalidateRenderedAncestor(self);
     // We only add rects if its not the entire view
     if (!NS_EXTRA(NSView, self)->_needsDisplay || NS_EXTRA(NSView, self)->_invalidRects != NULL) {
