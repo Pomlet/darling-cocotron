@@ -517,7 +517,8 @@ static BOOL layerTreeNeedsAnotherFrame(CALayer *layer) {
 
     // Consume requests for this frame before callbacks can request another.
     _renderRequested = NO;
-    [_renderer beginFrameAtTime: CACurrentMediaTime() timeStamp: NULL];
+    _lastFrameTime = CACurrentMediaTime();
+    [_renderer beginFrameAtTime: _lastFrameTime timeStamp: NULL];
 
     [self render];
 
@@ -581,11 +582,16 @@ static BOOL layerTreeNeedsAnotherFrame(CALayer *layer) {
     }
     _renderRequested = YES;
     if (_timer == nil) {
-        _timer = [[NSTimer timerWithTimeInterval: 1.0 / 60.0
-                                          target: self
-                                        selector: @selector(timer:)
-                                        userInfo: nil
-                                         repeats: YES] retain];
+        // The first frame after a pause is drawn on the next run loop pass, as a transaction commits
+        // at the end of the current one; the frames that follow it come at 60 Hz. A display the target
+        // makes on its own (an event's) is no frame of the timer: a change it makes is drawn at once.
+        CFTimeInterval wait = MAX(0, _lastFrameTime + 1.0 / 60.0 - CACurrentMediaTime());
+        _timer = [[NSTimer alloc] initWithFireDate: [NSDate dateWithTimeIntervalSinceNow: wait]
+                                          interval: 1.0 / 60.0
+                                            target: self
+                                          selector: @selector(timer:)
+                                          userInfo: nil
+                                           repeats: YES];
         // Common modes keep frames flowing during live resize/drag tracking,
         // and default mode keeps frames flowing during normal event processing.
         [[NSRunLoop mainRunLoop] addTimer: _timer forMode: NSDefaultRunLoopMode];

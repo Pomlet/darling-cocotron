@@ -24,6 +24,8 @@
     NSMutableArray *_deleteTextureIds;
 
     NSTimer *_timer;
+    // When the timer last drew a frame, in CACurrentMediaTime().
+    CFTimeInterval _lastFrameTime;
     CGSubWindow* _subwindow;
     // The drawable rendered into: the subwindow's own one, which this context
     // created and owns, or the parent window's, which the subwindow lends.
