@@ -63,6 +63,24 @@ __attribute__((visibility("hidden"))) void _NSAccessibilityLegacySetAttributeVal
         _NSAccessibilitySetStoredValue(self, key, [NSNumber numberWithBool: value]);                \
     }
 
+// Scalar properties hold what was set, boxed, and answer zero otherwise.
+#define ACCESSIBILITY_STORED_SCALAR(type, getter, setter, key, box, unbox)                         \
+    - (type) getter {                                                                               \
+        id value;                                                                                   \
+        type zero = {0};                                                                            \
+        return _NSAccessibilityStoredValue(self, key, &value) ? [value unbox] : zero;               \
+    }                                                                                               \
+    - (void) setter (type) value {                                                                  \
+        _NSAccessibilitySetStoredValue(self, key, [box value]);                                     \
+    }
+
+#define ACCESSIBILITY_STORED_INTEGER(getter, setter, key)                                           \
+    ACCESSIBILITY_STORED_SCALAR(NSInteger, getter, setter, key, NSNumber numberWithInteger:,        \
+                                integerValue)
+
+#define ACCESSIBILITY_STORED_RANGE(getter, setter, key)                                             \
+    ACCESSIBILITY_STORED_SCALAR(NSRange, getter, setter, key, NSValue valueWithRange:, rangeValue)
+
 #define ACCESSIBILITY_SETTER(type, setter, key)                                                     \
     - (void) setter (type) value {                                                                  \
         _NSAccessibilitySetStoredValue(self, key, value);                                           \
@@ -250,6 +268,71 @@ __attribute__((visibility("hidden"))) void _NSAccessibilityLegacySetAttributeVal
                               NSAccessibilityRequiredAttribute)                                     \
     ACCESSIBILITY_STORED_BOOL(isAccessibilityExpanded, setAccessibilityExpanded:,                   \
                               NSAccessibilityExpandedAttribute)                                     \
+    ACCESSIBILITY_STORED_BOOL(isAccessibilityEdited, setAccessibilityEdited:,                       \
+                              NSAccessibilityEditedAttribute)                                       \
+    ACCESSIBILITY_STORED_BOOL(isAccessibilityProtectedContent, setAccessibilityProtectedContent:,   \
+                              @"_NSAccessibilityProtectedContent")                                  \
+    ACCESSIBILITY_STORED_BOOL(isAccessibilityAlternateUIVisible, setAccessibilityAlternateUIVisible:,\
+                              @"_NSAccessibilityAlternateUIVisible")                                \
+    ACCESSIBILITY_STORED_BOOL(isAccessibilityHidden, setAccessibilityHidden:,                       \
+                              NSAccessibilityHiddenAttribute)                                       \
+    ACCESSIBILITY_STORED_BOOL(isAccessibilityFrontmost, setAccessibilityFrontmost:,                 \
+                              NSAccessibilityFrontmostAttribute)                                    \
+    ACCESSIBILITY_STORED_BOOL(isAccessibilityOrderedByRow, setAccessibilityOrderedByRow:,           \
+                              NSAccessibilityOrderedByRowAttribute)                                 \
+    ACCESSIBILITY_STORED_BOOL(isAccessibilityDisclosed, setAccessibilityDisclosed:,                 \
+                              NSAccessibilityDisclosingAttribute)                                   \
+    ACCESSIBILITY_STORED_BOOL(isAccessibilityModal, setAccessibilityModal:,                         \
+                              NSAccessibilityModalAttribute)                                        \
+    ACCESSIBILITY_STORED_BOOL(isAccessibilityMain, setAccessibilityMain:,                           \
+                              NSAccessibilityMainAttribute)                                         \
+    ACCESSIBILITY_STORED_BOOL(isAccessibilityMinimized, setAccessibilityMinimized:,                 \
+                              NSAccessibilityMinimizedAttribute)                                    \
+    ACCESSIBILITY_STORED_INTEGER(accessibilityOrientation, setAccessibilityOrientation:,            \
+                                 NSAccessibilityOrientationAttribute)                               \
+    ACCESSIBILITY_STORED_INTEGER(accessibilityHorizontalUnits, setAccessibilityHorizontalUnits:,    \
+                                 NSAccessibilityHorizontalUnitsAttribute)                           \
+    ACCESSIBILITY_STORED_INTEGER(accessibilityVerticalUnits, setAccessibilityVerticalUnits:,        \
+                                 NSAccessibilityVerticalUnitsAttribute)                             \
+    ACCESSIBILITY_STORED_INTEGER(accessibilityUnits, setAccessibilityUnits:,                        \
+                                 NSAccessibilityUnitsAttribute)                                     \
+    ACCESSIBILITY_STORED_INTEGER(accessibilityRulerMarkerType, setAccessibilityRulerMarkerType:,    \
+                                 NSAccessibilityMarkerTypeAttribute)                                \
+    ACCESSIBILITY_STORED_INTEGER(accessibilitySortDirection, setAccessibilitySortDirection:,        \
+                                 NSAccessibilitySortDirectionAttribute)                             \
+    ACCESSIBILITY_STORED_INTEGER(accessibilityDisclosureLevel, setAccessibilityDisclosureLevel:,    \
+                                 NSAccessibilityDisclosureLevelAttribute)                           \
+    ACCESSIBILITY_STORED_INTEGER(accessibilityColumnCount, setAccessibilityColumnCount:,            \
+                                 NSAccessibilityColumnCountAttribute)                               \
+    ACCESSIBILITY_STORED_INTEGER(accessibilityRowCount, setAccessibilityRowCount:,                  \
+                                 NSAccessibilityRowCountAttribute)                                  \
+    ACCESSIBILITY_STORED_INTEGER(accessibilityIndex, setAccessibilityIndex:,                        \
+                                 NSAccessibilityIndexAttribute)                                     \
+    ACCESSIBILITY_STORED_INTEGER(accessibilityInsertionPointLineNumber,                             \
+                                 setAccessibilityInsertionPointLineNumber:,                         \
+                                 NSAccessibilityInsertionPointLineNumberAttribute)                  \
+    ACCESSIBILITY_STORED_INTEGER(accessibilityNumberOfCharacters,                                   \
+                                 setAccessibilityNumberOfCharacters:,                               \
+                                 NSAccessibilityNumberOfCharactersAttribute)                        \
+    ACCESSIBILITY_STORED_SCALAR(float, accessibilityLabelValue, setAccessibilityLabelValue:,        \
+                                NSAccessibilityLabelValueAttribute, NSNumber numberWithFloat:,      \
+                                floatValue)                                                         \
+    ACCESSIBILITY_STORED_SCALAR(NSPoint, accessibilityActivationPoint,                              \
+                                setAccessibilityActivationPoint:,                                   \
+                                NSAccessibilityActivationPointAttribute, NSValue valueWithPoint:,   \
+                                pointValue)                                                         \
+    ACCESSIBILITY_STORED_RANGE(accessibilityRowIndexRange, setAccessibilityRowIndexRange:,          \
+                               NSAccessibilityRowIndexRangeAttribute)                               \
+    ACCESSIBILITY_STORED_RANGE(accessibilityColumnIndexRange, setAccessibilityColumnIndexRange:,    \
+                               NSAccessibilityColumnIndexRangeAttribute)                            \
+    ACCESSIBILITY_STORED_RANGE(accessibilitySharedCharacterRange,                                   \
+                               setAccessibilitySharedCharacterRange:,                               \
+                               NSAccessibilitySharedCharacterRangeAttribute)                        \
+    ACCESSIBILITY_STORED_RANGE(accessibilityVisibleCharacterRange,                                  \
+                               setAccessibilityVisibleCharacterRange:,                              \
+                               NSAccessibilityVisibleCharacterRangeAttribute)                       \
+    ACCESSIBILITY_STORED_RANGE(accessibilitySelectedTextRange, setAccessibilitySelectedTextRange:,  \
+                               NSAccessibilitySelectedTextRangeAttribute)                           \
     ACCESSIBILITY_SETTER(NSAccessibilityRole, setAccessibilityRole:, NSAccessibilityRoleAttribute)  \
     ACCESSIBILITY_SETTER(NSString *, setAccessibilityLabel:, NSAccessibilityDescriptionAttribute)   \
     ACCESSIBILITY_SETTER(NSString *, setAccessibilityTitle:, NSAccessibilityTitleAttribute)         \
