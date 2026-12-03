@@ -585,6 +585,7 @@ typedef NS_ENUM(NSInteger, NSWindowUserTabbingPreference) {
 - (nullable NSScreen *) deepestScreen;
 @property(nullable, nonatomic, retain) NSColorSpace *colorSpace;
 @property(nonatomic, getter=isOnActiveSpace, readonly) BOOL onActiveSpace;
+@property(readonly) BOOL hasActiveWindowSharingSession;
 @property(nonatomic) NSWindowSharingType sharingType;
 @property(nonatomic) NSWindowAnimationBehavior animationBehavior;
 
