@@ -2406,6 +2406,11 @@ static NSString *menuBarStylePreference(void) {
     return YES;
 }
 
+// The host offers no screen sharing sessions, so no window is ever being shared.
+- (BOOL) hasActiveWindowSharingSession {
+    return NO;
+}
+
 - (NSWindowAnimationBehavior) animationBehavior {
     return NS_EXTRA(NSWindow, self)->_animationBehavior;
 }
