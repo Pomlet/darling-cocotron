@@ -3,6 +3,7 @@
 // Pomlet contract: -[CALayer renderInContext:] skips what an opaque sublayer hides over the whole clip,
 // the sublayers wholly under it and the superlayer's own background, and draws the same pixels as before.
 // A sublayer with a transparent pixel, an opacity below 1 or a clip it does not cover hides nothing.
+// An opaque layer nested in a clear one hides as much, but no more than a masking container shows.
 #import <Foundation/Foundation.h>
 #import <QuartzCore/QuartzCore.h>
 #include <stdio.h>
@@ -51,6 +52,7 @@ static CGImageRef createImage(uint32_t color, BOOL holed) {
 
 static CGRect underFrame = {{5, 5}, {20, 20}};
 static BOOL underNested;
+static CGRect overContainer = {{0, 0}, {0, 0}};
 
 // Renders a red root with a green counting sublayer at underFrame under a blue 20x20 sublayer, clipped
 // to clip, and returns the colour (0xRRGGBB) at (x, y) from the bottom left.
@@ -86,7 +88,17 @@ static uint32_t render(BOOL holed, float opacity, CGRect clip, int x, int y) {
     over.contents = (id)blue;
     CGImageRelease(blue);
     over.opacity = opacity;
-    [root addSublayer:over];
+    if (!CGRectIsEmpty(overContainer)) {
+        // A clear container holding it at the same place, masking if smaller.
+        CALayer *container = [CALayer layer];
+        container.frame = overContainer;
+        container.masksToBounds = overContainer.size.width < 20;
+        over.frame = CGRectMake(10 - overContainer.origin.x, 10 - overContainer.origin.y, 20, 20);
+        [container addSublayer:over];
+        [root addSublayer:container];
+    } else {
+        [root addSublayer:over];
+    }
 
     uint32_t pixels[40 * 40];
     memset(pixels, 0, sizeof(pixels));
@@ -119,6 +131,13 @@ int main(void) {
         report("one nested partly outside it is drawn", render(NO, 1, wider, 7, 7) == 0x00FF00 && rendered == 1);
         underNested = NO;
         report("an opacity below 1 hides nothing", render(NO, 0.5, inside, 15, 15) != 0x0000FF && rendered == 1);
+        overContainer = CGRectMake(5, 5, 30, 30);
+        report("an opaque layer nested in a clear one hides the sublayer under it",
+               render(NO, 1, inside, 15, 15) == 0x0000FF && rendered == 0);
+        overContainer = CGRectMake(10, 10, 8, 30);
+        report("a masking container hides only what it shows",
+               render(NO, 1, inside, 20, 15) == 0x00FF00 && rendered == 1);
+        overContainer = CGRectZero;
 
         printf(failures ? "FAIL (%d)\n" : "PASS\n", failures);
     }

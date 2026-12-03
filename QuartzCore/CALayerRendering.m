@@ -184,18 +184,20 @@ static void drawContents(CALayer *layer, CGContextRef context, CGRect bounds, CG
 
 // Maps the child's coordinates into its superlayer's (after the superlayer's
 // sublayerTransform), as CARenderer's matrix does.
-static void placeSublayer(CGContextRef context, CALayer *child, const CALayerFrameValues *values) {
+static CGAffineTransform sublayerPlacement(CALayer *child, const CALayerFrameValues *values) {
     CGRect bounds = values->bounds;
+    CGAffineTransform placement = CGAffineTransformMakeTranslation(
+            -bounds.origin.x - values->anchorPoint.x * bounds.size.width,
+            -bounds.origin.y - values->anchorPoint.y * bounds.size.height);
+    if (child.geometryFlipped)
+        placement = CGAffineTransformConcat(CGAffineTransformMake(1, 0, 0, -1, 0, 2 * bounds.origin.y + bounds.size.height),
+                                            placement);
+    placement = CGAffineTransformConcat(placement, CATransform3DGetAffineTransform(child.transform));
+    return CGAffineTransformConcat(placement, CGAffineTransformMakeTranslation(values->position.x, values->position.y));
+}
 
-    CGContextTranslateCTM(context, values->position.x, values->position.y);
-    CGContextConcatCTM(context, CATransform3DGetAffineTransform(child.transform));
-    CGContextTranslateCTM(context,
-                          -bounds.origin.x - values->anchorPoint.x * bounds.size.width,
-                          -bounds.origin.y - values->anchorPoint.y * bounds.size.height);
-    if (child.geometryFlipped) {
-        CGContextTranslateCTM(context, 0, 2 * bounds.origin.y + bounds.size.height);
-        CGContextScaleCTM(context, 1, -1);
-    }
+static void placeSublayer(CGContextRef context, CALayer *child, const CALayerFrameValues *values) {
+    CGContextConcatCTM(context, sublayerPlacement(child, values));
 }
 
 static BOOL hasPlainContents(CALayer *layer) {
@@ -279,59 +281,96 @@ static CGRect subtreeFrame(CALayer *child, const CALayerFrameValues *values, con
     return CGRectApplyAffineTransform(extent, toParent);
 }
 
-static void applySublayerTransform(CALayer *layer, CGContextRef context, const CALayerFrameValues *values) {
-    CATransform3D sublayerTransform = layer.sublayerTransform;
-    if (CATransform3DIsIdentity(sublayerTransform))
-        return;
+// The layer's sublayerTransform, about its anchor point.
+static CGAffineTransform sublayerTransform(CALayer *layer, const CALayerFrameValues *values) {
+    CATransform3D transform = layer.sublayerTransform;
+    if (CATransform3DIsIdentity(transform))
+        return CGAffineTransformIdentity;
 
     CGRect bounds = values->bounds;
     CGFloat anchorX = bounds.origin.x + values->anchorPoint.x * bounds.size.width;
     CGFloat anchorY = bounds.origin.y + values->anchorPoint.y * bounds.size.height;
-    CGContextTranslateCTM(context, anchorX, anchorY);
-    CGContextConcatCTM(context, CATransform3DGetAffineTransform(sublayerTransform));
-    CGContextTranslateCTM(context, -anchorX, -anchorY);
+    return CGAffineTransformConcat(
+            CGAffineTransformConcat(CGAffineTransformMakeTranslation(-anchorX, -anchorY),
+                                    CATransform3DGetAffineTransform(transform)),
+            CGAffineTransformMakeTranslation(anchorX, anchorY));
 }
 
-// The device rect the sublayer, drawn at alpha, covers with opaque pixels: its opaque background, or
-// its contents drawn unscaled over its bounds if they may be opaque (*check is then set: the caller
-// asks O2ImageIsOpaque only when the rect would hide something). CGRectNull when it hides nothing.
-static CGRect opaqueRect(CALayer *child, CGContextRef context, const CALayerFrameValues *values,
-                         CGFloat alpha, CGImageRef *check)
+static void applySublayerTransform(CALayer *layer, CGContextRef context, const CALayerFrameValues *values) {
+    CGAffineTransform transform = sublayerTransform(layer, values);
+    if (!CGAffineTransformIsIdentity(transform))
+        CGContextConcatCTM(context, transform);
+}
+
+static BOOL excluded(CALayer *layer, const CALayerRenderPass *pass) {
+    return pass->excludedLayers != nil && [pass->excludedLayers indexOfObjectIdenticalTo: layer] != NSNotFound;
+}
+
+// The device rect the sublayer, drawn at alpha with its superlayer's coordinates mapped to the device by
+// toDevice, covers with opaque pixels within area: its opaque background, its contents drawn unscaled over
+// its bounds if they may be opaque (*check is then set: the caller asks O2ImageIsOpaque only when the rect
+// would hide something), or what one of its sublayers covers, looking depth levels down. CGRectNull when
+// it hides nothing.
+static CGRect opaqueRect(CALayer *child, CGAffineTransform toDevice, CGRect area, const CALayerFrameValues *values,
+                         CGFloat alpha, const CALayerRenderPass *pass, int depth, CGImageRef *check)
 {
     *check = NULL;
     if (alpha < 1 || values->opacity < 1 || child.hidden || child.mask != nil ||
         child.compositingFilter != nil || [child isKindOfClass: [CATransformLayer class]])
         return CGRectNull;
 
-    CGContextSaveGState(context);
-    placeSublayer(context, child, values);
-    CGAffineTransform ctm = CGContextGetCTM(context);
-    CGRect onDevice = CGContextConvertRectToDeviceSpace(context, values->bounds);
-    CGContextRestoreGState(context);
+    CGAffineTransform ctm = CGAffineTransformConcat(sublayerPlacement(child, values), toDevice);
     if (ctm.b != 0 || ctm.c != 0)
         return CGRectNull;
+    CGRect onDevice = CGRectApplyAffineTransform(values->bounds, ctm);
 
+    // Edge pixels it covers only in part show what is under them.
+    CGFloat minX = ceil(CGRectGetMinX(onDevice)), minY = ceil(CGRectGetMinY(onDevice));
+    CGRect inner = CGRectMake(minX, minY, floor(CGRectGetMaxX(onDevice)) - minX, floor(CGRectGetMaxY(onDevice)) - minY);
+    CGRect rect = CGRectNull;
     CGColorRef background = child.backgroundColor;
+    id contents = child.contents;
     if (background != NULL && CGColorGetAlpha(background) >= 1 && !(child.cornerRadius > 0)) {
-        // Edge pixels it covers only in part show what is under them.
-        CGFloat minX = ceil(CGRectGetMinX(onDevice)), minY = ceil(CGRectGetMinY(onDevice));
-        return CGRectMake(minX, minY, floor(CGRectGetMaxX(onDevice)) - minX, floor(CGRectGetMaxY(onDevice)) - minY);
+        rect = inner;
+    } else if (contents != nil && CFGetTypeID((CFTypeRef) contents) == CGImageGetTypeID() && hasPlainContents(child) &&
+               CGRectEqualToRect(CGRectStandardize(values->contentsRect), CGRectMake(0, 0, 1, 1)) &&
+               [child.contentsGravity isEqualToString: kCAGravityResize]) {
+        // As drawContents draws contents within a pixel of their own size: unscaled, on whole pixels.
+        CGImageRef image = (CGImageRef) contents;
+        CGFloat width = CGImageGetWidth(image), height = CGImageGetHeight(image);
+        if (fabs(onDevice.size.width - width) < 1 && fabs(onDevice.size.height - height) < 1) {
+            *check = image;
+            rect = CGRectMake(round(onDevice.origin.x), round(onDevice.origin.y), width, height);
+        }
     }
 
-    // As drawContents draws contents within a pixel of their own size: unscaled, on whole pixels.
-    id contents = child.contents;
-    if (contents == nil || CFGetTypeID((CFTypeRef) contents) != CGImageGetTypeID() || !hasPlainContents(child) ||
-        !CGRectEqualToRect(CGRectStandardize(values->contentsRect), CGRectMake(0, 0, 1, 1)) ||
-        ![child.contentsGravity isEqualToString: kCAGravityResize])
-        return CGRectNull;
+    // A sublayer, drawn over this layer, hides the same; the largest one counts, and one that hides the
+    // whole area ends the search. A layer that masks clips it to its bounds.
+    rect = CGRectIntersection(rect, area);
+    BOOL masks = child.masksToBounds;
+    if (depth > 0 && !CGRectEqualToRect(rect, area) && !(masks && child.cornerRadius > 0)) {
+        CGAffineTransform sublayersToDevice = CGAffineTransformConcat(sublayerTransform(child, values), ctm);
+        CGFloat best = CGRectIsNull(rect) ? 0 : rect.size.width * rect.size.height;
+        for (CALayer *sublayer in child.sublayers) {
+            if (excluded(sublayer, pass))
+                continue;
 
-    CGImageRef image = (CGImageRef) contents;
-    CGFloat width = CGImageGetWidth(image), height = CGImageGetHeight(image);
-    if (!(fabs(onDevice.size.width - width) < 1 && fabs(onDevice.size.height - height) < 1))
-        return CGRectNull;
-
-    *check = image;
-    return CGRectMake(round(onDevice.origin.x), round(onDevice.origin.y), width, height);
+            CALayerFrameValues sublayerValues = layerValues(sublayer, pass);
+            CGImageRef sublayerCheck;
+            CGRect covered = opaqueRect(sublayer, sublayersToDevice, area, &sublayerValues, 1, pass, depth - 1,
+                                        &sublayerCheck);
+            if (masks)
+                covered = CGRectIntersection(covered, inner);
+            if (!CGRectIsNull(covered) && covered.size.width * covered.size.height > best) {
+                best = covered.size.width * covered.size.height;
+                rect = covered;
+                *check = sublayerCheck;
+                if (CGRectEqualToRect(rect, area))
+                    break;
+            }
+        }
+    }
+    return rect;
 }
 
 typedef struct {
@@ -412,17 +451,16 @@ static void renderLayer(CALayer *layer, CGContextRef context, const CALayerFrame
             CGRect area = CGRectNull;
             if (count != 0 && !CGRectIsInfinite(clip) && !CGRectIsNull(clip))
                 area = CGRectIntegral(CGContextConvertRectToDeviceSpace(context, clip));
+            CGAffineTransform toDevice = CGContextGetUserSpaceToDeviceSpaceTransform(context);
             for (NSUInteger i = count; i > 0; i--) {
                 occludersAbove[i - 1] = occluderCount;
                 CALayer *child = [children objectAtIndex: i - 1];
-                if (CGRectIsNull(area) || occluderCount == 8 ||
-                    (pass->excludedLayers != nil &&
-                     [pass->excludedLayers indexOfObjectIdenticalTo: child] != NSNotFound))
+                if (CGRectIsNull(area) || occluderCount == 8 || excluded(child, pass))
                     continue;
 
                 CALayerFrameValues childValues = layerValues(child, pass);
                 CGImageRef check;
-                CGRect rect = CGRectIntersection(opaqueRect(child, context, &childValues, alpha, &check), area);
+                CGRect rect = opaqueRect(child, toDevice, area, &childValues, alpha, pass, 6, &check);
                 if (!CGRectIsNull(rect) && !CGRectIsEmpty(rect))
                     occluders[occluderCount++] = (CALayerOccluder){rect, check};
             }
@@ -444,8 +482,7 @@ static void renderLayer(CALayer *layer, CGContextRef context, const CALayerFrame
 
             for (NSUInteger i = 0; i < count; i++) {
                 CALayer *child = [children objectAtIndex: i];
-                if (pass->excludedLayers != nil &&
-                    [pass->excludedLayers indexOfObjectIdenticalTo: child] != NSNotFound)
+                if (excluded(child, pass))
                     continue;
 
                 CALayerFrameValues childValues = layerValues(child, pass);
