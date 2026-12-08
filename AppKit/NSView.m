@@ -32,6 +32,7 @@ CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE SOFTWARE. */
 #import <AppKit/NSGraphics.h>
 #import <AppKit/NSGraphicsContextFunctions.h>
 #import <AppKit/NSMenu.h>
+#import <AppKit/NSMenuView.h>
 #import <AppKit/NSObject+BindingSupport.h>
 #import <AppKit/NSPasteboard.h>
 #import <AppKit/NSPrintInfo.h>
@@ -1750,8 +1751,16 @@ static void sendHiddenStateChange(NSView *view, BOOL hidden) {
     return result;
 }
 
+// The item whose view is this view or one of its superviews, while that view is shown in its menu.
 - (NSMenuItem *) enclosingMenuItem {
-    NSUnimplementedMethod();
+    for (NSView *view = self; [view superview] != nil; view = [view superview]) {
+        NSView *superview = [view superview];
+
+        if ([superview isKindOfClass: [NSMenuView class]])
+            for (NSMenuItem *item in [[superview menu] itemArray])
+                if ([item view] == view)
+                    return item;
+    }
     return nil;
 }
 

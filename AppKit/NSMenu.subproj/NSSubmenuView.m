@@ -35,6 +35,10 @@ CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE SOFTWARE. */
 // is 39 (10.14.4) or 31 (26.7.3) points wider than the same menu without one; the wider value is used.
 #define SUBMENU_COLUMN_WIDTH 39
 
+static NSRect boundsToTitleAreaRect(NSRect rect) {
+    return NSInsetRect(rect, WINDOW_BORDER_THICKNESS, WINDOW_VERTICAL_PADDING);
+}
+
 - (NSSize) sizeForMenuItemImage: (NSMenuItem *) item {
     NSSize result = NSZeroSize;
 
@@ -45,7 +49,9 @@ CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE SOFTWARE. */
 }
 
 - (NSSize) contentSizeForItem: (NSMenuItem *) item {
-    if ([item isSeparatorItem]) {
+    if ([item view] != nil) {
+        return [[item view] frame].size;
+    } else if ([item isSeparatorItem]) {
         return [[self graphicsStyle] menuItemSeparatorSize];
     } else {
 #define ITEM_MAX(size)                                                         \
@@ -85,13 +91,19 @@ CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE SOFTWARE. */
     CGFloat maxKeyWidth = 0.0f;
     BOOL anItemHasSubmenu = NO;
     CGFloat totalHeight = 0.0f;
+    CGFloat maxViewWidth = 0.0f;
     NSSize gutterSize = [[self graphicsStyle] menuItemGutterSize];
     NSSize rightArrowSize = [[self graphicsStyle] menuItemBranchArrowSize];
     unsigned i, count = [items count];
 
     for (i = 0; i < count; i++) {
         NSMenuItem *item = [items objectAtIndex: i];
-        if ([item isSeparatorItem]) {
+        if ([item view] != nil) {
+            NSSize size = [[item view] frame].size;
+
+            maxViewWidth = MAX(maxViewWidth, size.width);
+            totalHeight += size.height;
+        } else if ([item isSeparatorItem]) {
             totalHeight += [[self graphicsStyle] menuItemSeparatorSize].height;
         } else {
             NSSize size = NSZeroSize;
@@ -136,6 +148,8 @@ CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE SOFTWARE. */
         rightColumn = MAX(rightColumn, SUBMENU_COLUMN_WIDTH);
     result.width += rightColumn;
     result.width += rightArrowSize.width;
+    // An item is never narrower than its view.
+    result.width = MAX(result.width, maxViewWidth);
 
     // border. Magic constants that may not be right for Win7 vs XP
     result.width += WINDOW_BORDER_THICKNESS * 2;
@@ -154,16 +168,53 @@ CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE SOFTWARE. */
 
     frame.size = [self sizeForMenuItems: [self visibleItemArray]];
     [self setFrame: frame];
+    [self layoutItemViews];
 
     return self;
 }
 
-- (BOOL) isFlipped {
-    return YES;
+- (void) dealloc {
+    for (NSView *subview in [[[self subviews] copy] autorelease])
+        [subview removeFromSuperview];
+    [super dealloc];
 }
 
-static NSRect boundsToTitleAreaRect(NSRect rect) {
-    return NSInsetRect(rect, WINDOW_BORDER_THICKNESS, WINDOW_VERTICAL_PADDING);
+// The view of a view-based item fills the item's row and draws and handles the mouse itself; a width-sizable view
+// takes the width of the menu. A view can only be in one menu window, so adding it here takes it from an older one.
+- (void) layoutItemViews {
+    NSArray *items = [self visibleItemArray];
+    NSRect row = boundsToTitleAreaRect([self bounds]);
+
+    for (NSView *subview in [[[self subviews] copy] autorelease]) {
+        NSMenuItem *owner = nil;
+
+        for (NSMenuItem *item in items)
+            if ([item view] == subview)
+                owner = item;
+        if (owner == nil)
+            [subview removeFromSuperview];
+    }
+
+    for (NSMenuItem *item in items) {
+        NSView *itemView = [item view];
+
+        row.size.height = [self heightOfMenuItem: item];
+        if (itemView != nil) {
+            NSRect frame = [itemView frame];
+
+            frame.origin = row.origin;
+            if ([itemView autoresizingMask] & NSViewWidthSizable)
+                frame.size.width = NSWidth(row);
+            [itemView setFrame: frame];
+            if ([itemView superview] != self)
+                [self addSubview: itemView];
+        }
+        row.origin.y += NSHeight(row);
+    }
+}
+
+- (BOOL) isFlipped {
+    return YES;
 }
 
 - (CGFloat) heightOfMenuItem: (NSMenuItem *) item {
@@ -184,7 +235,9 @@ static NSRect boundsToTitleAreaRect(NSRect rect) {
     for (i = 0; i < count; i++) {
         NSMenuItem *item = [items objectAtIndex: i];
 
-        if ([item isSeparatorItem]) {
+        if ([item view] != nil) {
+            origin.y += [self heightOfMenuItem: item];
+        } else if ([item isSeparatorItem]) {
             NSRect separatorRect = NSMakeRect(
                     origin.x, origin.y, NSWidth(itemArea),
                     [[self graphicsStyle] menuItemSeparatorSize].height);

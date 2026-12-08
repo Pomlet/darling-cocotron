@@ -308,6 +308,55 @@ const NSTimeInterval kMouseMovementThreshold = .001f;
     return YES;
 }
 
+// Sends a mouse event over the view of a view-based item to that view's menu window, which hit-tests it as any
+// window does. Presses, drags and releases sent there are consumed; moves still select the item's row.
+- (BOOL) _sendEvent: (NSEvent *) event toItemViewIn: (NSArray *) viewStack pressedWindow: (NSWindow **) pressedWindow {
+    NSEventType type = [event type];
+    NSPoint screenPoint;
+    NSWindow *target = nil;
+    BOOL consumed = YES;
+
+    if (type != NSLeftMouseDown && type != NSLeftMouseUp && type != NSLeftMouseDragged && type != NSMouseMoved)
+        return NO;
+
+    screenPoint = [[event window] convertBaseToScreen: [event locationInWindow]];
+    if (type == NSLeftMouseDown || type == NSMouseMoved) {
+        for (NSMenuView *view in [viewStack reverseObjectEnumerator]) {
+            NSPoint point = [[view window] convertScreenToBase: screenPoint];
+            NSView *hit = [view hitTest: [[view superview] convertPoint: point fromView: nil]];
+
+            if (hit != nil) {
+                if (hit != view)
+                    target = [view window];
+                break;
+            }
+        }
+        if (type == NSLeftMouseDown)
+            *pressedWindow = target;
+        else
+            consumed = NO;
+    } else {
+        target = *pressedWindow;
+        if (type == NSLeftMouseUp)
+            *pressedWindow = nil;
+    }
+    if (target == nil)
+        return NO;
+
+    NSInteger clicks = (type == NSLeftMouseDown || type == NSLeftMouseUp) ? [event clickCount] : 0;
+    NSEvent *forwarded = [NSEvent mouseEventWithType: type
+                                            location: [target convertScreenToBase: screenPoint]
+                                       modifierFlags: [event modifierFlags]
+                                           timestamp: [event timestamp]
+                                        windowNumber: [target windowNumber]
+                                             context: nil
+                                         eventNumber: 0
+                                          clickCount: clicks
+                                            pressure: (type == NSMouseMoved) ? 0 : 1];
+    [target sendEvent: forwarded];
+    return consumed;
+}
+
 - (NSMenuItem *) trackForEvent: (NSEvent *) event {
     return [self _trackForEvent: event session: nil];
 }
@@ -359,6 +408,8 @@ const NSTimeInterval kMouseMovementThreshold = .001f;
     NSRect lastRect = NSMakeRect(0,0,0,0);
     // The view whose coordinate space lastRect is expressed in.
     NSMenuView *lastRectView = nil;
+    // The menu window whose item view took the last press; it gets the drags and the release.
+    NSWindow *itemViewWindow = nil;
 
     MENUDEBUG(@"entering outer loop");
 
@@ -517,6 +568,13 @@ const NSTimeInterval kMouseMovementThreshold = .001f;
             cancelled = YES;
             [pool release];
             break;
+        }
+
+        // A click in the view of a view-based item is the view's: it does not choose the item or close the menu.
+        if ([self _sendEvent: event toItemViewIn: viewStack pressedWindow: &itemViewWindow]) {
+            point = [event locationInWindow];
+            [pool release];
+            continue;
         }
 
         // The modifier keys held choose which of an item and its alternates
