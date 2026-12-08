@@ -127,97 +127,52 @@ O2ContextRef O2BitmapContextCreate(void *data, size_t width, size_t height,
                                          NULL, NULL);
 }
 
-void *O2BitmapContextGetData(O2ContextRef selfX) {
-    O2BitmapContextRef self = (O2BitmapContextRef) selfX;
+// A NULL context has no pixels; its accessors answer zero, as CoreGraphics does.
+static O2Surface *surfaceOf(O2ContextRef selfX) {
+    return selfX ? ((O2BitmapContextRef) selfX)->_surface : nil;
+}
 
-    return [self->_surface pixelBytes];
+void *O2BitmapContextGetData(O2ContextRef selfX) {
+    return [surfaceOf(selfX) pixelBytes];
 }
 
 size_t O2BitmapContextGetWidth(O2ContextRef selfX) {
-    O2BitmapContextRef self = (O2BitmapContextRef) selfX;
-
-    return O2ImageGetWidth(self->_surface);
+    return O2ImageGetWidth(surfaceOf(selfX));
 }
 
 size_t O2BitmapContextGetHeight(O2ContextRef selfX) {
-    O2BitmapContextRef self = (O2BitmapContextRef) selfX;
-
-    return O2ImageGetHeight(self->_surface);
+    return O2ImageGetHeight(surfaceOf(selfX));
 }
 
 size_t O2BitmapContextGetBitsPerComponent(O2ContextRef selfX) {
-    O2BitmapContextRef self = (O2BitmapContextRef) selfX;
-
-    return O2ImageGetBitsPerComponent(self->_surface);
+    return O2ImageGetBitsPerComponent(surfaceOf(selfX));
 }
 
-size_t O2BitmapContextGetBitsPerPixel(O2ContextRef self) {
-    size_t result = O2BitmapContextGetBitsPerComponent(self) *
-                    O2ColorSpaceGetNumberOfComponents(
-                            O2BitmapContextGetColorSpace(self));
-
-    switch (O2BitmapContextGetAlphaInfo(self)) {
-
-    case kO2ImageAlphaNone:
-        break;
-
-    case kO2ImageAlphaPremultipliedLast:
-        result += O2BitmapContextGetBitsPerComponent(self);
-        break;
-
-    case kO2ImageAlphaPremultipliedFirst:
-        result += O2BitmapContextGetBitsPerComponent(self);
-        break;
-
-    case kO2ImageAlphaLast:
-        result += O2BitmapContextGetBitsPerComponent(self);
-        break;
-
-    case kO2ImageAlphaFirst:
-        result += O2BitmapContextGetBitsPerComponent(self);
-        break;
-
-    case kO2ImageAlphaNoneSkipLast:
-        break;
-
-    case kO2ImageAlphaNoneSkipFirst:
-        break;
-
-    case kO2ImageAlphaOnly:
-        break;
-    }
-
-    return result;
+// Skipped components occupy bits too, so this is the surface's pixel size.
+size_t O2BitmapContextGetBitsPerPixel(O2ContextRef selfX) {
+    return O2ImageGetBitsPerPixel(surfaceOf(selfX));
 }
 
 size_t O2BitmapContextGetBytesPerRow(O2ContextRef selfX) {
-    O2BitmapContextRef self = (O2BitmapContextRef) selfX;
-
-    return O2ImageGetBytesPerRow(self->_surface);
+    return O2ImageGetBytesPerRow(surfaceOf(selfX));
 }
 
 O2ColorSpaceRef O2BitmapContextGetColorSpace(O2ContextRef selfX) {
-    O2BitmapContextRef self = (O2BitmapContextRef) selfX;
-
-    return O2ImageGetColorSpace(self->_surface);
+    return O2ImageGetColorSpace(surfaceOf(selfX));
 }
 
 O2ImageAlphaInfo O2BitmapContextGetAlphaInfo(O2ContextRef selfX) {
-    O2BitmapContextRef self = (O2BitmapContextRef) selfX;
-
-    return O2ImageGetAlphaInfo(self->_surface);
+    return O2ImageGetAlphaInfo(surfaceOf(selfX));
 }
 
 O2BitmapInfo O2BitmapContextGetBitmapInfo(O2ContextRef selfX) {
-    O2BitmapContextRef self = (O2BitmapContextRef) selfX;
-
-    return O2ImageGetBitmapInfo(self->_surface);
+    return O2ImageGetBitmapInfo(surfaceOf(selfX));
 }
 
 O2ImageRef O2BitmapContextCreateImage(O2ContextRef selfX) {
-    O2BitmapContextRef self = (O2BitmapContextRef) selfX;
+    O2Surface *surface = surfaceOf(selfX);
 
-    return O2SurfaceCreateImage(self->_surface);
+    return surface ? O2SurfaceCreateImage(surface) : NULL;
 }
 
 @end
