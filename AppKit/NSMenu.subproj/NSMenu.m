@@ -165,7 +165,24 @@ NS_EXTRA_SYNTHESIZE_RETAIN(NSMenu, appearance, _appearance, NSAppearance *, appe
             postNotificationName: NSMenuDidBeginTrackingNotification
                           object: self];
     [self _updateWithoutSubmenus];
+
+    // A delegate may fill the menu only now, so -menuWillOpen: comes before the empty check and the sizing.
+    id<NSMenuDelegate> delegate = [self delegate];
+    if ([delegate respondsToSelector: @selector(menuWillOpen:)])
+        [delegate menuWillOpen: self];
+
+    // Cancelled from the delegate: nothing was shown.
+    if (_NSMenuTrackingCancelRequested(session)) {
+        _NSMenuTrackingEnd(session);
+        [[NSNotificationCenter defaultCenter]
+                postNotificationName: NSMenuDidEndTrackingNotification
+                              object: self];
+        return NO;
+    }
+
     if ([self numberOfItems] == 0) {
+        if ([delegate respondsToSelector: @selector(menuDidClose:)])
+            [delegate menuDidClose: self];
         _NSMenuTrackingEnd(session);
         [[NSNotificationCenter defaultCenter]
                 postNotificationName: NSMenuDidEndTrackingNotification
@@ -215,20 +232,6 @@ NS_EXTRA_SYNTHESIZE_RETAIN(NSMenu, appearance, _appearance, NSAppearance *, appe
             frame.origin.y = NSMinY(visible);
         if (NSMaxY(frame) > NSMaxY(visible))
             frame.origin.y = NSMaxY(visible) - frame.size.height;
-    }
-
-    id<NSMenuDelegate> delegate = [self delegate];
-    if ([delegate respondsToSelector: @selector(menuWillOpen:)])
-        [delegate menuWillOpen: self];
-
-    // Cancelled from the delegate: nothing was shown.
-    if (_NSMenuTrackingCancelRequested(session)) {
-        [menuWindow release];
-        _NSMenuTrackingEnd(session);
-        [[NSNotificationCenter defaultCenter]
-                postNotificationName: NSMenuDidEndTrackingNotification
-                              object: self];
-        return NO;
     }
 
     [menuWindow setReleasedWhenClosed: YES];

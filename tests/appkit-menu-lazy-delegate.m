@@ -110,7 +110,7 @@ int main(void)
 	delegate->count = 0;
 	NSMenu *none = menuWithItems(delegate, 2);
 	BOOL shown = [none popUpMenuPositioningItem: nil atLocation: NSMakePoint(20, 20) inView: [window contentView]];
-	expect(!shown && [none numberOfItems] == 0 && delegate->titlesWhenOpened == nil,
+	expect(!shown && [none numberOfItems] == 0 && [delegate->titlesWhenOpened count] == 0,
 	       "a count of zero empties the menu, which then does not open");
 
 	[delegate release];

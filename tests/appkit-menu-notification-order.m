@@ -8,7 +8,8 @@
 //   NSMenuDidBeginTrackingNotification, menuNeedsUpdate:, menuWillOpen:, (the user dismisses the menu),
 //   menuDidClose:, NSMenuDidEndTrackingNotification, then popUpMenuPositioningItem:atLocation:inView: returns.
 // Each of them once (not twice), and a submenu that has not been opened gets no delegate call. A delegate that adds
-// items in menuNeedsUpdate: gets them shown (the update comes before the empty check and before the menu is sized).
+// items in menuNeedsUpdate: gets them shown (the update comes before the empty check and before the menu is sized),
+// and so does one that fills an empty menu only in menuWillOpen: (as an application's lazily filled galleries do).
 // Cancelling from menuWillOpen: ends the tracking without menuDidClose: (macOS 10.14.4: the end notification
 // comes after cancelTracking returned, 26.7.3: inside it).
 // Prints PASS or FAIL. Needs a window server.
@@ -32,6 +33,8 @@ static NSMenu *cancelInWillOpen;
 }
 - (void) menuWillOpen: (NSMenu *) menu {
     [events addObject: [@"willOpen " stringByAppendingString: [menu title]]];
+    if ([[menu title] isEqualToString: @"Late"] && [menu numberOfItems] == 0)
+        [[menu addItemWithTitle: @"Added late" action: @selector(action:) keyEquivalent: @""] setTarget: self];
     if (menu == cancelInWillOpen) {
         [menu cancelTracking];
         [events addObject: @"cancel returned"];
@@ -65,9 +68,11 @@ int main(void) {
         NSMenu *menu = [[NSMenu alloc] initWithTitle: @"Top"];
         NSMenu *sub = [[NSMenu alloc] initWithTitle: @"Sub"];
         NSMenu *empty = [[NSMenu alloc] initWithTitle: @"Empty"];
+        NSMenu *late = [[NSMenu alloc] initWithTitle: @"Late"];
         [menu setDelegate: target];
         [sub setDelegate: target];
         [empty setDelegate: target];
+        [late setDelegate: target];
         for (int i = 1; i <= 3; i++)
             [[menu addItemWithTitle: [NSString stringWithFormat: @"Item %d", i] action: @selector(action:) keyEquivalent: @""] setTarget: target];
         NSMenuItem *subItem = [menu addItemWithTitle: @"Submenu" action: NULL keyEquivalent: @""];
@@ -95,6 +100,21 @@ int main(void) {
         CHECK(!chosen, "the cancelled pop-up of the filled menu returned YES");
         CHECK([empty numberOfItems] == 1, "the item added in menuNeedsUpdate: is missing");
         expect("empty menu filled by the delegate", @[ @"begin", @"needsUpdate Empty", @"willOpen Empty", @"cancelling", @"didClose Empty", @"end", @"returned" ]);
+
+        // 2b. The delegate fills an empty menu in menuWillOpen:; the menu is shown, sized for the item.
+        [events removeAllObjects];
+        __block BOOL shown = NO;
+        later(0.5, ^{
+            for (NSWindow *w in [NSApp windows])
+                if ([w isVisible] && w != window && NSHeight([w frame]) >= 15)
+                    shown = YES;
+            [events addObject: @"cancelling"];
+            [late cancelTracking];
+        });
+        chosen = [late popUpMenuPositioningItem: nil atLocation: NSMakePoint(40, 200) inView: [window contentView]];
+        [events addObject: @"returned"];
+        CHECK(shown, "the menu filled in menuWillOpen: was not shown");
+        expect("empty menu filled in menuWillOpen:", @[ @"begin", @"needsUpdate Late", @"willOpen Late", @"cancelling", @"didClose Late", @"end", @"returned" ]);
 
         // 3. Cancelled from menuWillOpen:.
         [events removeAllObjects];
