@@ -567,10 +567,10 @@ static NSError *UntitledDocumentError(void) {
     if (result != nil)
         [self addDocument: result];
 
-    [result makeWindowControllers];
-
-    if (display)
+    if (display) {
+        [result makeWindowControllers];
         [result showWindows];
+    }
 
     return result;
 }
@@ -596,10 +596,10 @@ static NSError *UntitledDocumentError(void) {
     if (result != nil)
         [self addDocument: result];
 
-    [result makeWindowControllers];
-
-    if (display)
+    if (display) {
+        [result makeWindowControllers];
         [result showWindows];
+    }
 
     return result;
 }
@@ -613,10 +613,10 @@ static NSError *UntitledDocumentError(void) {
     if (result != nil)
         [self addDocument: result];
 
-    [result makeWindowControllers];
-
-    if (display)
+    if (display) {
+        [result makeWindowControllers];
         [result showWindows];
+    }
 
     [self noteNewRecentDocument: result];
 
@@ -655,7 +655,8 @@ static NSError *UntitledDocumentError(void) {
                                                    error: error];
             if (result != nil) {
                 [self addDocument: result];
-                [result makeWindowControllers];
+                if (display)
+                    [result makeWindowControllers];
                 [self noteNewRecentDocument: result];
             }
         }
