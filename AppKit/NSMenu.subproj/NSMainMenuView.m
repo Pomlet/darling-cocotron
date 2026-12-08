@@ -36,16 +36,21 @@ CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE SOFTWARE. */
     return [NSFont menuBarFontOfSize: 0];
 }
 
+// The menu bar font does not change while the process runs, and window frame
+// conversions ask for the height on every display cycle.
 + (CGFloat) menuHeight {
-    NSDictionary *attributes = [NSDictionary
-            dictionaryWithObjectsAndKeys: [self menuFont], NSFontAttributeName,
-                                          nil];
-    CGFloat result = [@"Menu" sizeWithAttributes: attributes].height;
+    static CGFloat result;
+    static dispatch_once_t once;
+    dispatch_once(&once, ^{
+        NSDictionary *attributes = [NSDictionary
+                dictionaryWithObjectsAndKeys: [self menuFont], NSFontAttributeName,
+                                              nil];
+        result = [@"Menu" sizeWithAttributes: attributes].height;
 
-    result += 3; // border top/bottom margin
-    result += 4; // border
-    result += 1; // sunken title baseline
-
+        result += 3; // border top/bottom margin
+        result += 4; // border
+        result += 1; // sunken title baseline
+    });
     return result;
 }
 
