@@ -42,6 +42,8 @@ APPKIT_EXPORT const NSNotificationName NSControlTextDidEndEditingNotification;
         BOOL _setsMaxLayoutWidthAtFirstLayout;
         BOOL _allowsLogicalLayoutDirection;
         BOOL _ignoresMultiClick;
+        // The enabled state of a control without a cell (inverted so that a new control is enabled).
+        BOOL _disabledWithoutCell;
     NS_EXTRA_IVARS_END(NSControl)
 }
 

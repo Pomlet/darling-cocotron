@@ -257,6 +257,8 @@ static NSMutableDictionary *cellClassDictionary = nil;
 }
 
 - (BOOL) isEnabled {
+    if (_cell == nil)
+        return !NS_EXTRA(NSControl, self)->_disabledWithoutCell;
     return [_cell isEnabled];
 }
 
@@ -407,6 +409,8 @@ static NSMutableDictionary *cellClassDictionary = nil;
 }
 
 - (void) setEnabled: (BOOL) flag {
+    if (_cell == nil)
+        NS_EXTRA(NSControl, self)->_disabledWithoutCell = !flag;
     [_cell setEnabled: flag];
     [self setNeedsDisplay: YES];
 }
@@ -906,6 +910,12 @@ static NSMutableDictionary *cellClassDictionary = nil;
 
     if (![self isEnabled])
         return;
+
+    // Without a cell there is nothing to track, so the click goes up the responder chain like any view's.
+    if (_cell == nil) {
+        [super mouseDown: event];
+        return;
+    }
 
     [self lockFocus];
 
