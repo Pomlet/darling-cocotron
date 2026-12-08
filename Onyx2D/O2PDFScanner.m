@@ -166,13 +166,9 @@ static void debugTrace(const char *bytes, unsigned length,
 static BOOL debugError(const char *bytes, unsigned length,
                        O2PDFInteger position, NSString *format, ...)
 {
-    va_list arguments;
-
-    va_start(arguments, format);
-    debugTracev(bytes, length, position, format, arguments);
-    va_end(arguments);
     // A malformed document is a parse failure the callers report by returning NO
-    // (CGPDFDocumentCreate* then return NULL), not an exception.
+    // (CGPDFDocumentCreate* then return NULL), not an exception or a log entry:
+    // callers probe data of any type with the PDF functions.
     return NO;
 }
 
