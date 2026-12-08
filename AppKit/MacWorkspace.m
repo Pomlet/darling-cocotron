@@ -19,6 +19,7 @@
 #include <unistd.h>
 
 @interface NSRunningApplication (LaunchLookup)
++ (NSArray<NSRunningApplication *> *) _runningApplications;
 + (NSArray<NSRunningApplication *> *) _runningApplicationsWithBundleURL: (NSURL *) bundleURL;
 @end
 
@@ -1118,8 +1119,7 @@ static BOOL eject_request_wait(struct eject_request *request) {
 }
 
 - (NSArray *) runningApplications {
-    NSUnimplementedMethod();
-    return @[];
+    return [NSRunningApplication _runningApplications];
 }
 
 - (BOOL) launchApplication: (NSString *) application {

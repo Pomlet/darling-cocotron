@@ -348,15 +348,11 @@ static NSInteger executableArchitectureAtPath(const char *path) {
                          options | NSApplicationActivateIgnoringOtherApps];
 }
 
-// The applications are the processes that connected to the window system (the registry), matched by
-// the bundle identifier.
-+ (NSArray<NSRunningApplication *> *) runningApplicationsWithBundleIdentifier: (NSString *) bundleIdentifier {
+// The running applications are the processes that connected to the window system (the registry).
++ (NSArray<NSRunningApplication *> *) _runningApplications {
     NSMutableArray *result = [NSMutableArray array];
-
-    if (bundleIdentifier == nil)
-        return result;
-
     int count = proc_listallpids(NULL, 0);
+
     if (count <= 0)
         return result;
     pid_t *pids = calloc((size_t) count + 16, sizeof(pid_t));
@@ -366,10 +362,21 @@ static NSInteger executableArchitectureAtPath(const char *path) {
     for (int i = 0; i < count; i++) {
         NSRunningApplication *application = [self runningApplicationWithProcessIdentifier: pids[i]];
 
-        if ([[application bundleIdentifier] isEqualToString: bundleIdentifier])
+        if (application != nil)
             [result addObject: application];
     }
     free(pids);
+    return result;
+}
+
++ (NSArray<NSRunningApplication *> *) runningApplicationsWithBundleIdentifier: (NSString *) bundleIdentifier {
+    NSMutableArray *result = [NSMutableArray array];
+
+    if (bundleIdentifier == nil)
+        return result;
+    for (NSRunningApplication *application in [self _runningApplications])
+        if ([[application bundleIdentifier] isEqualToString: bundleIdentifier])
+            [result addObject: application];
     return result;
 }
 
@@ -377,21 +384,12 @@ static NSInteger executableArchitectureAtPath(const char *path) {
 + (NSArray<NSRunningApplication *> *) _runningApplicationsWithBundleURL: (NSURL *) bundleURL {
     NSMutableArray *result = [NSMutableArray array];
     NSString *path = [[bundleURL URLByStandardizingPath] path];
-    int count = proc_listallpids(NULL, 0);
 
-    if (path == nil || count <= 0)
+    if (path == nil)
         return result;
-    pid_t *pids = calloc((size_t) count + 16, sizeof(pid_t));
-    if (pids == NULL)
-        return result;
-    count = proc_listallpids(pids, (int) (((size_t) count + 16) * sizeof(pid_t)));
-    for (int i = 0; i < count; i++) {
-        NSRunningApplication *application = [self runningApplicationWithProcessIdentifier: pids[i]];
-
+    for (NSRunningApplication *application in [self _runningApplications])
         if ([[[[application bundleURL] URLByStandardizingPath] path] isEqualToString: path])
             [result addObject: application];
-    }
-    free(pids);
     return result;
 }
 
