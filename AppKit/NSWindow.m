@@ -4646,6 +4646,16 @@ static const NSTimeInterval FullScreenConfirmationTimeout = 3.0;
     }
 }
 
+// QUIRK: NSWindow responds to cancelOperation: and does nothing with it, so a subclass that
+// handles Escape can pass it on to super. Not documented. Evidence (tier 4): cocoa-dev thread
+// "cancelOperation: does not work for trapping the escape key" (2007-12) reports that NSWindow
+// implements it, https://lists.apple.com/archives/cocoa-dev/2007/Dec/msg00831.html; a 2026
+// developer forum thread overrides it in a window subclass,
+// https://developer.apple.com/forums/thread/817737.
+// Test: tests/appkit/EscapeKeyEquivalent.m "a window subclass passes cancelOperation: to super".
+- (void) cancelOperation: (id) sender {
+}
+
 - (void) insertTab: (id) sender {
     [self selectNextKeyView: nil];
 }
