@@ -156,11 +156,11 @@ public:
     }
 
     // Solves with the root held at its bounds and sets the frames of the views laid out with
-    // constraints, and of layout guides.
-    void layout(NSView *view) {
+    // constraints, and of layout guides. With only set, it sets that view's frame and nothing else.
+    void layout(NSView *view, NSView *only = nil) {
         Pass pass(*this, view);
         if ([constraints count] != 0 && solve())
-            applyResults();
+            applyResults(only);
         pass.done = true;
     }
 
@@ -584,11 +584,12 @@ private:
         return false;
     }
 
-    void applyResults() {
+    void applyResults(NSView *only) {
         // Convert every result before changing any ancestor frame.
         std::vector<std::pair<NSView *, NSRect>> frames;
         for (NSView *view : traversal) {
             if (view == root || [view translatesAutoresizingMaskIntoConstraints] || unconstrained.count(view)) continue;
+            if (only != nil && view != only) continue;
             Geometry g = geometry(view);
             NSView *parent = [view superview];
             Geometry p = geometry(parent);
@@ -618,7 +619,7 @@ private:
         }
         for (NSLayoutGuide *guide : guides) {
             NSView *owner = [guide owningView];
-            if (owner == nil || !seen.count(owner)) continue;
+            if (owner == nil || !seen.count(owner) || only != nil) continue;
             Geometry g = geometry(guide), p = geometry(owner);
             NSRect relative = NSMakeRect(value(g.x) - value(p.x), value(g.y) - value(p.y), value(g.width), value(g.height));
             if (![owner isFlipped])
@@ -702,6 +703,20 @@ void DarlingLayoutSubtree(NSView *root) {
     bool temporary;
     Engine *engine = engineFor(root, Engine::LayoutMode, &temporary);
     engine->layout(root);
+    if (temporary) delete engine;
+}
+
+void DarlingLayoutPlaceInSuperview(NSView *view) {
+    if ([view superview] == nil || [view translatesAutoresizingMaskIntoConstraints])
+        return;
+    // Ancestors laid out with constraints may not have been laid out yet; their frames
+    // then come from the constraints too, so the pass starts above them.
+    NSView *root = [view superview];
+    while (![root translatesAutoresizingMaskIntoConstraints] && [root superview] != nil)
+        root = [root superview];
+    bool temporary;
+    Engine *engine = engineFor(root, Engine::LayoutMode, &temporary);
+    engine->layout(root, view);
     if (temporary) delete engine;
 }
 

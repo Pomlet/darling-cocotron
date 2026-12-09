@@ -5680,6 +5680,11 @@ static NSMutableArray *installedViewLayoutGuides(NSView *view, BOOL create) {
         // Changes made while the pass runs (by -layout, by observers of the new frames) are
         // laid out by the next one.
         generation = DarlingLayoutGeneration(self);
+        // The receiver's own frame comes from the constraints it has in its superview, without a
+        // layout of the superview. Evidence: macOS (tests/appkit/ConstraintLayoutLifecycle.m,
+        // entry "childview": the child gets the width its superview's constraints give it).
+        if (!DarlingLayoutIsPlacing(self))
+            DarlingLayoutPlaceInSuperview(self);
         DarlingLayoutSubtree(self);
         [self _layoutSubtreeAfterUpdatingConstraints];
         if (![top _subtreeNeedsUpdateConstraints])

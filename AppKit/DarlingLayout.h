@@ -6,6 +6,10 @@ extern "C" {
 // out with constraints. The solver is kept with the view, so a pass after a small change only
 // updates what changed.
 void DarlingLayoutSubtree(NSView *root);
+// Sets the frame of a view laid out with constraints from the constraints around it, as a
+// pass over its superview would, with ancestors laid out with constraints given the frames
+// their constraints give them; no other view's frame changes.
+void DarlingLayoutPlaceInSuperview(NSView *view);
 // The smallest frame size of root that satisfies the constraints of its subtree;
 // no frame is changed.
 NSSize DarlingLayoutFittingSize(NSView *root);
