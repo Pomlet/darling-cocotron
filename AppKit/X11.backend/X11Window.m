@@ -18,6 +18,7 @@
  OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE
  SOFTWARE. */
 
+#import <AppKit/NSApplication.h>
 #import <AppKit/NSColor.h>
 #import <AppKit/NSGraphics.h>
 #import <AppKit/NSMenuWindow.h>
@@ -769,7 +770,16 @@ static NSData *makeWindowIcon(X11Display *display) {
         coversMonitor = X11FullscreenRectIsMonitor(_display, rect);
     }
     return X11FullscreenWanted(_overrideRedirect, styleFullScreen, titled,
+                               DarlingFullscreenCoversMenuBar(_level, [NSApp presentationOptions]),
                                coversMonitor);
+}
+
+// Asks the window manager again whether a shown window is fullscreen, after an input of the
+// decision other than the frame or the style changed.
+- (void) updateFullscreen {
+    if (_mapped)
+        [self requestFullscreen: [self wantsFullscreenWithStyleMask: _styleMask frame: [self frame]]
+                          force: NO];
 }
 
 - (void) requestFullscreen: (BOOL) fullscreen force: (BOOL) force {
@@ -1468,6 +1478,7 @@ static const int X11ChromelessCornerRadius = 5;
         return;
     _level = value;
     [self restackForLevels];
+    [self updateFullscreen];
 }
 
 - (int) stackingLevel {

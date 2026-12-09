@@ -179,7 +179,7 @@ static bool decide(const struct window *win, int w, int h, bool canBecomeKey, in
     WaylandFullscreenOutput o[4];
     for (int i = 0; i < noutputs; i++)
         o[i] = (WaylandFullscreenOutput) {outputs[i].w, outputs[i].h, win ? win->entered[i] : false};
-    WaylandFullscreenWindow window = {.canBecomeKey = canBecomeKey, .width = w, .height = h};
+    WaylandFullscreenWindow window = {.canBecomeKey = canBecomeKey, .coversMenuBar = true, .width = w, .height = h};
     return WaylandFullscreenDecide(&window, o, noutputs, target);
 }
 
@@ -189,7 +189,7 @@ static void policy(void) {
     const WaylandFullscreenOutput onBig[2] = {{1280, 720, false}, {1920, 1080, true}};
     const WaylandFullscreenOutput onSmall[2] = {{1280, 720, true}, {1920, 1080, false}};
     const WaylandFullscreenOutput twins[2] = {{1920, 1080, false}, {1920, 1080, false}};
-    WaylandFullscreenWindow w = {.canBecomeKey = true, .width = 1920, .height = 1080};
+    WaylandFullscreenWindow w = {.canBecomeKey = true, .coversMenuBar = true, .width = 1920, .height = 1080};
     int target;
     CHECK(WaylandFullscreenDecide(&w, none, 2, &target) && target == 1);
     w.width = 1279;
@@ -204,9 +204,12 @@ static void policy(void) {
     CHECK(WaylandFullscreenDecide(&w, none, 2, &target) && target == -1); // the style mask asks outright
     w.fullScreenStyle = false;
     CHECK(!WaylandFullscreenDecide(&w, NULL, 0, &target));
+    w.width = 1920; w.height = 1080; w.coversMenuBar = false;
+    CHECK(!WaylandFullscreenDecide(&w, none, 2, &target) && target == -1); // below the menu bar
+    w.coversMenuBar = true;
 
     // Output selection. A window on an output may only go fullscreen on one it is on.
-    w = (WaylandFullscreenWindow) {.canBecomeKey = true, .width = 1280, .height = 720};
+    w = (WaylandFullscreenWindow) {.canBecomeKey = true, .coversMenuBar = true, .width = 1280, .height = 720};
     CHECK(!WaylandFullscreenDecide(&w, onBig, 2, &target) && target == -1); // size of the other output
     CHECK(WaylandFullscreenDecide(&w, onSmall, 2, &target) && target == 0);
     CHECK(WaylandFullscreenDecide(&w, none, 2, &target) && target == 0);    // nothing entered: unique match

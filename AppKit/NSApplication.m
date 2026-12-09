@@ -3262,6 +3262,16 @@ static BOOL resignForced;
 #endif
 
     NS_EXTRA(NSApplication, self)->_presentationOptions = options;
+
+    // Whether a screen-sized window is fullscreen depends on the menu bar being hidden
+    // (see DarlingFullscreenPolicy.h). A hidden window decides again when it is shown.
+    for (NSWindow *window in [self windows]) {
+        if (![window isVisible])
+            continue;
+        CGWindow *platform = [window platformWindow];
+        if ([platform respondsToSelector: @selector(updateFullscreen)])
+            [platform performSelector: @selector(updateFullscreen)];
+    }
 }
 
 @end

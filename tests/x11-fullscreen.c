@@ -24,13 +24,14 @@ static int failures, checks;
 
 static void decisionTable(void) {
     /* overrideRedirect, styleFullScreen, titled, coversMonitor */
-    CHECK(X11FullscreenWanted(false, true, true, false), "application asked for fullscreen");
-    CHECK(X11FullscreenWanted(false, true, false, false), "application asked, untitled");
-    CHECK(X11FullscreenWanted(false, false, false, true), "managed borderless window on a monitor");
-    CHECK(!X11FullscreenWanted(false, false, false, false), "borderless window not on a monitor");
-    CHECK(!X11FullscreenWanted(false, false, true, true), "a maximized titled window is not fullscreen");
-    CHECK(!X11FullscreenWanted(true, false, false, true), "unmanaged windows are left alone");
-    CHECK(!X11FullscreenWanted(true, true, false, true), "unmanaged windows are left alone, even if asked");
+    CHECK(X11FullscreenWanted(false, true, true, false, false), "application asked for fullscreen");
+    CHECK(X11FullscreenWanted(false, true, false, false, false), "application asked, untitled");
+    CHECK(X11FullscreenWanted(false, false, false, true, true), "managed borderless window on a monitor and the menu bar");
+    CHECK(!X11FullscreenWanted(false, false, false, false, true), "borderless window on a monitor below the menu bar");
+    CHECK(!X11FullscreenWanted(false, false, false, true, false), "borderless window not on a monitor");
+    CHECK(!X11FullscreenWanted(false, false, true, true, true), "a maximized titled window is not fullscreen");
+    CHECK(!X11FullscreenWanted(true, false, false, true, true), "unmanaged windows are left alone");
+    CHECK(!X11FullscreenWanted(true, true, false, true, true), "unmanaged windows are left alone, even if asked");
 
     /* wanted, requested, moved */
     /* wasStyleFullScreen, styleFullScreen */

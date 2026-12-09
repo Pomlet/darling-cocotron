@@ -8,8 +8,8 @@
 // headless sway: run with DARLING_APPKIT_BACKEND=wayland and WAYLAND_DISPLAY set; prints
 // SKIP otherwise. A titled window that is made fullscreen has the fullscreen style bit and
 // the size of its screen once the compositor has answered, and returns to its previous
-// size when it leaves fullscreen. A borderless window the size of the screen is promoted
-// without asking.
+// size when it leaves fullscreen. A borderless window the size of the screen above the menu
+// bar is promoted without asking.
 #import <AppKit/AppKit.h>
 #include <math.h>
 #include <stdio.h>
@@ -77,11 +77,13 @@ int main(void) {
         [window orderOut: nil];
         [window release];
 
-        // A borderless window of exactly the screen's size is how borderless fullscreen is done.
+        // A borderless window of exactly the screen's size above the menu bar is how borderless
+        // fullscreen is done.
         NSWindow *borderless = [[NSWindow alloc] initWithContentRect: screen
                                                            styleMask: NSBorderlessWindowMask
                                                              backing: NSBackingStoreBuffered
                                                                defer: NO];
+        [borderless setLevel: NSMainMenuWindowLevel + 1];
         [borderless makeKeyAndOrderFront: nil];
         BOOL covers = waitFor(^BOOL {
             NSRect frame = [borderless frame];

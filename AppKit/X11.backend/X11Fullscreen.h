@@ -22,12 +22,14 @@ typedef struct {
 } X11FullscreenRect;
 
 /* An application window asks for fullscreen when the application did (the fullscreen style bit), or when it is
- * a managed, untitled window that covers a monitor. Titled windows are never promoted: a maximized titled
- * window is not fullscreen. Unmanaged (override-redirect) windows are not the window manager's to place. */
-static inline bool X11FullscreenWanted(bool overrideRedirect, bool styleFullScreen, bool titled, bool coversMonitor) {
+ * a managed, untitled window that covers a monitor and the menu bar (see DarlingFullscreenPolicy.h). Titled
+ * windows are never promoted: a maximized titled window is not fullscreen. Unmanaged (override-redirect)
+ * windows are not the window manager's to place. */
+static inline bool X11FullscreenWanted(bool overrideRedirect, bool styleFullScreen, bool titled, bool coversMenuBar,
+                                       bool coversMonitor) {
     if (overrideRedirect)
         return false;
-    return DarlingFullscreenWanted(styleFullScreen, titled, coversMonitor);
+    return DarlingFullscreenWanted(styleFullScreen, titled, coversMenuBar, coversMonitor);
 }
 
 /* Whether a style change takes the window out of fullscreen whatever its frame: the application cleared the

@@ -12,13 +12,14 @@
 #include "../DarlingFullscreenPolicy.h"
 
 // Whether a toplevel should be fullscreen. NSWindowStyleMaskFullScreen asks for
-// it outright. A borderless, untitled window that can become key and is as
-// large as one output is how games and media players do borderless fullscreen
-// on macOS; the compositor cannot tell, so it must be asked. Only the size is
+// it outright. A borderless, untitled window that can become key, covers the
+// menu bar and is as large as one output is how games and media players do
+// borderless fullscreen on macOS; the compositor cannot tell, so it must be asked. Only the size is
 // compared: xdg-shell gives clients no position, so a window's origin says
 // nothing about the output it is on.
 typedef struct {
     bool fullScreenStyle, titled, canBecomeKey, popupOrMenu;
+    bool coversMenuBar; // see DarlingFullscreenCoversMenuBar
     int32_t width, height; // logical size of the window content
 } WaylandFullscreenWindow;
 
@@ -51,8 +52,8 @@ static inline bool WaylandFullscreenDecide(const WaylandFullscreenWindow *window
     // of the rule is shared with the other backends.
     bool notPromotable = window->titled || !window->canBecomeKey || window->popupOrMenu ||
                          window->width <= 0 || window->height <= 0;
-    if (window->fullScreenStyle || notPromotable)
-        return DarlingFullscreenWanted(window->fullScreenStyle, notPromotable, false);
+    if (window->fullScreenStyle || notPromotable || !window->coversMenuBar)
+        return DarlingFullscreenWanted(window->fullScreenStyle, notPromotable, window->coversMenuBar, false);
     bool onOutput = false;
     for (size_t i = 0; i < count; i++)
         onOutput = onOutput || outputs[i].entered;
@@ -68,7 +69,7 @@ static inline bool WaylandFullscreenDecide(const WaylandFullscreenWindow *window
     }
     if (matches > 0 && (onOutput || matches == 1))
         *target = first;
-    return DarlingFullscreenWanted(false, false, matches > 0);
+    return DarlingFullscreenWanted(false, false, true, matches > 0);
 }
 
 // xdg_toplevel.set_fullscreen takes the wl_output to cover, or NULL to let the

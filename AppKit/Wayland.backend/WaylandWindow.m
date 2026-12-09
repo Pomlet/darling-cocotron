@@ -1161,6 +1161,7 @@ static void sendRequest(struct wl_proxy *proxy, uint32_t opcode, uint32_t flags)
         .canBecomeKey = [_delegate canBecomeKeyWindow],
         .popupOrMenu = [_delegate isKindOfClass: NSClassFromString(@"NSMenuWindow")] ||
                        [_delegate isKindOfClass: NSClassFromString(@"NSPopUpWindow")],
+        .coversMenuBar = DarlingFullscreenCoversMenuBar(_level, [NSApp presentationOptions]),
         .width = WaylandFullscreenRound(_frame.size.width),
         .height = WaylandFullscreenRound(_frame.size.height),
     };
@@ -1232,6 +1233,7 @@ static void sendRequest(struct wl_proxy *proxy, uint32_t opcode, uint32_t flags)
     _level = value;
     [self updateLevelParent];
     [self updateDialogForToplevel];
+    [self updateFullscreen];
 }
 
 // xdg-shell cannot stack a window above arbitrary windows, but it can keep a

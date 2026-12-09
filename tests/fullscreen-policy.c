@@ -25,30 +25,41 @@ static int failures;
 #define CHECK(x) do { if (!(x)) { failures++; fprintf(stderr, "line %d: %s\n", __LINE__, #x); } } while (0)
 
 int main(void) {
-    // The shared rule: style bit, else untitled and covering a monitor.
-    CHECK(DarlingFullscreenWanted(true, true, false));
-    CHECK(DarlingFullscreenWanted(true, false, false));
-    CHECK(!DarlingFullscreenWanted(false, true, true));
-    CHECK(!DarlingFullscreenWanted(false, false, false));
-    CHECK(DarlingFullscreenWanted(false, false, true));
+    // The shared rule: style bit, else untitled and covering a monitor and the menu bar.
+    CHECK(DarlingFullscreenWanted(true, true, false, false));
+    CHECK(DarlingFullscreenWanted(true, false, false, false));
+    CHECK(!DarlingFullscreenWanted(false, true, true, true));
+    CHECK(!DarlingFullscreenWanted(false, false, true, false));
+    CHECK(DarlingFullscreenWanted(false, false, true, true));
+    CHECK(!DarlingFullscreenWanted(false, false, false, true)); // a screen-sized normal window
+
+    // A window covers the menu bar above its level (24), or while the menu bar is hidden.
+    CHECK(!DarlingFullscreenCoversMenuBar(0, 0));
+    CHECK(!DarlingFullscreenCoversMenuBar(3, 0));  // NSFloatingWindowLevel
+    CHECK(!DarlingFullscreenCoversMenuBar(24, 0)); // NSMainMenuWindowLevel
+    CHECK(DarlingFullscreenCoversMenuBar(25, 0));  // NSStatusWindowLevel
+    CHECK(DarlingFullscreenCoversMenuBar(0, 1UL << 3)); // NSApplicationPresentationHideMenuBar
+    CHECK(DarlingFullscreenCoversMenuBar(0, 1UL << 2)); // NSApplicationPresentationAutoHideMenuBar
+    CHECK(!DarlingFullscreenCoversMenuBar(0, (1UL << 0) | (1UL << 1))); // the Dock only
 
     // Both backends agree with it for every combination. The Wayland window is 1920x1080
     // and covers the one output exactly when `covers` is set (otherwise the output is 1px wider).
     for (int style = 0; style < 2; style++)
         for (int titled = 0; titled < 2; titled++)
-            for (int covers = 0; covers < 2; covers++) {
-                bool expected = DarlingFullscreenWanted(style, titled, covers);
-                CHECK(X11FullscreenWanted(false, style, titled, covers) == expected);
-                CHECK(!X11FullscreenWanted(true, style, titled, covers)); // override-redirect: never
+            for (int menuBar = 0; menuBar < 2; menuBar++)
+                for (int covers = 0; covers < 2; covers++) {
+                    bool expected = DarlingFullscreenWanted(style, titled, menuBar, covers);
+                    CHECK(X11FullscreenWanted(false, style, titled, menuBar, covers) == expected);
+                    CHECK(!X11FullscreenWanted(true, style, titled, menuBar, covers)); // override-redirect: never
 
-                WaylandFullscreenWindow window = {style, titled, true, false, 1920, 1080};
-                WaylandFullscreenOutput output = {covers ? 1920 : 1921, 1080, false};
-                int target;
-                CHECK(WaylandFullscreenDecide(&window, &output, 1, &target) == expected);
-            }
+                    WaylandFullscreenWindow window = {style, titled, true, false, menuBar, 1920, 1080};
+                    WaylandFullscreenOutput output = {covers ? 1920 : 1921, 1080, false};
+                    int target;
+                    CHECK(WaylandFullscreenDecide(&window, &output, 1, &target) == expected);
+                }
 
     // A window that cannot become key or is a popup is not promoted by size, but the style bit still wins.
-    WaylandFullscreenWindow popup = {false, false, true, true, 1920, 1080};
+    WaylandFullscreenWindow popup = {false, false, true, true, true, 1920, 1080};
     WaylandFullscreenOutput output = {1920, 1080, false};
     int target;
     CHECK(!WaylandFullscreenDecide(&popup, &output, 1, &target) && target == -1);
