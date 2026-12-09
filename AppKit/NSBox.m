@@ -325,6 +325,24 @@ CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE SOFTWARE. */
     return _titleCell;
 }
 
+// The content view is resized with the box, also when the box does not autoresize its subviews
+// (https://developer.apple.com/documentation/appkit/nsbox/contentview). Otherwise the content view keeps
+// its archived size under a box that Auto Layout resized, and clicks beyond it never reach its subviews.
+// Test: tests/appkit-box-content-follows-frame.m
+- (void) setFrameSize: (NSSize) size {
+    NSSize oldSize = [self frame].size;
+
+    [super setFrameSize: size];
+    if ([self autoresizesSubviews] || NSEqualSizes(oldSize, [self frame].size))
+        return;
+
+    NSView *content = [self contentView];
+    NSRect frame = [content frame];
+    frame.size.width = MAX(0, NSWidth(frame) + NSWidth([self frame]) - oldSize.width);
+    frame.size.height = MAX(0, NSHeight(frame) + NSHeight([self frame]) - oldSize.height);
+    [content setFrame: frame];
+}
+
 - (void) setFrameFromContentFrame: (NSRect) content {
     // FIX, adjust content frame size to accomodate border/title
     [self setFrame: content];
