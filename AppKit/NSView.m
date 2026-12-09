@@ -60,6 +60,7 @@ CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE SOFTWARE. */
 #import <QuartzCore/CALayerContext.h>
 #import <QuartzCore/CATransaction.h>
 #import <AppKit/NSLayoutAnchor.h>
+#import <AppKit/NSOpenGLContext.h>
 #import <QuartzCore/CADisplayLink.h>
 #import <Foundation/NSHashTable.h>
 #import <objc/message.h>
@@ -113,6 +114,10 @@ const NSViewFullScreenModeOptionKey NSFullScreenModeAllScreens =
 - (void) _removeLayerBackedViewsFromTree;
 - (void) _createLayerContextIfNeeded;
 - (void) _drawContentOverUpdatedLayer;
+@end
+
+@interface NSOpenGLContext (ViewDrawable)
++ (void) _view: (NSView *) view movedToWindow: (NSWindow *) window;
 @end
 
 @interface CALayer (NSViewUpdateLayerRendering)
@@ -2346,6 +2351,7 @@ static int setWindowDepth;
         DarlingLayoutWindowInputsChanged(_window);
         DarlingLayoutWindowInputsChanged(window);
         _window = window;
+        [NSOpenGLContext _view: self movedToWindow: window];
 
         if (NS_EXTRA(NSView, self)->_layerContext && _window == nil) {
             [self _removeLayerFromSuperlayer];

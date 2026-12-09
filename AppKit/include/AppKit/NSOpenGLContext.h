@@ -63,6 +63,9 @@ enum {
     void *_glContext;
     NS_EXTRA_IVARS_BEGIN(NSOpenGLContext)
         NSView *_view;
+        // The drawable of the view (see _NSOpenGLViewDrawable), retained; the three fields below
+        // are its resources, valid while it is attached.
+        id _drawable;
         CGSubWindow *_subwindow;
 #ifdef DARLING
         CGLWindowRef _cglWindow;
