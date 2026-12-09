@@ -3612,7 +3612,7 @@ typedef NS_ENUM(NSInteger, NSTextViewKillKind) {
             selector != @selector(moveUp:) &&
             selector != @selector(insertTab:) &&
             selector != @selector(insertNewline:) &&
-            selector != @selector(cancel:))
+            selector != @selector(cancelOperation:))
             [self insertCompletion:
                             [NS_EXTRA(NSTextView, self)->_userCompletions
                                     objectAtIndex: NS_EXTRA(NSTextView, self)->_userCompletionSelectedItem]

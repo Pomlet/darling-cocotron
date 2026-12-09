@@ -730,7 +730,7 @@ static NSRect boundsToTitleAreaRect(NSRect rect) {
     [self setNeedsDisplay: YES];
 }
 
-- (void) cancel: (id) sender {
+- (void) cancelOperation: (id) sender {
     _keyboardUIState = KEYBOARD_CANCEL;
 }
 

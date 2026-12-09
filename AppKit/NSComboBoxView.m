@@ -383,7 +383,7 @@ enum { KEYBOARD_INACTIVE, KEYBOARD_ACTIVE, KEYBOARD_OK, KEYBOARD_CANCEL };
     [self drawItemAtIndex: _selectedIndex];
 }
 
-- (void) cancel: (id) sender {
+- (void) cancelOperation: (id) sender {
     _keyboardUIState = KEYBOARD_CANCEL;
 }
 

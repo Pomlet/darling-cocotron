@@ -3919,6 +3919,13 @@ static NSRect constrainRectToScreen(NSRect rect, NSScreen *screen) {
         break;
 
     case NSKeyDown:
+        // Escape first looks for a view whose key equivalent it is, such as a Cancel
+        // button, and reaches the first responder only when none takes it
+        // (https://developer.apple.com/documentation/appkit/nsresponder/canceloperation(_:)).
+        if ([[event charactersIgnoringModifiers] isEqualToString: @"\033"] &&
+            ([event modifierFlags] & NSDeviceIndependentModifierFlagsMask) == 0 &&
+            [self performKeyEquivalent: event])
+            break;
         [_firstResponder keyDown: event];
         break;
 
