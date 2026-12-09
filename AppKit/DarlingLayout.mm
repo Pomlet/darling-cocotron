@@ -192,6 +192,7 @@ private:
     std::vector<NSLayoutGuide *> guides;
     std::set<id> seen;
     std::set<NSView *> relevant;
+    std::set<NSView *> unconstrained;
     uint64_t passGeneration = 0;
     NSMutableArray *constraints = nil;
     id generatedOwner = nil;
@@ -233,7 +234,7 @@ private:
         [constraints release];
         constraints = nil;
         root = nil;
-        traversal.clear(); guides.clear(); seen.clear(); relevant.clear();
+        traversal.clear(); guides.clear(); seen.clear(); relevant.clear(); unconstrained.clear();
     }
 
     Geometry geometry(id item) {
@@ -290,14 +291,39 @@ private:
                  view = [view superview]) {}
         };
         relevant.insert(root);
+        findUnconstrained();
         for (NSView *view : traversal) {
-            if (![view translatesAutoresizingMaskIntoConstraints]) mark(view);
+            if (![view translatesAutoresizingMaskIntoConstraints] && !unconstrained.count(view)) mark(view);
         }
         for (NSLayoutGuide *guide : guides) mark(guide);
         for (NSLayoutConstraint *constraint in constraints) {
             if (![constraint isActive]) continue;
             mark([constraint firstItem]);
             mark([constraint secondItem]);
+        }
+    }
+
+    // QUIRK: a view laid out with constraints that no active constraint refers to and that has no
+    // intrinsic size keeps the frame it has; a pass neither moves it nor shrinks it to nothing, so a
+    // view that sizes itself, such as a collection view as a scroll view's document view, settles.
+    // Not documented. Evidence: inference only (tier 5, awaiting maintainer review): no constraint
+    // relates such a view, so there is nothing to solve its frame from; the collapse to an empty frame
+    // that Auto Layout users report concerns views with some, but too few, constraints.
+    // Test: tests/appkit/CollectionViewUnconstrainedDocument.m
+    void findUnconstrained() {
+        std::set<id> items;
+        for (NSLayoutConstraint *constraint in constraints) {
+            if (![constraint isActive]) continue;
+            if ([constraint firstItem]) items.insert([constraint firstItem]);
+            if ([constraint secondItem]) items.insert([constraint secondItem]);
+        }
+        for (NSView *view : traversal) {
+            if (view == root || [view translatesAutoresizingMaskIntoConstraints] || items.count(view) ||
+                [[view window] contentView] == view || !seen.count([view superview]))
+                continue;
+            NSSize intrinsic = [view _intrinsicMetricsForLayout].size;
+            if (intrinsic.width == NSViewNoIntrinsicMetric && intrinsic.height == NSViewNoIntrinsicMetric)
+                unconstrained.insert(view);
         }
     }
 
@@ -412,12 +438,11 @@ private:
         }
     }
 
-    void autoresizing(NSView *view, const Geometry &g) {
+    void autoresizing(NSView *view, const Geometry &g, NSUInteger mask) {
         NSView *parent = [view superview];
         Geometry p = geometry(parent);
         NSRect frame = [view frame];
         NSRect bounds = [parent bounds];
-        NSUInteger mask = [view autoresizingMask];
         double lowX = frame.origin.x - bounds.origin.x;
         autoresizingAxis(g.x, g.width, p.x, p.width, lowX, frame.size.width, bounds.size.width - lowX - frame.size.width,
                          mask & NSViewMinXMargin, mask & NSViewWidthSizable, mask & NSViewMaxXMargin);
@@ -460,9 +485,11 @@ private:
                 add(g.x == frame.origin.x); add(g.y == frame.origin.y);
                 add((g.width == frame.size.width) | almostRequired);
                 add((g.height == frame.size.height) | almostRequired);
+            } else if (unconstrained.count(view)) {
+                autoresizing(view, g, NSViewNotSizable);
             } else if ([view translatesAutoresizingMaskIntoConstraints] && [view superview] &&
                        seen.count([view superview])) {
-                autoresizing(view, g);
+                autoresizing(view, g, [view autoresizingMask]);
             } else if ([view translatesAutoresizingMaskIntoConstraints]) {
                 NSRect frame = solverRect([view convertRect:[view bounds] toView:root]);
                 add(g.x == frame.origin.x); add(g.y == frame.origin.y);
@@ -561,7 +588,7 @@ private:
         // Convert every result before changing any ancestor frame.
         std::vector<std::pair<NSView *, NSRect>> frames;
         for (NSView *view : traversal) {
-            if (view == root || [view translatesAutoresizingMaskIntoConstraints]) continue;
+            if (view == root || [view translatesAutoresizingMaskIntoConstraints] || unconstrained.count(view)) continue;
             Geometry g = geometry(view);
             NSView *parent = [view superview];
             Geometry p = geometry(parent);
