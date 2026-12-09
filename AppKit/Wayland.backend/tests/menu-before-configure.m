@@ -21,8 +21,14 @@
     exit(0);
 }
 
+// The application is active only once launching is over, and an inactive one does not map the
+// windows it orders in, so the window and its menu are shown after that.
 - (void) applicationDidFinishLaunching: (NSNotification *) note {
-    window = [[NSWindow alloc] initWithContentRect: NSMakeRect(200, 200, 400, 300)
+    [self performSelector: @selector(openMenu) withObject: nil afterDelay: 0];
+}
+
+- (void) openMenu {
+    window =[[NSWindow alloc] initWithContentRect: NSMakeRect(200, 200, 400, 300)
                                          styleMask: NSTitledWindowMask
                                            backing: NSBackingStoreBuffered
                                              defer: NO];
