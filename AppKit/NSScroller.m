@@ -577,6 +577,10 @@ static NSAppleScrollBarVariant appleScrollBarVariant(NSScroller *self) {
     [self setNeedsDisplay: YES];
 }
 
+- (void) setFloatValue: (float) zeroToOneValue {
+    [self setDoubleValue: zeroToOneValue];
+}
+
 - (void) setArrowsPosition: (NSScrollArrowPosition) position {
     NS_EXTRA(NSScroller, self)->_arrowsPosition = position;
 }
