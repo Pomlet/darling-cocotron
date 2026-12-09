@@ -57,6 +57,7 @@ const CGFloat NSTableViewDefaultRowHeight = 17.0f;
 - (void) _noteColumnDidMoveFrom: (NSInteger) oldIndex to: (NSInteger) newIndex;
 - (void) _recycleView: (NSView *) view;
 - (void) _recycleCellViewsOutsideRows: (NSRange) rows;
+- (void) _renumberCachedViews: (NSInteger (*)(NSInteger, void *)) newRow context: (void *) context;
 - (NSView *) _cellViewAtColumn: (NSInteger) column row: (NSInteger) row make: (BOOL) make;
 - (NSRect) _spacedFrameOfCellAtColumn: (NSInteger) column row: (NSInteger) row;
 - (NSRect) _drawingFrameOfCellAtColumn: (NSInteger) column row: (NSInteger) row;
@@ -1564,6 +1565,38 @@ static CGFloat rowHeightAtIndex(NSTableView *self, NSInteger index) {
     }
 }
 
+// The row a row has after rows were inserted at the indexes, given in the table after the insertion.
+static NSInteger RowAfterInsertion(NSInteger row, void *context) {
+    NSIndexSet *inserted = context;
+
+    for (NSUInteger index = [inserted firstIndex]; index != NSNotFound && (NSInteger) index <= row;
+         index = [inserted indexGreaterThanIndex: index])
+        row++;
+    return row;
+}
+
+// The row a row has after the rows at the indexes were removed, -1 for a removed one.
+static NSInteger RowAfterRemoval(NSInteger row, void *context) {
+    NSIndexSet *removed = context;
+
+    if ([removed containsIndex: row])
+        return -1;
+    return row - (NSInteger) [removed countOfIndexesInRange: NSMakeRange(0, row)];
+}
+
+// The row a row has after the row at move[0] moved to move[1].
+static NSInteger RowAfterMove(NSInteger row, void *context) {
+    NSInteger *move = context;
+
+    if (row == move[0])
+        return move[1];
+    if (move[0] < move[1] && row > move[0] && row <= move[1])
+        return row - 1;
+    if (move[0] > move[1] && row >= move[1] && row < move[0])
+        return row + 1;
+    return row;
+}
+
 - (void) insertRowsAtIndexes: (NSIndexSet *) indexes withAnimation: (NSTableViewAnimationOptions) animationOptions {
     NSUInteger inserted = [indexes count];
     if (inserted == 0)
@@ -1576,6 +1609,7 @@ static CGFloat rowHeightAtIndex(NSTableView *self, NSInteger index) {
     NSMutableIndexSet *selection = [[[self selectedRowIndexes] mutableCopy] autorelease];
     for (NSUInteger index = [indexes firstIndex]; index != NSNotFound; index = [indexes indexGreaterThanIndex: index])
         [selection shiftIndexesStartingAtIndex: index by: 1];
+    [self _renumberCachedViews: RowAfterInsertion context: indexes];
     [self _changeRowCount: count + inserted selection: selection];
 }
 
@@ -1592,6 +1626,7 @@ static CGFloat rowHeightAtIndex(NSTableView *self, NSInteger index) {
         [selection removeIndex: index];
         [selection shiftIndexesStartingAtIndex: index + 1 by: -1];
     }
+    [self _renumberCachedViews: RowAfterRemoval context: indexes];
     [self _changeRowCount: count - [indexes count] selection: selection];
 }
 
@@ -1615,6 +1650,8 @@ static CGFloat rowHeightAtIndex(NSTableView *self, NSInteger index) {
             moved++;
         [selection addIndex: moved];
     }
+    NSInteger move[2] = { oldIndex, newIndex };
+    [self _renumberCachedViews: RowAfterMove context: move];
     [self _changeRowCount: count selection: selection];
 }
 
@@ -3490,6 +3527,43 @@ static NSNumber *CellViewKey(NSInteger row, NSInteger column, BOOL group) {
         }
     }
     [self _removeRowViewsOutsideRows: rows];
+}
+
+// Inserted, removed and moved rows keep the views of the other rows, which move with their rows
+// (https://developer.apple.com/documentation/appkit/nstableview/insertrows(at:withanimation:)): only an inserted row
+// asks the delegate for views, and the views of a removed row leave the table.
+// Test: tests/appkit-table-insert-rows-moves-views.m
+- (void) _renumberCachedViews: (NSInteger (*)(NSInteger, void *)) newRow context: (void *) context {
+    NSMutableDictionary *views = NS_EXTRA(NSTableView, self)->_cellViews;
+    NSMutableDictionary *renumbered = [NSMutableDictionary dictionaryWithCapacity: [views count]];
+
+    for (NSNumber *key in views) {
+        unsigned long long value = [key unsignedLongLongValue];
+        NSInteger row = newRow((NSInteger) (value >> 24), context);
+
+        if (row < 0)
+            [self _recycleView: [views objectForKey: key]];
+        else
+            [renumbered setObject: [views objectForKey: key]
+                           forKey: [NSNumber numberWithUnsignedLongLong: ((unsigned long long) row << 24) | (value & 0xFFFFFF)]];
+    }
+    [views setDictionary: renumbered];
+
+    NSMutableDictionary *rowViews = NS_EXTRA(NSTableView, self)->_rowViews;
+    NSMutableDictionary *renumberedRows = [NSMutableDictionary dictionaryWithCapacity: [rowViews count]];
+
+    for (NSNumber *key in [rowViews allKeys]) {
+        NSTableRowView *rowView = [[[rowViews objectForKey: key] retain] autorelease];
+        NSInteger row = newRow([key integerValue], context);
+
+        if (row >= 0) {
+            [renumberedRows setObject: rowView forKey: [NSNumber numberWithInteger: row]];
+            continue;
+        }
+        [rowView removeFromSuperview];
+        [self _delegateDidRemoveRowView: rowView forRow: [key integerValue]];
+    }
+    [rowViews setDictionary: renumberedRows];
 }
 
 // Row views of rows no longer shown leave the table; the delegate is told.
