@@ -34,6 +34,7 @@ CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE SOFTWARE. */
 - (void) _startObservingView;
 - (void) _stopObservingView;
 - (void) _applyPendingViewportReset;
+- (void) _detachDrawable;
 @end
 
 @interface _NSOpenGLViewContextEntry : NSObject {
@@ -48,6 +49,36 @@ CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE SOFTWARE. */
     [super dealloc];
 }
 @end
+
+// What a context draws to over a view: the native child window, the CGL window of its surface and
+// the window server's record of the surface. It belongs to the view, as on macOS: a view keeps
+// showing what was last drawn into it when its context is attached to another view, and a context
+// attached to it again draws to the same surface. A view holds its drawable until it leaves the
+// window the drawable is in, or another context needs one; a context holds the one it is attached to.
+@interface _NSOpenGLViewDrawable : NSObject {
+@public
+    CGSubWindow *_subwindow;
+    CGLWindowRef _cglWindow;
+    int _surfaceID;
+    NSWindow *_window;        // the window of the child window, compared only
+    CGLContextObj _glContext; // retained: the surface has this context's pixel format
+}
+@end
+
+@implementation _NSOpenGLViewDrawable
+- (void) dealloc {
+    // The surface goes before the native window it was created on.
+    if (_cglWindow != NULL)
+        CGLDestroyWindow(_cglWindow);
+    if (_surfaceID != 0)
+        _CGSRemoveWindowSurface(_surfaceID);
+    [_subwindow release];
+    CGLReleaseContext(_glContext);
+    [super dealloc];
+}
+@end
+
+static char _viewDrawableKey;
 
 @implementation NSOpenGLContext
 
@@ -177,12 +208,7 @@ static inline void _clearCurrentContext() {
     [_pixelFormat release];
 
     [self _stopObservingPresentation];
-    if (NS_EXTRA(NSOpenGLContext, self)->_cglWindow != NULL) {
-        CGLDestroyWindow(NS_EXTRA(NSOpenGLContext, self)->_cglWindow);
-    }
-    if (NS_EXTRA(NSOpenGLContext, self)->_surfaceID != 0)
-        _CGSRemoveWindowSurface(NS_EXTRA(NSOpenGLContext, self)->_surfaceID);
-    [NS_EXTRA(NSOpenGLContext, self)->_subwindow release];
+    [self _detachDrawable];
     NS_EXTRA(NSOpenGLContext, self)->_view = nil;
 
     CGLReleaseContext(_glContext);
@@ -276,6 +302,58 @@ static void _swapNotification(CFNotificationCenterRef center, void *observer, CF
     [self _updateViewParametersAttaching: YES];
 }
 
+// Attaches the drawable the view kept from a context with this context's pixel format, if it is
+// still in the view's window.
+- (BOOL) _adoptDrawableOfView {
+    NSView *view = NS_EXTRA(NSOpenGLContext, self)->_view;
+    _NSOpenGLViewDrawable *drawable = objc_getAssociatedObject(view, &_viewDrawableKey);
+    if (drawable == nil || drawable->_window != [view window] || drawable->_glContext != _glContext)
+        return NO;
+    [self _useDrawable: drawable];
+    return YES;
+}
+
+// Creates the view's drawable and gives it to the view, replacing one it kept.
+- (void) _createDrawableWithFrame: (NSRect) rect {
+    NSView *view = NS_EXTRA(NSOpenGLContext, self)->_view;
+    _NSOpenGLViewDrawable *drawable = [[_NSOpenGLViewDrawable alloc] init];
+    drawable->_window = [view window];
+    drawable->_glContext = CGLRetainContext(_glContext);
+    drawable->_subwindow = [[drawable->_window _createSubWindowWithFrame: rect] retain];
+    drawable->_cglWindow = CGLGetWindowForContext(_glContext, [drawable->_subwindow nativeWindow]);
+    // Record the drawable as a surface of the view's window, so that CGLGetSurface() and
+    // the window server calls (CGSGetSurfaceBounds()) can find it.
+    drawable->_surfaceID = _CGSAddWindowSurface((CGSWindowID) [drawable->_window windowNumber],
+                                                [drawable->_subwindow nativeWindow], rect.size);
+    objc_setAssociatedObject(view, &_viewDrawableKey, drawable, OBJC_ASSOCIATION_RETAIN);
+    [self _useDrawable: drawable];
+    [drawable release];
+}
+
+- (void) _useDrawable: (_NSOpenGLViewDrawable *) drawable {
+    NS_EXTRA(NSOpenGLContext, self)->_drawable = [drawable retain];
+    NS_EXTRA(NSOpenGLContext, self)->_subwindow = drawable->_subwindow;
+    NS_EXTRA(NSOpenGLContext, self)->_cglWindow = drawable->_cglWindow;
+    NS_EXTRA(NSOpenGLContext, self)->_surfaceID = drawable->_surfaceID;
+}
+
+// Lets go of the drawable; the view keeps it, unless it was the last owner.
+- (void) _detachDrawable {
+    NS_EXTRA(NSOpenGLContext, self)->_subwindow = nil;
+    NS_EXTRA(NSOpenGLContext, self)->_cglWindow = NULL;
+    NS_EXTRA(NSOpenGLContext, self)->_surfaceID = 0;
+    [NS_EXTRA(NSOpenGLContext, self)->_drawable release];
+    NS_EXTRA(NSOpenGLContext, self)->_drawable = nil;
+}
+
+// A view that moves to another window, or out of one, no longer shows the drawable it kept; a
+// context still attached to the view keeps it until the context is detached.
++ (void) _view: (NSView *) view movedToWindow: (NSWindow *) window {
+    _NSOpenGLViewDrawable *drawable = objc_getAssociatedObject(view, &_viewDrawableKey);
+    if (drawable != nil && drawable->_window != window)
+        objc_setAssociatedObject(view, &_viewDrawableKey, nil, OBJC_ASSOCIATION_RETAIN);
+}
+
 // -makeCurrentContext attaches the drawable itself, on the calling thread, so
 // it does not need the extra attach (which would bind the context to the main
 // thread while another thread may be holding it).
@@ -290,16 +368,17 @@ static void _swapNotification(CFNotificationCenterRef center, void *observer, CF
     if ([NS_EXTRA(NSOpenGLContext, self)->_view window] != nil)
         rect = [NS_EXTRA(NSOpenGLContext, self)->_view convertRect: rect toView: nil];
     if (NS_EXTRA(NSOpenGLContext, self)->_subwindow == nil) {
-        NS_EXTRA(NSOpenGLContext, self)->_subwindow = [[[NS_EXTRA(NSOpenGLContext, self)->_view window] _createSubWindowWithFrame: rect] retain];
-        NS_EXTRA(NSOpenGLContext, self)->_cglWindow = CGLGetWindowForContext(_glContext, [NS_EXTRA(NSOpenGLContext, self)->_subwindow nativeWindow]);
-        // Record the drawable as a surface of the view's window, so that CGLGetSurface() and
-        // the window server calls (CGSGetSurfaceBounds()) can find it.
-        NS_EXTRA(NSOpenGLContext, self)->_surfaceID = _CGSAddWindowSurface(
-            (CGSWindowID) [[NS_EXTRA(NSOpenGLContext, self)->_view window] windowNumber],
-            [NS_EXTRA(NSOpenGLContext, self)->_subwindow nativeWindow], rect.size);
+        BOOL reused = [self _adoptDrawableOfView];
+        if (!reused)
+            [self _createDrawableWithFrame: rect];
         [self _startObservingPresentation];
         if (attach)
             [self _attachDrawable];
+        // A drawable kept from before may have been laid out for another frame.
+        if (reused) {
+            [NS_EXTRA(NSOpenGLContext, self)->_subwindow setFrame: rect];
+            _CGSSetWindowSurfaceSize(NS_EXTRA(NSOpenGLContext, self)->_surfaceID, rect.size);
+        }
     } else {
         [NS_EXTRA(NSOpenGLContext, self)->_subwindow setFrame: rect];
         _CGSSetWindowSurfaceSize(NS_EXTRA(NSOpenGLContext, self)->_surfaceID, rect.size);
@@ -364,16 +443,7 @@ static void _swapNotification(CFNotificationCenterRef center, void *observer, CF
     _registerViewContext(self, view != nil);
 
     [self _stopObservingPresentation];
-    if (NS_EXTRA(NSOpenGLContext, self)->_cglWindow != NULL) {
-        CGLDestroyWindow(NS_EXTRA(NSOpenGLContext, self)->_cglWindow);
-        NS_EXTRA(NSOpenGLContext, self)->_cglWindow = NULL;
-    }
-    if (NS_EXTRA(NSOpenGLContext, self)->_surfaceID != 0) {
-        _CGSRemoveWindowSurface(NS_EXTRA(NSOpenGLContext, self)->_surfaceID);
-        NS_EXTRA(NSOpenGLContext, self)->_surfaceID = 0;
-    }
-    [NS_EXTRA(NSOpenGLContext, self)->_subwindow release];
-    NS_EXTRA(NSOpenGLContext, self)->_subwindow = nil;
+    [self _detachDrawable];
 
     [self updateViewParameters];
     [self release];
