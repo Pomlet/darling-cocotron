@@ -23,18 +23,33 @@
 
 @protocol NSTouchBarDelegate;
 
-@class NSMutableDictionary;
+@class NSMutableDictionary, NSSet, NSString;
 
 @interface NSTouchBar : NSObject {
     id<NSTouchBarDelegate> _delegate;
     NSArray *_defaultItemIdentifiers;
     NSMutableDictionary *_items;
-    NS_LEGACY_IVAR_PAD(_NSTouchBarReserved, 36)
+    NS_LEGACY_IVAR_PAD(_NSTouchBarReserved, 32)
+    NS_EXTRA_IVARS_BEGIN(NSTouchBar)
+        NSString *_customizationIdentifier;
+        NSArray *_customizationAllowedItemIdentifiers;
+        NSArray *_customizationRequiredItemIdentifiers;
+        NSString *_principalItemIdentifier;
+        NSString *_escapeKeyReplacementItemIdentifier;
+        NSSet *_templateItems;
+    NS_EXTRA_IVARS_END(NSTouchBar)
 }
 
 @property(assign) id<NSTouchBarDelegate> delegate;
 @property(copy) NSArray *defaultItemIdentifiers;
 @property(readonly, copy) NSArray *itemIdentifiers;
+@property(copy) NSString *customizationIdentifier;
+@property(copy) NSArray *customizationAllowedItemIdentifiers;
+@property(copy) NSArray *customizationRequiredItemIdentifiers;
+@property(copy) NSString *principalItemIdentifier;
+@property(copy) NSString *escapeKeyReplacementItemIdentifier;
+@property(copy) NSSet *templateItems;
+@property(readonly, getter=isVisible) BOOL visible;
 
 - (NSTouchBarItem *) itemForIdentifier: (NSTouchBarItemIdentifier) identifier;
 

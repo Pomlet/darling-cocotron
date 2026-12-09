@@ -20,6 +20,8 @@
 #import <AppKit/NSTouchBar.h>
 #import <AppKit/NSTouchBarItem.h>
 #import <AppKit/NSView.h>
+#import <Foundation/NSSet.h>
+#import <Foundation/NSString.h>
 
 // i'm assuming this inherits from NSView (TODO: check this assumption)
 @interface NSTouchBarView : NSView
@@ -46,6 +48,17 @@
 
 @synthesize delegate = _delegate;
 @synthesize defaultItemIdentifiers = _defaultItemIdentifiers;
+NS_EXTRA_SYNTHESIZE_COPY(NSTouchBar, customizationIdentifier, _customizationIdentifier, NSString *,
+                         customizationIdentifier, setCustomizationIdentifier:)
+NS_EXTRA_SYNTHESIZE_COPY(NSTouchBar, customizationAllowedItemIdentifiers, _customizationAllowedItemIdentifiers,
+                         NSArray *, customizationAllowedItemIdentifiers, setCustomizationAllowedItemIdentifiers:)
+NS_EXTRA_SYNTHESIZE_COPY(NSTouchBar, customizationRequiredItemIdentifiers, _customizationRequiredItemIdentifiers,
+                         NSArray *, customizationRequiredItemIdentifiers, setCustomizationRequiredItemIdentifiers:)
+NS_EXTRA_SYNTHESIZE_COPY(NSTouchBar, principalItemIdentifier, _principalItemIdentifier, NSString *,
+                         principalItemIdentifier, setPrincipalItemIdentifier:)
+NS_EXTRA_SYNTHESIZE_COPY(NSTouchBar, escapeKeyReplacementItemIdentifier, _escapeKeyReplacementItemIdentifier,
+                         NSString *, escapeKeyReplacementItemIdentifier, setEscapeKeyReplacementItemIdentifier:)
+NS_EXTRA_SYNTHESIZE_COPY(NSTouchBar, templateItems, _templateItems, NSSet *, templateItems, setTemplateItems:)
 
 - (NSMethodSignature *)methodSignatureForSelector:(SEL)aSelector
 {
@@ -60,6 +73,15 @@
 - (void) dealloc {
     [_defaultItemIdentifiers release];
     [_items release];
+    if (NS_EXTRA_ALLOCATED(NSTouchBar, self)) {
+        [NS_EXTRA(NSTouchBar, self)->_customizationIdentifier release];
+        [NS_EXTRA(NSTouchBar, self)->_customizationAllowedItemIdentifiers release];
+        [NS_EXTRA(NSTouchBar, self)->_customizationRequiredItemIdentifiers release];
+        [NS_EXTRA(NSTouchBar, self)->_principalItemIdentifier release];
+        [NS_EXTRA(NSTouchBar, self)->_escapeKeyReplacementItemIdentifier release];
+        [NS_EXTRA(NSTouchBar, self)->_templateItems release];
+    }
+    NS_EXTRA_FREE(NSTouchBar, self);
     [super dealloc];
 }
 
@@ -68,8 +90,18 @@
     return _defaultItemIdentifiers ? _defaultItemIdentifiers : [NSArray array];
 }
 
+// There is no Touch Bar to show it on.
+- (BOOL) isVisible {
+    return NO;
+}
+
 - (NSTouchBarItem *) itemForIdentifier: (NSTouchBarItemIdentifier) identifier {
     NSTouchBarItem *item = [_items objectForKey: identifier];
+    if (item == nil) {
+        for (NSTouchBarItem *template in [self templateItems])
+            if ([[template identifier] isEqual: identifier])
+                return template;
+    }
     if (item == nil &&
         [_delegate respondsToSelector: @selector(touchBar:makeItemForIdentifier:)])
     {
