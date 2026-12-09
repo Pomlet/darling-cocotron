@@ -20,14 +20,14 @@
 //    an accessory application has no Dock icon of its own, but its windows are on screen and in
 //    Mission Control, and a task bar is the only way to reach them. Application windows are listed,
 //    placed where AppKit asks and activated when shown;
-//  - a pop-up is a window without a title bar that cannot become the main window and either is
-//    attached to a parent, sits at the main menu level or above, or ignores the mouse (a pop-up
-//    menu drawn by a toolkit, a drop-down, a tool tip), and the window system's own menus and
-//    tool tips: it belongs to a window, is not listed, and does not take the focus unless the
-//    application makes it the key window;
-//  - every other window (a panel, a modal panel or sheet, a window that cannot become main, a
-//    child window with a title bar) is auxiliary: not listed, and related to its parent window or
-//    to the application's main window.
+//  - a pop-up is a window or panel without a title bar that cannot become the main window and
+//    either is attached to a parent, sits at the main menu level or above, or ignores the mouse (a
+//    pop-up menu drawn by a toolkit, a drop-down, a popover, a tool tip), and the window system's
+//    own menus and tool tips: it belongs to a window, is not listed, and does not take the focus
+//    unless the application makes it the key window;
+//  - every other window (a titled or free-floating panel, a modal panel or sheet, a window that
+//    cannot become main, a child window with a title bar) is auxiliary: not listed, and related to
+//    its parent window or to the application's main window.
 // AppKit always gives a window an explicit frame, so the window system is told that every window
 // positions itself.
 #ifndef DARLING_WINDOW_PRESENTATION_H
@@ -60,14 +60,15 @@ typedef enum {
 static inline DarlingWindowPresentation DarlingWindowPresentationFor(const DarlingWindowTraits *window) {
     if (window->isMenu || window->isTooltip)
         return DarlingWindowPresentationPopup;
-    if (!window->isPanel && !window->isModal) {
-        if (!window->hasTitlebar && !window->canBecomeMain &&
-            (window->hasParent || window->level >= DarlingWindowLevelMainMenu || window->ignoresMouse))
-            return DarlingWindowPresentationPopup;
-        if (!window->hasParent && !window->leavesWindowCycle &&
-            window->level <= DarlingWindowLevelNormal)
-            return DarlingWindowPresentationApplication;
-    }
+    if (window->isModal)
+        return DarlingWindowPresentationAuxiliary;
+    // A borderless panel can be a pop-up too: NSPopover shows its content in one.
+    if (!window->hasTitlebar && !window->canBecomeMain &&
+        (window->hasParent || window->level >= DarlingWindowLevelMainMenu || window->ignoresMouse))
+        return DarlingWindowPresentationPopup;
+    if (!window->isPanel && !window->hasParent && !window->leavesWindowCycle &&
+        window->level <= DarlingWindowLevelNormal)
+        return DarlingWindowPresentationApplication;
     return DarlingWindowPresentationAuxiliary;
 }
 

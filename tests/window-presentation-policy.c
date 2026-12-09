@@ -54,6 +54,11 @@ int main(void) {
     // Menus and tool tips are pop-ups whatever else they are (they are panels or have titles).
     CHECK(of((DarlingWindowTraits){.isMenu = true, .isPanel = true, .hasTitlebar = true}) == DarlingWindowPresentationPopup);
     CHECK(of((DarlingWindowTraits){.isTooltip = true}) == DarlingWindowPresentationPopup);
+    // A borderless panel above the main menu (NSPopover's window) or attached to a parent is a pop-up.
+    CHECK(of((DarlingWindowTraits){.isPanel = true, .level = 101}) == DarlingWindowPresentationPopup);
+    CHECK(of((DarlingWindowTraits){.isPanel = true, .hasParent = true, .level = 3}) == DarlingWindowPresentationPopup);
+    // A borderless floating panel without a parent is not.
+    CHECK(of((DarlingWindowTraits){.isPanel = true, .level = 3}) == DarlingWindowPresentationAuxiliary);
     // A panel at a high level is not a pop-up: it has a title bar of its own.
     CHECK(of((DarlingWindowTraits){.isPanel = true, .hasTitlebar = true, .level = 101}) == DarlingWindowPresentationAuxiliary);
 
