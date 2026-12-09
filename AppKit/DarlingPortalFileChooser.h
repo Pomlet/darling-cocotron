@@ -27,12 +27,12 @@
 
 // Optional use of the desktop's file chooser, the FileChooser interface of
 // org.freedesktop.portal.Desktop (xdg-desktop-portal), for NSOpenPanel and
-// NSSavePanel. The built-in panel stays the default. The portal is used only
-// when the DesktopFileChooser preference is true (the application's own value,
-// else the org.darlinghq.AppKit domain), the session bus has the portal, and
+// NSSavePanel. The portal is used unless the DesktopFileChooser preference is
+// false (the application's own value, else the org.darlinghq.AppKit domain),
+// provided the session bus has the portal and
 // the panel asks for nothing the portal cannot express. Otherwise the panel behaves exactly as without this file.
 
-// YES when the DesktopFileChooser preference is true. Read once per process.
+// NO when the DesktopFileChooser preference is false. Read once per process.
 BOOL DarlingPortalFileChooserEnabled(void);
 
 // The pop-up buttons and check boxes of an accessory view as the portal's

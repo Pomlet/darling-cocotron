@@ -69,7 +69,7 @@ static NSString *const HostRoot = @"/Volumes/SystemRoot";
 
 // DesktopFileChooser: the application's own value wins; otherwise the user's
 // org.darlinghq.AppKit domain decides, so that it can be set for all
-// applications. NO when unset. Read once per process.
+// applications. YES when unset. Read once per process.
 BOOL DarlingPortalFileChooserEnabled(void) {
     static BOOL value;
     static dispatch_once_t once;
@@ -83,7 +83,7 @@ BOOL DarlingPortalFileChooserEnabled(void) {
         if (!valid)
             flag = CFPreferencesGetAppBooleanValue(
                     key, CFSTR("org.darlinghq.AppKit"), &valid);
-        value = valid && flag;
+        value = !valid || flag;
     });
     return value;
 }

@@ -43,7 +43,9 @@ subprocess.run(["cc", "-o", fake, os.path.join(here, "fake-portal.c")] + flags, 
 
 # A bus of our own with no service directories, so that nothing on the host
 # (such as a real xdg-desktop-portal) can be started on it by activation. The
-# listen element is required; --address replaces it.
+# listen element is required; --address replaces it. Rootless Darling runs the guest as uid 0 of
+# its user namespace, which no bus of this user accepts (the launcher relays for it, this test
+# does not use the launcher), so clients authenticate anonymously.
 bus_config = os.path.join(work, "bus.conf")
 with open(bus_config, "w") as f:
     f.write("""<!DOCTYPE busconfig PUBLIC "-//freedesktop//DTD D-Bus Bus Configuration 1.0//EN"
@@ -51,6 +53,8 @@ with open(bus_config, "w") as f:
 <busconfig>
   <type>session</type>
   <listen>unix:tmpdir=/tmp</listen>
+  <auth>ANONYMOUS</auth>
+  <allow_anonymous/>
   <policy context="default">
     <allow send_destination="*" eavesdrop="true"/>
     <allow eavesdrop="true"/>
@@ -258,10 +262,16 @@ check(result(out) == (1, ["/Volumes/SystemRoot/tmp/out.rtf"]),
       "the choice made in the dialog decides the extension: %r" % (result(out),))
 s.close()
 
+s = Scenario("unset", ["0", "file:///tmp/a.txt"])
+out = s.run("single", "unset")
+check("CALL OpenFile" in s.calls(), "preference unset: the portal is called")
+check(result(out) == (1, ["/Volumes/SystemRoot/tmp/a.txt"]), "preference unset: one file %r" % (result(out),))
+s.close()
+
 s = Scenario("off", URIS)
 out = s.run("plain", "off")
-check("CALL" not in s.calls(), "preference unset: the portal is not called")
-check(result(out) == (0, []) and "DONE" in out, "preference unset: the built-in panel is used")
+check("CALL" not in s.calls(), "the domain's NO: the portal is not called")
+check(result(out) == (0, []) and "DONE" in out, "the domain's NO: the built-in panel is used")
 s.close()
 
 s = Scenario("app", ["0", "file:///tmp/a.txt"])

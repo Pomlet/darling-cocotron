@@ -20,7 +20,8 @@
 // SETTING says where the DesktopFileChooser preference is set, in this process only (the values are removed
 // again before exit): "domain" (default) sets it in the org.darlinghq.AppKit domain, "app" in the
 // application's own domain, "app-off" sets it in the domain but NO in the application's domain (the
-// application's value wins: built-in panel), "off" sets nothing (built-in panel).
+// application's value wins: built-in panel), "off" sets NO in the domain (built-in panel), "unset" sets
+// nothing (the portal).
 //
 // A built-in panel is cancelled by this program once it is up. Each run prints
 // "RESULT <response> <path>|<path>..." and "DONE".
@@ -118,6 +119,8 @@ int main(int argc, char **argv) {
             CFPreferencesSetAppValue(key, kCFBooleanTrue, kCFPreferencesCurrentApplication);
         if (!strcmp(setting, "app-off"))
             CFPreferencesSetAppValue(key, kCFBooleanFalse, kCFPreferencesCurrentApplication);
+        if (!strcmp(setting, "off"))
+            CFPreferencesSetAppValue(key, kCFBooleanFalse, domain);
         [NSApplication sharedApplication];
 
         NSSavePanel *panel = nil;
