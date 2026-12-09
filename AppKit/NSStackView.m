@@ -1565,9 +1565,12 @@ static NSLayoutPriority huggingHold(NSLayoutPriority priority, NSLayoutPriority 
     [created addObject: arrangeConstraint(first->view, start, NSLayoutRelationGreaterThanOrEqual, self, start, insetStart, holdPriority)];
     [created addObject: arrangeConstraint(last->view, end, NSLayoutRelationLessThanOrEqual, self, end, -insetEnd, holdPriority)];
     if (gravityAreas) {
-        [created addObject: arrangeConstraint(first->view, start, NSLayoutRelationEqual, self, start, insetStart,
+        // The end views lean outward against the edges; they never shrink to stay inside.
+        // Evidence: macOS's terminal edge rows (Pomlet's StackGeneratedConstraints fixture, native
+        // oracle). Test: appkit-stack-view-gravity-areas.m
+        [created addObject: arrangeConstraint(first->view, start, NSLayoutRelationLessThanOrEqual, self, start, insetStart,
                                               huggingHold(first->gravity == NSStackViewGravityLeading ? GravityEdgePriority : SizingPriority, mainHugging))];
-        [created addObject: arrangeConstraint(last->view, end, NSLayoutRelationEqual, self, end, -insetEnd,
+        [created addObject: arrangeConstraint(last->view, end, NSLayoutRelationGreaterThanOrEqual, self, end, -insetEnd,
                                               huggingHold(last->gravity == NSStackViewGravityTrailing ? GravityEdgePriority : SizingPriority, mainHugging))];
     } else {
         [created addObject: arrangeConstraint(first->view, start, NSLayoutRelationEqual, self, start, insetStart, HighPriority)];
