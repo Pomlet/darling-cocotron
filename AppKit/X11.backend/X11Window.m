@@ -49,7 +49,6 @@
 #import "X11InputShape.h"
 #import "X11RoundedShape.h"
 #import "X11InvisibleWindow.h"
-#import "X11PointerMotion.h"
 #import "X11SubWindow.h"
 #import "X11Window.h"
 #import "X11OpaqueRegion.h"
@@ -1247,15 +1246,15 @@ static const int X11ChromelessCornerRadius = 5;
     if (_window != 0)
         [self updateSizeHints: _styleMask];
 
+    // Every motion is selected, also for a window that does not accept mouse-moved events: tracking areas, cursor
+    // rects and a cursor hidden until the pointer moves need it. The NSMouseMoved event itself is posted only to a
+    // window that accepts them (see -[X11Display nativeConnectionWillPostPointerEvent:forXEvent:]).
     long mask = KeyPressMask | KeyReleaseMask | ExposureMask |
                 StructureNotifyMask | EnterWindowMask | LeaveWindowMask |
-                ButtonPressMask | ButtonReleaseMask | ButtonMotionMask |
+                ButtonPressMask | ButtonReleaseMask | ButtonMotionMask | PointerMotionMask |
                 VisibilityChangeMask | FocusChangeMask | PropertyChangeMask |
                 SubstructureRedirectMask;
 
-    mask |= X11PointerMotionEventMask(
-            [_delegate acceptsMouseMovedEvents],
-            [(X11Display *) [NSDisplay currentDisplay] cursorAwaitsPointerMotion]);
     XSelectInput(_display, _window, mask);
     // Touch screens and pinch gestures are CoreGraphics': it selects them and posts them as CGEvents.
     _CGSNativeConnectionSelectTouchInput(_window);

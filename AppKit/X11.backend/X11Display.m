@@ -451,34 +451,6 @@ static int errorHandler(Display *display, XErrorEvent *errorEvent) {
     }
 }
 
-- (BOOL) cursorAwaitsPointerMotion {
-    return _cursorHiddenUntilMouseMoves;
-}
-
-// Windows re-select their events when the wait for motion starts and when it ends.
-- (void) selectPointerMotionOnWindows {
-    for (id window in [_windowsByID allValues]) {
-        if ([window isKindOfClass: [X11Window class]])
-            [window syncDelegateProperties];
-    }
-}
-
-- (void) setCursorHiddenUntilMouseMoves: (BOOL) flag {
-    BOOL awaited = _cursorHiddenUntilMouseMoves;
-
-    [super setCursorHiddenUntilMouseMoves: flag];
-    if (awaited != _cursorHiddenUntilMouseMoves)
-        [self selectPointerMotionOnWindows];
-}
-
-- (void) pointerMoved {
-    BOOL awaited = _cursorHiddenUntilMouseMoves;
-
-    [super pointerMoved];
-    if (awaited)
-        [self selectPointerMotionOnWindows];
-}
-
 // Arrow, IBeam, HorizontalResize, VerticalResize
 - (id) cursorWithName: (NSString *) name {
     unsigned int shape = XC_left_ptr;
@@ -993,13 +965,11 @@ static int ignoreBadWindowWhileOrdering(Display *display, XErrorEvent *errorEven
     case MotionNotify: {
         // CoreGraphics decoded the motion into a CGEvent (the deltas are added to the pointer's total when it is
         // about to be posted, see -nativeConnectionWillPostPointerEvent:forXEvent:). What stays here is what
-        // depends on the windows: where the pointer is in the window, the cursor and the tracking areas.
+        // depends on the windows: where the pointer is in the window, the cursor and the tracking areas. Tracking
+        // areas see every motion; acceptsMouseMovedEvents only decides whether the window gets NSMouseMoved events.
         [window setLastKnownCursorPosition:
                         [window logicalPoint: NSMakePoint(ev->xmotion.x, ev->xmotion.y)]];
         [self pointerMoved];
-        BOOL moved = !(ev->xmotion.state & (Button1Mask | Button2Mask | Button3Mask));
-        if (moved && ![delegate acceptsMouseMovedEvents])
-            break;
         [delegate platformWindowSetCursorEvent: window];
         break;
     }
