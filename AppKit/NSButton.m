@@ -174,6 +174,7 @@ static NSString *const NSButtonBorderTrackingKey = @"NSButtonBorderTracking";
     if (NS_EXTRA_ALLOCATED(NSButton, self)) {
         [NS_EXTRA(NSButton, self)->_contentTintColor release];
         [NS_EXTRA(NSButton, self)->_contentLayer release];
+        [NS_EXTRA(NSButton, self)->_bezelColor release];
     }
     [super dealloc];
 }
@@ -623,6 +624,20 @@ static BOOL overrides(Class class, Class base, SEL selector) {
     color = [color copy];
     [NS_EXTRA(NSButton, self)->_contentTintColor release];
     NS_EXTRA(NSButton, self)->_contentTintColor = color;
+}
+
+@end
+
+@implementation NSButton (NSButtonBezelColor)
+
+- (NSColor *) bezelColor {
+    return NS_EXTRA(NSButton, self)->_bezelColor;
+}
+
+- (void) setBezelColor: (NSColor *) color {
+    color = [color copy];
+    [NS_EXTRA(NSButton, self)->_bezelColor release];
+    NS_EXTRA(NSButton, self)->_bezelColor = color;
 }
 
 @end

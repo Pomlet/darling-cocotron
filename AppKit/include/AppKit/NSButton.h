@@ -33,6 +33,7 @@ NS_ASSUME_NONNULL_BEGIN
         BOOL _hasDestructiveAction;
         BOOL _imageHugsTitle;
         CALayer *_contentLayer;
+        NSColor *_bezelColor;
     NS_SIDE_IVARS_END(NSButton)
 }
 
@@ -84,6 +85,11 @@ NS_ASSUME_NONNULL_BEGIN
 @interface NSButton (NSButtonContentTint)
 // Stored only: the image and title aren't tinted.
 @property(nullable, copy) NSColor *contentTintColor;
+@end
+
+@interface NSButton (NSButtonBezelColor)
+// macOS 10.12.2: stored only; bezels are drawn in their usual color.
+@property(nullable, copy) NSColor *bezelColor;
 @end
 
 @interface NSButton (NSDestructiveAction)

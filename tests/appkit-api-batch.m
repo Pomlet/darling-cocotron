@@ -194,6 +194,11 @@ int main(void) {
         expect(![button hasDestructiveAction], "hasDestructiveAction defaults to NO");
         [button setHasDestructiveAction: YES];
         expect([button hasDestructiveAction], "hasDestructiveAction round-trips");
+        expect([button bezelColor] == nil, "bezelColor defaults to nil");
+        [button setBezelColor: [NSColor redColor]];
+        expect([[button bezelColor] isEqual: [NSColor redColor]], "bezelColor round-trips");
+        [button setBezelColor: nil];
+        expect([button bezelColor] == nil, "bezelColor resets to nil");
         [button setImageScaling: NSImageScaleProportionallyDown];
         expect([button imageScaling] == NSImageScaleProportionallyDown, "button imageScaling");
         [button release];
