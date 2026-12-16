@@ -294,6 +294,15 @@ NS_EXTRA_DEALLOC(NSTextField)
     NS_EXTRA(NSTextField, self)->_automaticTextCompletionEnabled = value;
 }
 
+// Stored only: there is no Touch Bar.
+- (BOOL) allowsCharacterPickerTouchBarItem {
+    return !NS_EXTRA(NSTextField, self)->_allowsCharacterPickerDisabled;
+}
+
+- (void) setAllowsCharacterPickerTouchBarItem: (BOOL) value {
+    NS_EXTRA(NSTextField, self)->_allowsCharacterPickerDisabled = !value;
+}
+
 - (BOOL) isOpaque {
     return [_cell drawsBackground] || [_cell isBezeled];
 }

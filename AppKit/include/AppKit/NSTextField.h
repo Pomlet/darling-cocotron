@@ -32,6 +32,7 @@ NS_ASSUME_NONNULL_BEGIN
         SEL _errorAction;
         CGFloat _preferredMaxLayoutWidth;
         BOOL _automaticTextCompletionEnabled;
+        BOOL _allowsCharacterPickerDisabled;
         CGFloat _layoutWidth;
     NS_EXTRA_IVARS_END(NSTextField)
 }
@@ -39,6 +40,7 @@ NS_ASSUME_NONNULL_BEGIN
 @property CGFloat preferredMaxLayoutWidth;
 @property NSTextFieldBezelStyle bezelStyle;
 @property(getter=isAutomaticTextCompletionEnabled) BOOL automaticTextCompletionEnabled;
+@property BOOL allowsCharacterPickerTouchBarItem;
 
 - (null_unspecified id) delegate;
 - (void) setDelegate: (null_unspecified id) delegate;
