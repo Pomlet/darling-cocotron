@@ -31,10 +31,9 @@ CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE SOFTWARE. */
                       modalDelegate: (id) modalDelegate
                      didEndSelector: (SEL) didEndSelector
                         contextInfo: (void *) contextInfo;
-- (void) _runLegacyModal: (NSModalResponse) response
-           modalDelegate: (id) modalDelegate
-          didEndSelector: (SEL) didEndSelector
-             contextInfo: (void *) contextInfo;
+- (void) _runLegacyModalForDelegate: (id) modalDelegate
+                     didEndSelector: (SEL) didEndSelector
+                        contextInfo: (void *) contextInfo;
 - (NSArray *) _selectedPaths;
 - (void) _setAcceptedPaths: (NSArray *) paths;
 @end
@@ -187,7 +186,7 @@ static NSOpenPanel *_newPanel = nil;
     return [self runModal];
 }
 
-- (NSInteger) runModal {
+- (NSInteger) _runModalSession {
     NSInteger res;
     if ([[NSDisplay currentDisplay]
                 implementsCustomPanelForClass: [self class]]) {
@@ -202,7 +201,6 @@ static NSOpenPanel *_newPanel = nil;
         // Like macOS, show the panel centered rather than at the (screen-clamped) origin saved in its nib.
         [self center];
         res = [NSApp runModalForWindow: self];
-        [self close];
     }
     return res;
 }
@@ -260,22 +258,18 @@ static NSOpenPanel *_newPanel = nil;
                  didEndSelector: (SEL) didEndSelector
                     contextInfo: (void *) contextInfo
 {
+    [self _setFilename: name];
+    [self setDirectory: path];
+    [self _setAllowedFileTypesOrAny: fileTypes];
+
     // A window gets a real sheet; AppKit must not run the panel off the main thread.
-    if (docWindow != nil) {
-        [self _setFilename: name];
-        [self setDirectory: path];
-        [self _setAllowedFileTypesOrAny: fileTypes];
+    if (docWindow != nil)
         [self _beginLegacySheetForWindow: docWindow
                            modalDelegate: modalDelegate
                           didEndSelector: didEndSelector
                              contextInfo: contextInfo];
-        return;
-    }
-
-    [self _runLegacyModal: [self runModalForDirectory: path file: name types: fileTypes]
-            modalDelegate: modalDelegate
-           didEndSelector: didEndSelector
-              contextInfo: contextInfo];
+    else
+        [self _runLegacyModalForDelegate: modalDelegate didEndSelector: didEndSelector contextInfo: contextInfo];
 }
 
 @end

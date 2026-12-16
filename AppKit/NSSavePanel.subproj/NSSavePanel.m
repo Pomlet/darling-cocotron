@@ -647,8 +647,8 @@ static BOOL extensionIsRecognized(NSString *extension) {
             [handler release];
         }
     } else {
+        // Whoever ran the session dismisses the panel, as the legacy delegate is told before that.
         [NSApp _stopModalForWindow: self returnCode: code];
-        [self orderOut: nil];
     }
 }
 
@@ -784,7 +784,8 @@ static BOOL extensionIsRecognized(NSString *extension) {
     return [self runModal];
 }
 
-- (NSInteger) runModal {
+// Runs the panel as an application-modal window and leaves it on screen when the session ends.
+- (NSInteger) _runModalSession {
     NSInteger res;
     if ([[NSDisplay currentDisplay]
                 implementsCustomPanelForClass: [self class]]) {
@@ -799,8 +800,15 @@ static BOOL extensionIsRecognized(NSString *extension) {
         [self center];
         [_nameField selectText: self];
         res = [NSApp runModalForWindow: self];
-        [self close];
     }
+    return res;
+}
+
+- (NSInteger) runModal {
+    NSInteger res = [self _runModalSession];
+
+    if ([self isVisible])
+        [self close];
     return res;
 }
 
@@ -1214,11 +1222,12 @@ static BOOL contentTypeConforms(id type, NSString *identifier) {
 
 // Without a window the panel runs as a standalone modal window; the delegate learns the result
 // after the modal session ends and before the panel is dismissed.
-- (void) _runLegacyModal: (NSModalResponse) response
-           modalDelegate: (id) modalDelegate
-          didEndSelector: (SEL) didEndSelector
-             contextInfo: (void *) contextInfo
+- (void) _runLegacyModalForDelegate: (id) modalDelegate
+                     didEndSelector: (SEL) didEndSelector
+                        contextInfo: (void *) contextInfo
 {
+    NSModalResponse response = [self _runModalSession];
+
     [self _sendLegacyDidEnd: response
                  toDelegate: modalDelegate
              didEndSelector: didEndSelector
@@ -1233,23 +1242,19 @@ static BOOL contentTypeConforms(id type, NSString *identifier) {
                  didEndSelector: (SEL) didEndSelector
                     contextInfo: (void *) contextInfo
 {
+    [self _setFilename: name];
+    if (path != nil)
+        [self setDirectory: path];
+    [self setNameFieldStringValue: name];
+
     // A window gets a real sheet; AppKit must not run the panel off the main thread.
-    if (docWindow != nil) {
-        [self _setFilename: name];
-        if (path != nil)
-            [self setDirectory: path];
-        [self setNameFieldStringValue: name];
+    if (docWindow != nil)
         [self _beginLegacySheetForWindow: docWindow
                            modalDelegate: modalDelegate
                           didEndSelector: didEndSelector
                              contextInfo: contextInfo];
-        return;
-    }
-
-    [self _runLegacyModal: [self runModalForDirectory: path file: name]
-            modalDelegate: modalDelegate
-           didEndSelector: didEndSelector
-              contextInfo: contextInfo];
+    else
+        [self _runLegacyModalForDelegate: modalDelegate didEndSelector: didEndSelector contextInfo: contextInfo];
 }
 
 - (void) _selector_savePanelDidEnd: (NSSavePanel *) sheet
