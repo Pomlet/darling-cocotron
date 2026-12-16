@@ -24,7 +24,7 @@
 #import <Foundation/NSGeometry.h>
 #import <Foundation/NSNotification.h>
 
-@class NSPanel, NSView, NSViewController;
+@class NSPanel, NSView, NSViewController, NSWindow;
 @protocol NSPopoverDelegate;
 
 APPKIT_EXPORT NSNotificationName const NSPopoverDidCloseNotification;
@@ -52,7 +52,9 @@ typedef NS_ENUM(NSInteger, NSPopoverAppearance) {
     NSRect _positioningRect;
     NSPanel *_panel;
     NSAppearance *_appearance;
-    NS_LEGACY_IVAR_PAD(_NSPopoverReserved, 40)
+    id _closeMonitor;
+    NSWindow *_positioningWindow;
+    NS_LEGACY_IVAR_PAD(_NSPopoverReserved, 32)
 }
 
 @property NSPopoverBehavior behavior;

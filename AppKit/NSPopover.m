@@ -18,6 +18,7 @@
 */
 
 #import <AppKit/NSApplication.h>
+#import <AppKit/NSEvent.h>
 #import "NSDelegateNotifications.h"
 #import <AppKit/NSPanel.h>
 #import <AppKit/NSPopover.h>
@@ -76,6 +77,7 @@ NSNotificationName const NSPopoverDidShowNotification = @"NSPopoverDidShowNotifi
 }
 
 - (void) dealloc {
+    [self _stopClosingAutomatically];
     [self setDelegate: nil];
     [_panel orderOut: nil];
     [_panel release];
@@ -178,7 +180,65 @@ NSNotificationName const NSPopoverDidShowNotification = @"NSPopoverDidShowNotifi
 
     [self _notify: NSPopoverWillShowNotification delegateSelector: @selector(popoverWillShow:)];
     [_panel orderFront: nil];
+    [self _closeAutomaticallyFromWindow: window];
     [self _notify: NSPopoverDidShowNotification delegateSelector: @selector(popoverDidShow:)];
+}
+
+// Whether a click in WINDOW is inside the popover: in its panel or a window attached to it. Interacting with a panel
+// that becomes key only when needed does not close a transient popover either
+// (https://developer.apple.com/documentation/appkit/nspopover/behavior-swift.enum/transient).
+- (BOOL) _isInsideWindow: (NSWindow *) window {
+    for (NSWindow *ancestor = window; ancestor != nil; ancestor = [ancestor parentWindow])
+        if (ancestor == _panel)
+            return YES;
+    return [window isKindOfClass: [NSPanel class]] && [(NSPanel *) window becomesKeyOnlyIfNeeded];
+}
+
+// A transient popover closes when the user clicks outside it, a semitransient one when the user clicks in the window
+// of its positioning view (https://developer.apple.com/documentation/appkit/nspopover/behavior-swift.enum). Both
+// consult the delegate. Every popover closes with the window of its positioning view
+// (https://developer.apple.com/documentation/appkit/nspopover/behavior-swift.enum/applicationdefined).
+- (void) _closeAutomaticallyFromWindow: (NSWindow *) window {
+    [self _stopClosingAutomatically];
+    _positioningWindow = window;
+    [[NSNotificationCenter defaultCenter] addObserver: self
+                                             selector: @selector(_positioningWindowWillClose:)
+                                                 name: NSWindowWillCloseNotification
+                                               object: window];
+    if (_behavior != NSPopoverBehaviorTransient && _behavior != NSPopoverBehaviorSemitransient)
+        return;
+
+    // Not retained by the handler: the monitor is removed before the popover goes away.
+    __block NSPopover *popover = self;
+    NSEventMask clicks = NSEventMaskLeftMouseDown | NSEventMaskRightMouseDown | NSEventMaskOtherMouseDown;
+    _closeMonitor = [[NSEvent addLocalMonitorForEventsMatchingMask: clicks handler: ^NSEvent *(NSEvent *event) {
+        [popover _closeForClick: event];
+        return event;
+    }] retain];
+}
+
+- (void) _closeForClick: (NSEvent *) event {
+    NSWindow *window = [event window];
+    BOOL closes = _behavior == NSPopoverBehaviorTransient ? ![self _isInsideWindow: window] : window == _positioningWindow;
+    if (closes)
+        [self performClose: self];
+}
+
+- (void) _positioningWindowWillClose: (NSNotification *) note {
+    [self close];
+}
+
+- (void) _stopClosingAutomatically {
+    if (_closeMonitor != nil) {
+        [NSEvent removeMonitor: _closeMonitor];
+        [_closeMonitor release];
+        _closeMonitor = nil;
+    }
+    if (_positioningWindow != nil) {
+        [[NSNotificationCenter defaultCenter] removeObserver: self name: NSWindowWillCloseNotification
+                                                      object: _positioningWindow];
+        _positioningWindow = nil;
+    }
 }
 
 - (void) performClose: (id) sender {
@@ -192,6 +252,7 @@ NSNotificationName const NSPopoverDidShowNotification = @"NSPopoverDidShowNotifi
     if (![self isShown])
         return;
     [self _notify: NSPopoverWillCloseNotification delegateSelector: @selector(popoverWillClose:)];
+    [self _stopClosingAutomatically];
     [_panel orderOut: nil];
     [self _notify: NSPopoverDidCloseNotification delegateSelector: @selector(popoverDidClose:)];
 }
