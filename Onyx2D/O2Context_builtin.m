@@ -3331,6 +3331,7 @@ void O2ContextSetupPaintAndBlendMode(O2Context_builtin *self, O2PaintRef paint,
         break;
 
     case kO2BlendModeDestinationOver:
+        self->_blend_argb8u_PRE = O2BlendSpanDestinationOver_8888;
         self->_blend_argb32f_PRE = O2BlendSpanDestinationOver_ffff;
         break;
 

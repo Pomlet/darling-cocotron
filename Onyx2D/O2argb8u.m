@@ -319,6 +319,24 @@ void O2BlendSpanSourceIn_8888(O2argb8u *src, O2argb8u *dst, int length) {
         src[i] = r;
     }
 }
+void O2BlendSpanDestinationOver_8888(O2argb8u *src, O2argb8u *dst, int length) {
+    int i;
+
+    for (i = 0; i < length; i++) {
+        O2argb8u s = src[i];
+        O2argb8u d = dst[i];
+        uint8_t uncovered = 255 - d.a;
+        O2argb8u r;
+
+        r.r = O2Image_8u_mul_8u_div_255(s.r, uncovered) + d.r;
+        r.g = O2Image_8u_mul_8u_div_255(s.g, uncovered) + d.g;
+        r.b = O2Image_8u_mul_8u_div_255(s.b, uncovered) + d.b;
+        r.a = O2Image_8u_mul_8u_div_255(s.a, uncovered) + d.a;
+
+        src[i] = r;
+    }
+}
+
 void O2BlendSpanXOR_8888(O2argb8u *src, O2argb8u *dst, int length) {
     // Passes Visual Test
     int i;
