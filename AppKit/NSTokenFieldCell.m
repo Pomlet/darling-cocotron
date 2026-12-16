@@ -34,8 +34,9 @@ CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE SOFTWARE. */
     return _style;
 }
 
+// Until one is set, the class's default.
 - (NSCharacterSet *) tokenizingCharacterSet {
-    return _set;
+    return _set ? _set : [[self class] defaultTokenizingCharacterSet];
 }
 
 - (NSTimeInterval) completionDelay {
