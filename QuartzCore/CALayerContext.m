@@ -29,7 +29,11 @@
 
     CGLError error;
 
-    CGLPixelFormatAttribute attributes[1] = {
+    // The tree is presented by the swap in -flush, together with the subwindow.
+    // A single-buffered context would also swap at the glFlush() that ends
+    // every renderer pass (QA1158), a frame the subwindow never presents.
+    CGLPixelFormatAttribute attributes[] = {
+            kCGLPFADoubleBuffer,
             0,
     };
     GLint numberOfVirtualScreens;
