@@ -90,6 +90,18 @@
     free(order);
 }
 
+- (void) revalidate {
+    NSUInteger count = [_entries count];
+    for (NSUInteger i = 0; i < count; i++) {
+        @autoreleasepool {
+            BOOL enabled = _enabledBlock == nil ||
+                           _enabledBlock([_entries objectAtIndex: i],
+                                         [[_directoryFlags objectAtIndex: i] boolValue]);
+            [_enabledFlags replaceObjectAtIndex: i withObject: [NSNumber numberWithBool: enabled]];
+        }
+    }
+}
+
 - (NSArray *) entries {
     return _entries;
 }

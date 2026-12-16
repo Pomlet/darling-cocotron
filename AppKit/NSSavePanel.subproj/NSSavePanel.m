@@ -163,6 +163,10 @@ static NSSavePanel *_newPanel = nil;
     [[_NSSavePanelNavigation navigationForPanel: self] reloadList];
 }
 
+- (void) validateVisibleColumns {
+    [[_NSSavePanelNavigation navigationForPanel: self] revalidateList];
+}
+
 - (BOOL) performKeyEquivalent: (NSEvent *) event {
     if ([[_NSSavePanelNavigation navigationForPanel: self]
                 handleKeyEquivalent: event])

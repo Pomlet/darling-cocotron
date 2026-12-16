@@ -1,7 +1,7 @@
 // Copyright (C) 2026 Lubos Dolezel
 //
 // The public NSOpenPanel API around navigation: directoryURL, the delegate's panel:shouldEnableURL: and
-// panel:didChangeToDirectoryURL:, canChooseDirectories, allowedFileTypes and URLs. It runs unchanged on macOS;
+// panel:didChangeToDirectoryURL:, validateVisibleColumns, canChooseDirectories, allowedFileTypes and URLs. It runs unchanged on macOS;
 // run with an argument of "log" to print the delegate traffic instead of checking it (that is how the expected
 // values were observed on Mac OS X 10.14.4; black-box observation: no delegate calls before the panel is shown;
 // once shown, panel:didChangeToDirectoryURL: for the starting directory and panel:shouldEnableURL: for its entries;
@@ -128,6 +128,14 @@ int main(int argc, char **argv)
         spin(0.5);
         if (logOnly) dump("setDirectoryURL to the same directory", d);
         CHECK(count(d->events, [@"changed " stringByAppendingString: [root lastPathComponent]]) == 0);
+        [d->events removeAllObjects];
+
+        // validateVisibleColumns asks the delegate again about the listed entries.
+        [panel validateVisibleColumns];
+        spin(0.5);
+        if (logOnly) dump("validateVisibleColumns", d);
+        CHECK(count(d->events, @"enable a.txt") >= 1);
+        CHECK(count(d->events, @"enable sub") >= 1);
 
         [panel performSelector: @selector(cancel:) withObject: nil];
         spin(0.5);

@@ -22,6 +22,8 @@
 
 // Reads the folder again.
 - (void) reload;
+// Asks the block again whether each listed entry is enabled.
+- (void) revalidate;
 - (NSArray *) entries;
 - (BOOL) isDirectoryEntry: (NSURL *) url;
 - (BOOL) isEnabledEntry: (NSURL *) url;

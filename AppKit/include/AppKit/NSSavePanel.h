@@ -149,6 +149,8 @@ enum {
                  didEndSelector: (nullable SEL) didEndSelector
                     contextInfo: (nullable void *) contextInfo;
 
+- (void) validateVisibleColumns;
+
 - (void) ok: (nullable id) sender;
 - (void) cancel: (nullable id) sender;
 // Like NSWindow's delegate, typed for the panel's own delegate protocol (the SDK's

@@ -650,6 +650,13 @@ static CGFloat accessoryAreaBottom(void) {
     [_list reloadData];
 }
 
+- (void) revalidateList {
+    if (!_shown)
+        return;
+    [_source revalidate];
+    [_list setNeedsDisplay: YES];
+}
+
 - (void) _notifyDirectoryChange {
     NSString *directory = [_panel directory];
     id delegate = [_panel delegate];
