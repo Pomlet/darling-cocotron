@@ -11,10 +11,12 @@
 //  2. (Darling only: macOS draws its menus in private windows that cannot be
 //     rendered through public API, so the step is skipped there.) While the
 //     menu is open, the rows of the submenu items have a mark more than two
-//     pixels wide in the right 30 pixels, and the rows of the items without
-//     a submenu have none.
+//     points wide in the right 30 points, and the rows of the items without
+//     a submenu have none. Measured in points: the cached bitmap has the
+//     window's backing scale.
 // Prints PASS or FAIL. Needs a window server.
 #import <AppKit/AppKit.h>
+#include <math.h>
 #include <stdio.h>
 
 static int failures;
@@ -34,6 +36,8 @@ static NSMenu *menuWith(NSString *title, BOOL submenu) {
 static NSMenu *openMenu;
 static NSWindow *hostWindow;
 static BOOL analysed;
+// Pixels per point of the cached bitmap.
+static CGFloat scale = 1;
 
 // Whether a pixel is dark text/arrow ink.
 static BOOL isInk(NSBitmapImageRep *rep, NSInteger x, NSInteger y) {
@@ -42,8 +46,8 @@ static BOOL isInk(NSBitmapImageRep *rep, NSInteger x, NSInteger y) {
     return px[0] < 140 && px[1] < 140 && px[2] < 140;
 }
 
-// Checks one group of adjacent rows (one menu item) that has ink in the right 30 pixels: the ink must end in a mark
-// 3 to 12 pixels wide, detached from the title (a gap of clear columns before it). Returns the mark's width.
+// Checks one group of adjacent rows (one menu item) that has ink in the right 30 points: the ink must end in a mark
+// 3 to 12 points wide, detached from the title (a gap of clear columns before it). Returns the mark's width in points.
 static NSInteger arrowWidth(NSBitmapImageRep *rep, NSInteger y0, NSInteger y1) {
     NSInteger w = [rep pixelsWide], right = -1, width = 0;
     BOOL cols[w];
@@ -54,7 +58,7 @@ static NSInteger arrowWidth(NSBitmapImageRep *rep, NSInteger y0, NSInteger y1) {
         if (cols[x]) right = x;
     }
     for (NSInteger x = right; x >= 0 && cols[x]; x--) width++;
-    return width;
+    return (NSInteger) round(width / scale);
 }
 
 // Ends the menu tracking loop the way a user would: Escape (kept for the 8 s guard, which also
@@ -78,24 +82,26 @@ static void analyse(void) {
         NSBitmapImageRep *rep = [content bitmapImageRepForCachingDisplayInRect: [content bounds]];
         [content cacheDisplayInRect: [content bounds] toBitmapImageRep: rep];
         NSInteger h = [rep pixelsHigh], w = [rep pixelsWide];
-        // Groups of adjacent rows with ink in the right 30 pixels: the submenu items (title text of a long title
+        scale = w / NSWidth([content bounds]);
+        NSInteger edge = (NSInteger) round(30 * scale);
+        // Groups of adjacent rows with ink in the right 30 points: the submenu items (title text of a long title
         // can reach there too, hence the width check on the mark itself).
         int groups = 0;
         NSInteger start = -1;
         for (NSInteger y = 0; y <= h; y++) {
             BOOL any = NO;
-            for (NSInteger x = w - 30; y < h && x < w - 2 && !any; x++)
+            for (NSInteger x = w - edge; y < h && x < w - 2 && !any; x++)
                 any = isInk(rep, x, y);
             if (any && start < 0) start = y;
             if (!any && start >= 0) {
                 NSInteger width = arrowWidth(rep, start, y - 1);
                 groups++;
-                CHECK(width >= 3 && width <= 12, "rows %ld-%ld: the mark at the right is %ld pixels wide, expected 3 to 12 "
+                CHECK(width >= 3 && width <= 12, "rows %ld-%ld: the mark at the right is %ld points wide, expected 3 to 12 "
                       "(1 means the arrow is clipped, more means it touches the title)", (long) start, (long) (y - 1), (long) width);
                 start = -1;
             }
         }
-        CHECK(groups == 2, "%d rows groups with ink in the right 30 pixels, expected 2 (one per submenu item)", groups);
+        CHECK(groups == 2, "%d rows groups with ink in the right 30 points, expected 2 (one per submenu item)", groups);
     }
     [openMenu cancelTracking];
 }
