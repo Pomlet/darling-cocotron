@@ -50,6 +50,7 @@ typedef NS_ENUM(NSUInteger, NSLineMovementDirection) {
     CGFloat _lineFragmentPadding;
     NS_EXTRA_IVARS_BEGIN(NSTextContainer)
         NSUInteger _maximumNumberOfLines;
+        NSLineBreakMode _lineBreakMode;
         BOOL _widthTracksTextView;
         BOOL _heightTracksTextView;
     NS_EXTRA_IVARS_END(NSTextContainer)
@@ -70,6 +71,7 @@ typedef NS_ENUM(NSUInteger, NSLineMovementDirection) {
 
 @property(nonatomic) CGFloat lineFragmentPadding;
 @property(nonatomic) NSUInteger maximumNumberOfLines;
+@property(nonatomic) NSLineBreakMode lineBreakMode;
 
 
 
