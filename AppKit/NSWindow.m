@@ -879,6 +879,7 @@ static NSString *menuBarStylePreference(void) {
     NS_EXTRA(NSWindow, self)->_styleMask = styleMask;
     NS_EXTRA(NSWindow, self)->_isMovable = YES;
     NS_EXTRA(NSWindow, self)->_alphaValue = 1.0;
+    NS_EXTRA(NSWindow, self)->_isOpaque = YES;
     NS_EXTRA(NSWindow, self)->_backingType = backing;
     NS_EXTRA(NSWindow, self)->_isDeferred = defer;
 
@@ -3186,15 +3187,7 @@ static NSRect constrainRectToScreen(NSRect rect, NSScreen *screen) {
     }
 
     NS_EXTRA(NSWindow, self)->_flushNeeded = NO;
-    BOOL doFlush = YES;
-
-    if ([self isOpaque] && [_contentView isKindOfClass: [NSOpenGLView class]] &&
-        [_contentView isOpaque]) {
-        doFlush = NO;
-    }
-    if (doFlush) {
-        [[self platformWindow] flushBuffer];
-    }
+    [[self platformWindow] flushBuffer];
 }
 
 - (void) flushWindowIfNeeded {
