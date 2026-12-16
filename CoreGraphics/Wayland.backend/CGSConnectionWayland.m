@@ -1041,6 +1041,10 @@ static const CFTimeInterval kInputSerialGrace = 1.0;
     [(CGSWaylandPointer *) _pointerDecoder setSurfacePointX: x y: y];
 }
 
+- (void) setDragLocationInSurface: (void *) surface x: (double) x y: (double) y {
+    [(CGSWaylandPointer *) _pointerDecoder setDragLocationInSurface: (struct wl_proxy *) surface x: x y: y];
+}
+
 - (void) flushPendingPointerEvents {
     [(CGSWaylandPointer *) _pointerDecoder flushPending];
 }

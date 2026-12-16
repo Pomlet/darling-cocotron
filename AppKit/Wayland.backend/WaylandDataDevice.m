@@ -17,6 +17,7 @@
  SOFTWARE. */
 
 #import "WaylandDataDevice.h"
+#import <CoreGraphics/CGSNativeConnection.h>
 #import <CoreGraphics/CGSSelection.h>
 #import "WaylandDropSession.h"
 #import "WaylandLibrary.h"
@@ -60,7 +61,7 @@ void WaylandSendData(WaylandDisplay *display, NSData *data, int fd) {
     for (NSValue *key in _offers)
         destroyProxy([key pointerValue], WP_DATA_OFFER_DESTROY);
     [_offers removeAllObjects];
-    _selection = _dragOffer = NULL;
+    _selection = _dragOffer = _dragSurface = NULL;
     if (_device) {
         if (WL.wl_proxy_get_version(_device) >= 2)
             destroyProxy(_device, WP_DATA_DEVICE_RELEASE);
@@ -82,6 +83,14 @@ void WaylandSendData(WaylandDisplay *display, NSData *data, int fd) {
     [_offerActions removeObjectForKey: [NSValue valueWithPointer: offer]];
     destroyProxy(offer, WP_DATA_OFFER_DESTROY);
 }
+// The compositor gives a drag the pointer and reports it here, not through wl_pointer: the drag's position is
+// where the pointer is, for +[NSEvent mouseLocation] and the window's -mouseLocationOutsideOfEventStream.
+- (void) dragPointerAt: (CGPoint) point {
+    _CGSNativeConnectionSetDragLocation(_dragSurface, point.x, point.y);
+    WaylandWindow *window = [_display windowForSurface: _dragSurface];
+    [window setLastKnownCursorPosition: [window transformPoint: point]];
+}
+
 - (void) handleEvent: (uint32_t) opcode kind: (WaylandObjectKind) kind
               proxy: (struct wl_proxy *) proxy arguments: (union wl_argument *) args {
     if (kind == WaylandObjectDataDevice) {
@@ -100,6 +109,7 @@ void WaylandSendData(WaylandDisplay *display, NSData *data, int fd) {
             [old willLeave];
             if (old) [_display performAfterDispatch: ^{ [old leave]; }];
             _dragOffer = (struct wl_proxy *) args[4].o;
+            _dragSurface = (struct wl_proxy *) args[1].o;
             NSValue *key = [NSValue valueWithPointer: _dragOffer];
             _dragSession = [[WaylandDropSession alloc] initWithOffer: _dragOffer
                 types: [_offers objectForKey: key] display: _display
@@ -110,10 +120,12 @@ void WaylandSendData(WaylandDisplay *display, NSData *data, int fd) {
             [old release];
             WaylandDropSession *session = _dragSession;
             CGPoint point = CGPointMake(wl_fixed_to_double(args[2].f), wl_fixed_to_double(args[3].f));
+            [self dragPointerAt: point];
             [_display performAfterDispatch: ^{ [session motion: point]; }];
         } else if (opcode == WP_DATA_DEVICE_EV_MOTION) {
             WaylandDropSession *session = _dragSession;
             CGPoint point = CGPointMake(wl_fixed_to_double(args[1].f), wl_fixed_to_double(args[2].f));
+            [self dragPointerAt: point];
             [_display performAfterDispatch: ^{ [session motion: point]; }];
         } else if (opcode == WP_DATA_DEVICE_EV_DROP) {
             WaylandDropSession *session = _dragSession;
@@ -123,7 +135,7 @@ void WaylandSendData(WaylandDisplay *display, NSData *data, int fd) {
             WaylandDropSession *session = _dragSession;
             [session willLeave];
             [_display performAfterDispatch: ^{ [session leave]; }];
-            [_dragSession release]; _dragSession = nil; _dragOffer = NULL;
+            [_dragSession release]; _dragSession = nil; _dragOffer = _dragSurface = NULL;
         }
     } else if (kind == WaylandObjectDataOffer && opcode == WP_DATA_OFFER_EV_SOURCE_ACTIONS) {
         if (proxy == _dragOffer) [_dragSession sourceActions: args[0].u];

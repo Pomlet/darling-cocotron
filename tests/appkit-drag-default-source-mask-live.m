@@ -9,7 +9,8 @@
 // default allows.
 // Upper row, "copy-source": the source allows only copy and the target answers link regardless.
 // Prints "READY", then "<row> TARGET mask=<mask>" for each negotiation, "<row> TARGET drop op=<operation>
-// data=<data>" at the drop and "<row> SOURCE ended op=<operation>" when the drag ends. Exits after
+// data=<data>" at the drop, "<row> TARGET mouse=<1 or 0>", whether +[NSEvent mouseLocation] is where the drop
+// is, and "<row> SOURCE ended op=<operation>" when the drag ends. Exits after
 // <seconds> (the first argument, default 30).
 #import <AppKit/AppKit.h>
 #include <stdio.h>
@@ -66,6 +67,9 @@ static NSString *const PrivateType = @"org.darlinghq.test.legacy-drag";
 - (BOOL) performDragOperation: (id<NSDraggingInfo>) info {
     printf("%s TARGET drop op=%lu data=%s\n", [_row UTF8String], (unsigned long) [info draggingSourceOperationMask],
            [[[info draggingPasteboard] stringForType: PrivateType] UTF8String]);
+    NSPoint mouse = [NSEvent mouseLocation];
+    NSPoint drop = [[self window] convertPointToScreen: [info draggingLocation]];
+    printf("%s TARGET mouse=%d\n", [_row UTF8String], fabs(mouse.x - drop.x) <= 1 && fabs(mouse.y - drop.y) <= 1);
     fflush(stdout);
     return YES;
 }

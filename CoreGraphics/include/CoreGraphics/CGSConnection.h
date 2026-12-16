@@ -238,6 +238,7 @@
 // framework that moved it without the compositor saying so. The defaults know nothing.
 -(void*) nativePointer;
 -(void) setPointerSurfacePointX:(double)x y:(double)y;
+-(void) setDragLocationInSurface:(void*)surface x:(double)x y:(double)y;
 -(int) keyboardLayoutGroup;
 -(NSString*) keyboardLayoutName;
 // Reads what the window system has sent and handles it: this is what the run loop calls when the

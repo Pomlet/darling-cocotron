@@ -26,7 +26,7 @@ void WaylandSendData(WaylandDisplay *display, NSData *data, int fd);
 // clipboard is CoreGraphics' (see CGSSelection.h), which has a data device of its own on the same seat.
 @interface WaylandDataDevice : NSObject {
     WaylandDisplay *_display; // display owns the data device
-    struct wl_proxy *_manager, *_device, *_selection, *_dragOffer;
+    struct wl_proxy *_manager, *_device, *_selection, *_dragOffer, *_dragSurface;
     NSMutableDictionary *_offers, *_offerActions;
     id _dragSession;
 }

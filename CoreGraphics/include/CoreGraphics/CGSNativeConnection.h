@@ -181,6 +181,9 @@ extern void *_CGSNativeConnectionPointer(void);
 // Where the pointer is in the surface that has it, when the framework above moved it without the compositor
 // saying so (a warp while the pointer is locked). The next events start from there.
 extern void _CGSNativeConnectionSetPointerSurfacePoint(double x, double y);
+// A drag-and-drop the window system delivers apart from the pointer (Wayland's data device) is over this
+// point of a surface (a struct wl_proxy *): that is where the pointer is reported until it moves again.
+extern void _CGSNativeConnectionSetDragLocation(void *surface, double x, double y);
 
 
 // The cursor of the process is hidden by the connection (Wayland): the framework that sets the cursor image

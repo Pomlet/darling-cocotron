@@ -573,6 +573,10 @@ static void* g_nativeObserver;
 {
 }
 
+-(void) setDragLocationInSurface:(void*)surface x:(double)x y:(double)y
+{
+}
+
 -(int) keyboardLayoutGroup
 {
 	return -1;

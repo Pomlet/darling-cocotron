@@ -202,6 +202,16 @@ static unsigned maskForCode(uint32_t code) {
     [self noteGlobalLocation];
 }
 
+- (void) setDragLocationInSurface: (struct wl_proxy *) surface x: (double) x y: (double) y {
+    if (surface == NULL || _focus != NULL)
+        return;
+    CGPoint global = [self globalLocationOfSurface: surface point: CGPointMake(x, y)];
+    @synchronized(self) {
+        _lastGlobal = global;
+        _lastGlobalValid = YES;
+    }
+}
+
 - (void) setPressedNumbers: (uint32_t) numbers {
     @synchronized(self) {
         _pressedNumbers = numbers;

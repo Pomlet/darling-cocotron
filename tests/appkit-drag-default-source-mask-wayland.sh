@@ -6,7 +6,8 @@
 # tests/appkit-drag-default-source-mask-live.m with a virtual pointer (tests/wayland-virtual-pointer.c, in
 # $VIRTUAL_POINTER). Checks that the source's default mask reaches the target, that the target's link
 # answer is performed, though core Wayland has no link action, and that the source is told link; and that a
-# link answer to a copy-only source is performed too (a QUIRK, see +_operationAnswered:forMask:).
+# link answer to a copy-only source is performed too (a QUIRK, see +_operationAnswered:forMask:); and that
+# +[NSEvent mouseLocation] follows the drag, which the compositor reports to the data device, not the pointer.
 # $WAYLAND_DISPLAY, $XDG_RUNTIME_DIR and $SWAYSOCK must name a headless sway (darling-skills' wayland.sh).
 # Usage:
 #   appkit-drag-default-source-mask-wayland.sh <command that runs "appkit-drag-default-source-mask-live <seconds>">
@@ -62,6 +63,7 @@ check() { # name, expected line, actual line
 }
 check "default mask" "default TARGET mask=15" "$(grep '^default TARGET mask=' "$out" | head -1)"
 check "drop" "default TARGET drop op=2 data=item" "$(grep '^default TARGET drop' "$out")"
+check "mouse location follows the drag" "default TARGET mouse=1" "$(grep '^default TARGET mouse' "$out")"
 check "source" "default SOURCE ended op=2" "$(grep '^default SOURCE ended' "$out")"
 check "answer outside mask: mask" "copy-source TARGET mask=1" "$(grep '^copy-source TARGET mask=' "$out" | head -1)"
 check "answer outside mask: drop" "copy-source TARGET drop op=2 data=item" "$(grep '^copy-source TARGET drop' "$out")"

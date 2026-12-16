@@ -861,6 +861,11 @@ void _CGSNativeConnectionSetPointerSurfacePoint(double x, double y)
 	[nativeConnection() setPointerSurfacePointX: x y: y];
 }
 
+void _CGSNativeConnectionSetDragLocation(void *surface, double x, double y)
+{
+	[nativeConnection() setDragLocationInSurface: surface x: x y: y];
+}
+
 bool _CGSSetCursorHiddenUntilMouseMoves(bool flag)
 {
 	CGSConnection* connection = nativeConnection();

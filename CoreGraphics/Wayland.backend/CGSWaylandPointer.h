@@ -124,6 +124,8 @@ struct wl_proxy;
 - (void) surfaceDestroyed: (struct wl_proxy *) surface;
 // The framework above moved the pointer within its surface: the next events start from there.
 - (void) setSurfacePointX: (double) x y: (double) y;
+// A drag-and-drop has the pointer, which the compositor took from wl_pointer, over this point of a surface.
+- (void) setDragLocationInSurface: (struct wl_proxy *) surface x: (double) x y: (double) y;
 // Whether the button (CGMouseButton numbering) is held, as the compositor's button events say. Any thread.
 - (BOOL) isButtonDown: (uint32_t) button;
 // Where the pointer is in global coordinates: where it was last in a surface of the process while it is over
