@@ -1,7 +1,7 @@
 // Copyright (C) 2026 Lubos Dolezel
 //
 // A hidden view that asks to be redrawn does not make the views behind it redraw, and draws once it is shown
-// (itself or its hidden ancestor).
+// (itself or its hidden ancestor), layer-backed or not.
 #import <AppKit/AppKit.h>
 #include <stdio.h>
 
@@ -72,6 +72,26 @@ int main(void)
         [group setHidden:NO];
         [window displayIfNeeded];
         CHECK(spinner->draws == 1, "the view of the shown group drew %d times", spinner->draws);
+
+        // Layer-backed views keep their drawing in their layers; one that was asked to redraw while hidden must not
+        // show its old layer contents once shown.
+        [group setWantsLayer:YES];
+        [window display];
+        [group setHidden:YES];
+        [window display];
+        spinner->draws = 0;
+        [spinner setNeedsDisplay:YES];
+        [group setHidden:NO];
+        [window displayIfNeeded];
+        CHECK(spinner->draws == 1, "the layer-backed view of the shown group drew %d times", spinner->draws);
+
+        [spinner setHidden:YES];
+        [window display];
+        spinner->draws = 0;
+        [spinner setNeedsDisplay:YES];
+        [spinner setHidden:NO];
+        [window displayIfNeeded];
+        CHECK(spinner->draws == 1, "the shown layer-backed view drew %d times", spinner->draws);
         [window close];
     }
     if (failures == 0)
