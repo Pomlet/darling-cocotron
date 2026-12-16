@@ -5390,6 +5390,46 @@ static void describeSubtree(NSView *view, NSUInteger depth, NSMutableString *res
 - (void) _subviewIntrinsicContentSizeDidChange: (NSView *) subview {
 }
 
+static BOOL attributeIsOnAxis(NSLayoutAttribute attribute, NSLayoutConstraintOrientation orientation) {
+    switch (attribute) {
+    case NSLayoutAttributeLeft:
+    case NSLayoutAttributeRight:
+    case NSLayoutAttributeLeading:
+    case NSLayoutAttributeTrailing:
+    case NSLayoutAttributeWidth:
+    case NSLayoutAttributeCenterX:
+        return orientation == NSLayoutConstraintOrientationHorizontal;
+
+    case NSLayoutAttributeTop:
+    case NSLayoutAttributeBottom:
+    case NSLayoutAttributeHeight:
+    case NSLayoutAttributeCenterY:
+    case NSLayoutAttributeLastBaseline:
+    case NSLayoutAttributeFirstBaseline:
+        return orientation == NSLayoutConstraintOrientationVertical;
+
+    default:
+        return NO;
+    }
+}
+
+// A debugging aid: the active constraints of the view and its ancestors that place the view on the axis. The
+// documentation allows leaving out constraints that move the view only through other views.
+- (NSArray<NSLayoutConstraint *> *) constraintsAffectingLayoutForOrientation: (NSLayoutConstraintOrientation) orientation {
+    NSMutableArray *result = [NSMutableArray array];
+
+    for (NSView *view = self; view != nil; view = [view superview]) {
+        for (NSLayoutConstraint *constraint in [view constraints]) {
+            BOOL first = [constraint firstItem] == self && attributeIsOnAxis([constraint firstAttribute], orientation);
+            BOOL second = [constraint secondItem] == self && attributeIsOnAxis([constraint secondAttribute], orientation);
+
+            if ([constraint isActive] && (first || second))
+                [result addObject: constraint];
+        }
+    }
+    return result;
+}
+
 - (NSArray *) constraints {
     return NS_EXTRA(NSView, self)->_constraints ? [[NS_EXTRA(NSView, self)->_constraints copy] autorelease] : [NSArray array];
 }

@@ -252,6 +252,7 @@ APPKIT_EXPORT const NSViewFullScreenModeOptionKey NSFullScreenModeAllScreens;
 - (NSLayoutPriority) contentCompressionResistancePriorityForOrientation: (NSLayoutConstraintOrientation) orientation;
 - (void) setContentCompressionResistancePriority: (NSLayoutPriority) priority
                                   forOrientation: (NSLayoutConstraintOrientation) orientation;
+- (NSArray<NSLayoutConstraint *> *) constraintsAffectingLayoutForOrientation: (NSLayoutConstraintOrientation) orientation;
 
 @property(readonly, copy) NSArray<NSLayoutGuide *> *layoutGuides;
 - (void) addLayoutGuide: (NSLayoutGuide *) guide;
