@@ -36,9 +36,14 @@ CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE SOFTWARE. */
 #import "_NSSavePanelNavigation.h"
 #import <CoreServices/CoreServices.h>
 
+@interface NSApplication (NSSavePanelModalSessions)
+- (BOOL) _stopModalForWindow: (NSWindow *) window returnCode: (NSModalResponse) code;
+@end
+
 // UTType; Darling's UTType may not implement it.
 @interface NSObject (NSSavePanelContentTypes)
 + (id) typeWithIdentifier: (NSString *) identifier;
++ (id) typeWithFilenameExtension: (NSString *) extension;
 - (NSString *) identifier;
 - (NSString *) preferredFilenameExtension;
 - (BOOL) conformsToType: (id) type;
@@ -79,7 +84,6 @@ static NSString *defaultDirectory(void) {
     [self setNameFieldStringValue: @""];
     [self _setFilename: @""];
     [self setDirectory: defaultDirectory()];
-    [self setRequiredFileType: @""];
     [self setAllowedFileTypes: nil];
     [self setAllowsOtherFileTypes: NO];
     _treatsFilePackagesAsDirectories = NO;
@@ -227,7 +231,6 @@ static NSSavePanel *_newPanel = nil;
     [_nameFieldStringValue release];
     [_filename release];
     [_directory release];
-    [_requiredFileType release];
     [_allowedFileTypes release];
     [_allowedContentTypes release];
     [_currentContentType release];
@@ -298,10 +301,12 @@ static NSSavePanel *_newPanel = nil;
     return [path stringByDeletingLastPathComponent];
 }
 
-// An allowed file type with a dot is a uniform type identifier, any other a
-// filename extension.
+// An allowed file type is a uniform type identifier when the system knows it as one, any other a filename
+// extension, which may have several parts such as "tar.gz".
 static BOOL isTypeIdentifier(NSString *type) {
-    return [type rangeOfString: @"."].location != NSNotFound;
+    if ([type rangeOfString: @"."].location == NSNotFound)
+        return NO;
+    return UTTypeIsDeclared((CFStringRef) type) || UTTypeIsDynamic((CFStringRef) type);
 }
 
 // Whether a filename extension is one of an allowed type: the same extension,
@@ -339,23 +344,62 @@ static NSString *contentTypeExtension(id type) {
     return [extension length] > 0 ? extension : nil;
 }
 
+// Whether the system knows a type for the extension, as opposed to making up a dynamic one.
+static BOOL extensionIsRecognized(NSString *extension) {
+    CFStringRef identifier = UTTypeCreatePreferredIdentifierForTag(
+            kUTTagClassFilenameExtension, (CFStringRef) extension, NULL);
+    if (identifier == NULL)
+        return NO;
+    BOOL recognized = ![(NSString *) identifier hasPrefix: @"dyn."];
+    CFRelease(identifier);
+    return recognized;
+}
+
+- (NSArray *) _allowedTypesForSaving {
+    return [self allowedFileTypes];
+}
+
+- (BOOL) _isAllowedExtension: (NSString *) extension {
+    for (NSString *type in [self _allowedTypesForSaving]) {
+        if (extensionIsOfAllowedType(extension, type))
+            return YES;
+    }
+    return NO;
+}
+
+// Whether the name ends in an allowed extension, including one of several parts that pathExtension splits.
+- (BOOL) _hasAllowedExtension: (NSString *) name {
+    if ([self _isAllowedExtension: [name pathExtension]])
+        return YES;
+
+    for (NSString *type in [self _allowedTypesForSaving]) {
+        NSString *suffix = [@"." stringByAppendingString: type];
+        if (!isTypeIdentifier(type) && [name length] > [suffix length] &&
+            [name rangeOfString: suffix options: NSCaseInsensitiveSearch | NSBackwardsSearch | NSAnchoredSearch]
+                    .location != NSNotFound)
+            return YES;
+    }
+    return NO;
+}
+
 // Like macOS, a name without an allowed extension gets the extension of the
 // current content type, or else of the first allowed type that has one.
 - (NSString *) _nameWithAllowedExtension: (NSString *) name {
-    NSArray *types = [self allowedFileTypes];
-    if ([types count] == 0 && [_requiredFileType length] > 0)
-        types = [NSArray arrayWithObject: _requiredFileType];
+    NSArray *types = [self _allowedTypesForSaving];
     if ([types count] == 0)
         return name;
 
     NSString *extension = [name pathExtension];
     if (_allowsOtherFileTypes && [extension length] > 0)
         return name;
-    for (NSString *type in types) {
-        if (extensionIsOfAllowedType(extension, type))
-            return name;
-    }
-    NSString *current = contentTypeExtension([self currentContentType]);
+    if ([self _hasAllowedExtension: name])
+        return name;
+    return [self _nameAppendingAllowedExtension: name];
+}
+
+- (NSString *) _nameAppendingAllowedExtension: (NSString *) name {
+    NSArray *types = [self _allowedTypesForSaving];
+    NSString *current = contentTypeExtension(_currentContentType);
     if (current != nil)
         return [name stringByAppendingPathExtension: current];
     for (NSString *type in types) {
@@ -409,6 +453,73 @@ static NSString *contentTypeExtension(id type) {
     return YES;
 }
 
+// A recognized extension that is not allowed makes the panel ask: use an allowed one, or, when other types are
+// allowed, the one typed (https://developer.apple.com/documentation/appkit/nssavepanel/allowsotherfiletypes).
+// Using the allowed one swaps it for the typed one, as choosing a content type does; the docs don't say, so this
+// is inference from the button's wording. Returns the name to save under, or nil when the user cancels.
+- (NSString *) _nameAskingAboutExtension: (NSString *) name {
+    NSString *extension = [name pathExtension];
+    if ([[self _allowedTypesForSaving] count] == 0 || [extension length] == 0 ||
+        [self _hasAllowedExtension: name] || !extensionIsRecognized(extension))
+        return [self _nameWithAllowedExtension: name];
+
+    NSString *stem = [name stringByDeletingPathExtension];
+    NSString *allowedName = [self _nameAppendingAllowedExtension: stem];
+    NSString *allowed = [allowedName pathExtension];
+    if ([allowed length] == 0 || [allowedName isEqualToString: stem])
+        return name;
+
+    NSBundle *bundle = [NSBundle bundleForClass: [NSSavePanel class]];
+    NSAlert *alert = [[[NSAlert alloc] init] autorelease];
+    [alert setMessageText: [NSString stringWithFormat:
+            NSLocalizedStringFromTableInBundle(@"This document can’t be saved with the extension “.%@”.", nil,
+                                               bundle, @"Asks about an extension that is not allowed"),
+            extension]];
+    [alert setInformativeText: [NSString stringWithFormat:
+            NSLocalizedStringFromTableInBundle(@"Its extension has to be “.%@”.", nil, bundle,
+                                               @"Asks about an extension that is not allowed"),
+            allowed]];
+    [alert addButtonWithTitle: [NSString stringWithFormat:
+            NSLocalizedStringFromTableInBundle(@"Use .%@", nil, bundle, @"Saves with that extension"), allowed]];
+    [alert addButtonWithTitle: NSLocalizedStringFromTableInBundle(
+            @"Cancel", nil, bundle, @"Keeps the panel open")];
+    if (_allowsOtherFileTypes)
+        [alert addButtonWithTitle: [NSString stringWithFormat:
+                NSLocalizedStringFromTableInBundle(@"Use .%@", nil, bundle, @"Saves with that extension"),
+                extension]];
+
+    NSModalResponse response = [self _runConfirmation: alert];
+    if (response == NSAlertFirstButtonReturn)
+        return allowedName;
+    if (response == NSAlertThirdButtonReturn)
+        return name;
+    return nil;
+}
+
+// Runs a question the panel asks before it saves; ending the panel answers it Cancel. A panel that is a sheet
+// can also end through its window (-[NSWindow endSheet:], closing the window), which posts
+// NSWindowDidEndSheetNotification.
+- (NSModalResponse) _runConfirmation: (NSAlert *) alert {
+    NSWindow *parent = [self sheetParent];
+    id observer = nil;
+    if (parent != nil)
+        observer = [[NSNotificationCenter defaultCenter] addObserverForName: NSWindowDidEndSheetNotification
+                                                                     object: parent
+                                                                      queue: nil
+                                                                 usingBlock: ^(NSNotification *note) {
+            if ([self sheetParent] != parent)
+                [self _dismissConfirmation];
+        }];
+
+    _confirmation = alert;
+    NSModalResponse response = [alert runModal];
+    _confirmation = nil;
+
+    if (observer != nil)
+        [[NSNotificationCenter defaultCenter] removeObserver: observer];
+    return response;
+}
+
 // Like macOS, asks before a save replaces an existing file.
 - (BOOL) _confirmReplacingPath: (NSString *) path {
     NSBundle *bundle = [NSBundle bundleForClass: [NSSavePanel class]];
@@ -423,7 +534,7 @@ static NSString *contentTypeExtension(id type) {
             @"Replace", nil, bundle, @"Replaces the existing file")];
     [alert addButtonWithTitle: NSLocalizedStringFromTableInBundle(
             @"Cancel", nil, bundle, @"Keeps the existing file")];
-    return [alert runModal] == NSAlertFirstButtonReturn;
+    return [self _runConfirmation: alert] == NSAlertFirstButtonReturn;
 }
 
 - (IBAction) _selectFile: (id) sender {
@@ -470,9 +581,10 @@ static NSString *contentTypeExtension(id type) {
             return;
         }
 
-        NSString *target = [[path stringByDeletingLastPathComponent]
-                stringByAppendingPathComponent:
-                        [self _nameWithAllowedExtension: [path lastPathComponent]]];
+        NSString *saved = [self _nameAskingAboutExtension: [path lastPathComponent]];
+        if (saved == nil)
+            return;
+        NSString *target = [[path stringByDeletingLastPathComponent] stringByAppendingPathComponent: saved];
         if ([[NSFileManager defaultManager] fileExistsAtPath: target isDirectory: &isDirectory]) {
             if (isDirectory && ![self _packageAtURL: [NSURL fileURLWithPath: target]]) {
                 NSBeep();
@@ -497,7 +609,17 @@ static NSString *contentTypeExtension(id type) {
     [self _cancel: sender];
 }
 
+// A panel that ends while it asks a question before saving takes the question down with it, as a
+// sheet goes with its window; the question is answered Cancel, so the save does not happen.
+- (void) _dismissConfirmation {
+    NSWindow *window = [_confirmation window];
+
+    if (window != nil && [NSApp _stopModalForWindow: window returnCode: NSAlertSecondButtonReturn])
+        [window orderOut: nil];
+}
+
 - (void) _endWithCode: (NSModalResponse) code {
+    [self _dismissConfirmation];
     [[_NSSavePanelNavigation navigationForPanel: self] panelDidEnd];
     if (_runsAsSheet) {
         [NSApp endSheet: self returnCode: code];
@@ -511,10 +633,23 @@ static NSString *contentTypeExtension(id type) {
             [handler release];
         }
     } else {
-        if ([NSApp modalWindow] == self)
-            [NSApp stopModalWithCode: code];
+        [NSApp _stopModalForWindow: self returnCode: code];
         [self orderOut: nil];
     }
+}
+
+// Closing a running panel dismisses it as Cancel does. Its completion handler can present it again, which
+// leaves it open.
+- (void) close {
+    if (_runsAsSheet || _runsModeless) {
+        [self _endWithCode: NSCancelButton];
+        if (_runsAsSheet || _runsModeless)
+            return;
+    } else {
+        [self _dismissConfirmation];
+        [NSApp _stopModalForWindow: self returnCode: NSCancelButton];
+    }
+    [super close];
 }
 
 // Presents the panel as a modeless window and returns at once; the handler
@@ -613,6 +748,7 @@ static NSString *contentTypeExtension(id type) {
           contextInfo: (void *) info
 {
     void (^handler)(NSModalResponse) = _sheetCompletionHandler;
+    [self _dismissConfirmation];
     _sheetCompletionHandler = nil;
     _runsAsSheet = NO;
     [self orderOut: nil];
@@ -696,20 +832,14 @@ static NSString *contentTypeExtension(id type) {
     return (dir != nil && [dir length] > 0) ? [NSURL fileURLWithPath: dir] : nil;
 }
 
+// The required file type is the only allowed one, and reads as the first allowed one
+// (https://developer.apple.com/documentation/appkit/nssavepanel/requiredfiletype).
 - (void) setRequiredFileType: (NSString *) type {
-    @synchronized(self) {
-        type = [type copy];
-        [_requiredFileType release];
-        _requiredFileType = type;
-    }
+    [self setAllowedFileTypes: [type length] > 0 ? [NSArray arrayWithObject: type] : nil];
 }
 
 - (NSString *) requiredFileType {
-    id ret = nil;
-    @synchronized(self) {
-        ret = [[_requiredFileType copy] autorelease];
-    }
-    return ret;
+    return [[self allowedFileTypes] firstObject];
 }
 
 - (void) setMessage: (NSString *) message; {
@@ -766,9 +896,30 @@ static NSString *contentTypeExtension(id type) {
     return _canCreateDirectories;
 }
 
+// File types and content types are two views of the same list; an empty list of file types raises
+// (https://developer.apple.com/documentation/appkit/nssavepanel/allowedfiletypes).
 - (void) setAllowedFileTypes: (NSArray *) value {
+    if (value != nil && [value count] == 0)
+        [NSException raise: NSInvalidArgumentException format: @"-[NSSavePanel setAllowedFileTypes:] with no types"];
+
     [_allowedFileTypes release];
     _allowedFileTypes = [value copy];
+
+    // UniformTypeIdentifiers sits above AppKit, so its types are only available when the application loaded it.
+    Class utType = NSClassFromString(@"UTType");
+    NSMutableArray *types = [NSMutableArray array];
+    for (NSString *type in value) {
+        id contentType = isTypeIdentifier(type) ? [utType typeWithIdentifier: type]
+                                                : [utType typeWithFilenameExtension: type];
+        if (contentType != nil && ![types containsObject: contentType])
+            [types addObject: contentType];
+    }
+    [self _storeAllowedContentTypes: types];
+}
+
+// The deprecated methods that take types predate the exception and allow any type for an empty list.
+- (void) _setAllowedFileTypesOrAny: (NSArray *) types {
+    [self setAllowedFileTypes: [types count] > 0 ? types : nil];
 }
 
 - (NSArray *) allowedFileTypes {
@@ -781,16 +932,7 @@ static NSString *contentTypeExtension(id type) {
 }
 
 - (void) setAllowedContentTypes: (NSArray *) types {
-    NSArray *copy = [types copy];
-    [_allowedContentTypes release];
-    _allowedContentTypes = copy;
-
-    // A chosen type that is no longer allowed falls back to the first allowed one.
-    if (_currentContentType != nil && ![self _allowsContentType: _currentContentType]) {
-        [_currentContentType release];
-        _currentContentType = nil;
-    }
-    [self _updateContentTypeMenu];
+    [self _storeAllowedContentTypes: types];
 
     NSMutableArray *extensions = [NSMutableArray array];
     for (id type in types) {
@@ -801,7 +943,21 @@ static NSString *contentTypeExtension(id type) {
             [extension length] > 0 && ![extensions containsObject: extension])
             [extensions addObject: extension];
     }
-    [self setAllowedFileTypes: [extensions count] > 0 ? extensions : nil];
+    [_allowedFileTypes release];
+    _allowedFileTypes = [extensions count] > 0 ? [extensions copy] : nil;
+}
+
+- (void) _storeAllowedContentTypes: (NSArray *) types {
+    NSArray *copy = [types copy];
+    [_allowedContentTypes release];
+    _allowedContentTypes = copy;
+
+    // A chosen type that is no longer allowed falls back to the first allowed one.
+    if (_currentContentType != nil && ![self _allowsContentType: _currentContentType]) {
+        [_currentContentType release];
+        _currentContentType = nil;
+    }
+    [self _updateContentTypeMenu];
 }
 
 static BOOL contentTypeConforms(id type, NSString *identifier) {
@@ -974,6 +1130,10 @@ static BOOL contentTypeConforms(id type, NSString *identifier) {
 
 - (void) setAllowsOtherFileTypes: (BOOL) value {
     _allowsOtherFileTypes = value;
+}
+
+- (BOOL) allowsOtherFileTypes {
+    return _allowsOtherFileTypes;
 }
 
 // Runs the panel as a sheet of the window on the main thread, reporting to the delegate's

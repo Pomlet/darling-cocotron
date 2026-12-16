@@ -838,7 +838,7 @@ static NSError *UntitledDocumentError(void) {
     NSString *directory = [self currentDirectory];
     if (directory != nil)
         [openPanel setDirectoryURL: [NSURL fileURLWithPath: directory isDirectory: YES]];
-    if (types != nil)
+    if ([types count] > 0)
         [openPanel setAllowedFileTypes: types];
 
     [openPanel beginWithCompletionHandler: ^(NSModalResponse result) {

@@ -2638,6 +2638,22 @@ static BOOL isModalWindowOrItsSheet(NSWindow *window, NSWindow *modalWindow) {
     return [result integerValue];
 }
 
+// Stops the innermost session of the window, which need not be the current one: a window can end
+// its own session under an unrelated modal window. Returns whether the window had a session.
+- (BOOL) _stopModalForWindow: (NSWindow *) window returnCode: (NSModalResponse) code {
+    NSMutableArray *stack = NS_EXTRA(NSApplication, self)->_modalStack;
+
+    @synchronized (stack) {
+        for (NSModalSessionX *session in [stack reverseObjectEnumerator]) {
+            if ([session modalWindow] == window) {
+                [session stopModalWithCode: code];
+                return YES;
+            }
+        }
+    }
+    return NO;
+}
+
 - (void) stopModal {
     [self stopModalWithCode: NSRunStoppedResponse];
 }

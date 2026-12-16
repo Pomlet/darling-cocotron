@@ -248,9 +248,6 @@ static NSString *globForExtension(NSString *extension) {
         for (id type in [self allowedFileTypes])
             addAllowedType(type, extensions, mimeTypes);
     }
-    if ([extensions count] == 0 && [mimeTypes count] == 0 && !open &&
-        [_requiredFileType length] > 0)
-        addAllowedType(_requiredFileType, extensions, mimeTypes);
 
     NSMutableArray *filters = [NSMutableArray array];
     if ([extensions count] > 0 || [mimeTypes count] > 0) {

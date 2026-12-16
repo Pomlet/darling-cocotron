@@ -25,6 +25,7 @@ CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE SOFTWARE. */
 
 @interface NSSavePanel (Private)
 - (void) _setFilename: (NSString *) filename;
+- (void) _setAllowedFileTypesOrAny: (NSArray *) types;
 - (void) _beginLegacySheetForWindow: (NSWindow *) window
                       modalDelegate: (id) modalDelegate
                      didEndSelector: (SEL) didEndSelector
@@ -165,12 +166,12 @@ static NSOpenPanel *_newPanel = nil;
 {
     [self _setFilename: file];
     [self setDirectory: directory];
-    [self setAllowedFileTypes: types];
+    [self _setAllowedFileTypesOrAny: types];
     return [self runModal];
 }
 
 - (NSInteger) runModalForTypes: (NSArray *) types {
-    [self setAllowedFileTypes: types];
+    [self _setAllowedFileTypesOrAny: types];
     return [self runModal];
 }
 
@@ -256,7 +257,7 @@ static NSOpenPanel *_newPanel = nil;
     if (docWindow != nil) {
         [self _setFilename: name];
         [self setDirectory: path];
-        [self setAllowedFileTypes: fileTypes];
+        [self _setAllowedFileTypesOrAny: fileTypes];
         [self _beginLegacySheetForWindow: docWindow
                            modalDelegate: modalDelegate
                           didEndSelector: didEndSelector

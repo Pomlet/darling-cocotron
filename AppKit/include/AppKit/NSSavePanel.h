@@ -22,7 +22,7 @@ CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE SOFTWARE. */
 #import <AppKit/NSPanel.h>
 #import <Foundation/NSURL.h>
 
-@class NSView, NSOutlineView, NSTextField, NSPopUpButton, UTType;
+@class NSView, NSOutlineView, NSTextField, NSPopUpButton, NSAlert, UTType;
 
 NS_ASSUME_NONNULL_BEGIN
 
@@ -80,7 +80,8 @@ enum {
     UTType *_currentContentType;
     NSTextField *_contentTypeLabel;
     NSPopUpButton *_contentTypePopUp;
-    NS_LEGACY_IVAR_PAD(_NSSavePanelReserved1, 28)
+    NSAlert *_confirmation;
+    NS_LEGACY_IVAR_PAD(_NSSavePanelReserved1, 24)
 }
 
 @property (copy) NSString *nameFieldStringValue;
@@ -125,7 +126,7 @@ enum {
 @property(nullable, copy) UTType *currentContentType;
 // Whether a save panel shows a menu of its allowed content types that sets currentContentType.
 @property BOOL showsContentTypes;
-- (void) setAllowsOtherFileTypes: (BOOL) value;
+@property BOOL allowsOtherFileTypes;
 
 @property(null_resettable, nonatomic, copy) NSString *message;
 
