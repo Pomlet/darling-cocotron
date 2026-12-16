@@ -966,6 +966,26 @@ static CGFloat accessoryAreaBottom(void) {
 
 #pragma mark - The list
 
+// Entries the panel's new rules no longer allow are drawn disabled and leave the selection.
+- (void) selectionRulesDidChange {
+    if ([_panel respondsToSelector: @selector(allowsMultipleSelection)])
+        [_list setAllowsMultipleSelection: [(id) _panel allowsMultipleSelection]];
+    [_source revalidate];
+
+    NSMutableIndexSet *kept = [[[_list selectedRowIndexes] mutableCopy] autorelease];
+    NSIndexSet *selected = [_list selectedRowIndexes];
+    for (NSUInteger row = [selected firstIndex]; row != NSNotFound; row = [selected indexGreaterThanIndex: row]) {
+        if (![_source isEnabledEntry: [_list itemAtRow: row]])
+            [kept removeIndex: row];
+    }
+    if (![_list allowsMultipleSelection] && [kept count] > 1)
+        kept = [NSMutableIndexSet indexSetWithIndex: [kept firstIndex]];
+
+    if ([kept count] != [selected count])
+        [_list selectRowIndexes: kept byExtendingSelection: NO];
+    [_list setNeedsDisplay: YES];
+}
+
 - (BOOL) outlineView: (NSOutlineView *) outlineView shouldSelectItem: (NSURL *) url {
     return [_source isEnabledEntry: url];
 }

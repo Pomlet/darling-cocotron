@@ -25,6 +25,7 @@ CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE SOFTWARE. */
 
 @interface NSSavePanel (Private)
 - (void) _setFilename: (NSString *) filename;
+- (void) _panelWillShow;
 - (void) _setAllowedFileTypesOrAny: (NSArray *) types;
 - (void) _beginLegacySheetForWindow: (NSWindow *) window
                       modalDelegate: (id) modalDelegate
@@ -141,8 +142,9 @@ static NSOpenPanel *_newPanel = nil;
     return package ? fileAllowed || _canChooseDirectories : fileAllowed;
 }
 
-// Open accepts only what the panel may choose. With nothing selected, a
-// panel that may choose directories accepts the directory it shows.
+// Open accepts only what the panel may choose, by the same rule as the file
+// list, so a row selected by the program is held to it too. With nothing
+// selected, a panel that may choose directories accepts the directory it shows.
 - (NSArray *) _acceptablePaths {
     NSFileManager *manager = [NSFileManager defaultManager];
     NSArray *selected = [self _selectedPaths];
@@ -151,7 +153,9 @@ static NSOpenPanel *_newPanel = nil;
         BOOL isDirectory = NO;
         if (![manager fileExistsAtPath: path isDirectory: &isDirectory])
             continue;
-        if (isDirectory ? _canChooseDirectories : _canChooseFiles)
+        NSURL *url = [NSURL fileURLWithPath: path];
+        BOOL folder = isDirectory && ![self _packageAtURL: url];
+        if (folder ? _canChooseDirectories : [self _canSelectURL: url isDirectory: isDirectory])
             [result addObject: path];
     }
     if ([selected count] == 0 && _canChooseDirectories &&
@@ -194,7 +198,7 @@ static NSOpenPanel *_newPanel = nil;
     } else if (DarlingPortalRunModal(self, &res)) {
         // The desktop's file chooser ran it.
     } else {
-        [[_NSSavePanelNavigation navigationForPanel: self] panelWillShow];
+        [self _panelWillShow];
         // Like macOS, show the panel centered rather than at the (screen-clamped) origin saved in its nib.
         [self center];
         res = [NSApp runModalForWindow: self];
@@ -229,14 +233,17 @@ static NSOpenPanel *_newPanel = nil;
 
 - (void) setAllowsMultipleSelection: (BOOL) flag {
     _allowsMultipleSelection = flag;
+    [[_NSSavePanelNavigation navigationForPanel: self] selectionRulesDidChange];
 }
 
 - (void) setCanChooseDirectories: (BOOL) flag {
     _canChooseDirectories = flag;
+    [[_NSSavePanelNavigation navigationForPanel: self] selectionRulesDidChange];
 }
 
 - (void) setCanChooseFiles: (BOOL) flag {
     _canChooseFiles = flag;
+    [[_NSSavePanelNavigation navigationForPanel: self] selectionRulesDidChange];
 }
 
 - (void) setResolvesAliases: (BOOL) value {

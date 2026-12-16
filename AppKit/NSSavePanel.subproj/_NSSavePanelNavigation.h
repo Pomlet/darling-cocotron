@@ -62,6 +62,7 @@
 }
 
 + (_NSSavePanelNavigation *) navigationForPanel: (NSSavePanel *) panel;
+- (void) selectionRulesDidChange;
 - (id) initWithPanel: (NSSavePanel *) panel
          outlineView: (NSOutlineView *) list
            nameField: (NSTextField *) nameField;

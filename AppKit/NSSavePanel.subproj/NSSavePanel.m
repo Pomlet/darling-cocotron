@@ -183,23 +183,6 @@ static NSSavePanel *_newPanel = nil;
            [[NSWorkspace sharedWorkspace] isFilePackageAtPath: [url path]];
 }
 
-// The extension test of allowedFileTypes. A type that is not a plain
-// extension (a UTI) is not interpreted here and lets the file through, so
-// that no file is ever made unselectable by a type this panel cannot read.
-- (BOOL) _fileURLMatchesAllowedTypes: (NSURL *) url {
-    NSArray *types = [self allowedFileTypes];
-    if ([types count] == 0)
-        return YES;
-    NSString *extension = [url pathExtension];
-    for (NSString *type in types) {
-        if ([type rangeOfString: @"."].location != NSNotFound)
-            return YES;
-        if ([type caseInsensitiveCompare: extension] == NSOrderedSame)
-            return YES;
-    }
-    return NO;
-}
-
 // A save panel lists files, but only folders can be entered.
 - (BOOL) _canSelectURL: (NSURL *) url isDirectory: (BOOL) isDirectory {
     return isDirectory && ![self _packageAtURL: url];
@@ -377,6 +360,22 @@ static BOOL extensionIsRecognized(NSString *extension) {
         if (!isTypeIdentifier(type) && [name length] > [suffix length] &&
             [name rangeOfString: suffix options: NSCaseInsensitiveSearch | NSBackwardsSearch | NSAnchoredSearch]
                     .location != NSNotFound)
+            return YES;
+    }
+    return NO;
+}
+
+// A file matches an allowed extension (also one of several parts), or has a type conforming to an allowed type
+// identifier or content type.
+- (BOOL) _fileURLMatchesAllowedTypes: (NSURL *) url {
+    if ([[self allowedFileTypes] count] == 0 && [_allowedContentTypes count] == 0)
+        return YES;
+    if ([self _hasAllowedExtension: [url lastPathComponent]])
+        return YES;
+
+    NSString *extension = [url pathExtension];
+    for (id type in _allowedContentTypes) {
+        if (extensionIsOfAllowedType(extension, [type identifier]))
             return YES;
     }
     return NO;
@@ -566,11 +565,26 @@ static BOOL extensionIsRecognized(NSString *extension) {
             NSBeep();
             return;
         }
-        // Like macOS, a typed path starting with / or ~ names the folder too.
+        // A chosen content type outside the allowed ones is not saved unless other types are allowed. The docs
+        // don't cover this; it is inference from the allowed-types contract.
+        if (!_allowsOtherFileTypes && _currentContentType != nil && [_allowedContentTypes count] > 0 &&
+            ![self _allowsContentType: _currentContentType]) {
+            NSBeep();
+            return;
+        }
+
+        // Like macOS, a typed path starting with / or ~ names the folder too. A relative name that climbs out of
+        // the shown folder is refused; the docs don't cover it, so this is the conservative reading.
         NSString *path = [name stringByExpandingTildeInPath];
-        if (![path isAbsolutePath])
+        if (![path isAbsolutePath]) {
+            if ([[name pathComponents] containsObject: @".."]) {
+                [_nameField selectText: self];
+                NSBeep();
+                return;
+            }
             path = [[self _selectedDirectory]
                     stringByAppendingPathComponent: name];
+        }
 
         // A typed folder name opens the folder instead of saving over it.
         BOOL isDirectory = NO;
@@ -672,7 +686,7 @@ static BOOL extensionIsRecognized(NSString *extension) {
 
     _modelessCompletionHandler = [handler copy];
     _runsModeless = YES;
-    [[_NSSavePanelNavigation navigationForPanel: self] panelWillShow];
+    [self _panelWillShow];
     [self center];
     [_nameField selectText: self];
     [self makeKeyAndOrderFront: nil];
@@ -735,7 +749,7 @@ static BOOL extensionIsRecognized(NSString *extension) {
     _sheetCompletionHandler = [handler copy];
     _styleMaskBeforeSheet = [self styleMask];
     _runsAsSheet = YES;
-    [[_NSSavePanelNavigation navigationForPanel: self] panelWillShow];
+    [self _panelWillShow];
     [NSApp beginSheet: self
             modalForWindow: window
              modalDelegate: self
@@ -780,7 +794,7 @@ static BOOL extensionIsRecognized(NSString *extension) {
     } else if (DarlingPortalRunModal(self, &res)) {
         // The desktop's file chooser ran it.
     } else {
-        [[_NSSavePanelNavigation navigationForPanel: self] panelWillShow];
+        [self _panelWillShow];
         // Like macOS, show the panel centered rather than at the (screen-clamped) origin saved in its nib.
         [self center];
         [_nameField selectText: self];
@@ -808,6 +822,13 @@ static BOOL extensionIsRecognized(NSString *extension) {
     title = [title copy];
     [_dialogTitle release];
     _dialogTitle = title;
+}
+
+// A new session starts without the result of the previous one, so URL never reports a file the user didn't
+// choose this time. The docs don't say; this is the conservative reading.
+- (void) _panelWillShow {
+    [self _setFilename: @""];
+    [[_NSSavePanelNavigation navigationForPanel: self] panelWillShow];
 }
 
 // The file browser lists the panel's directory, as documented for
@@ -932,8 +953,6 @@ static BOOL extensionIsRecognized(NSString *extension) {
 }
 
 - (void) setAllowedContentTypes: (NSArray *) types {
-    [self _storeAllowedContentTypes: types];
-
     NSMutableArray *extensions = [NSMutableArray array];
     for (id type in types) {
         if (![type respondsToSelector: @selector(preferredFilenameExtension)])
@@ -945,9 +964,12 @@ static BOOL extensionIsRecognized(NSString *extension) {
     }
     [_allowedFileTypes release];
     _allowedFileTypes = [extensions count] > 0 ? [extensions copy] : nil;
+
+    [self _storeAllowedContentTypes: types];
 }
 
 - (void) _storeAllowedContentTypes: (NSArray *) types {
+    id previous = [[[self currentContentType] retain] autorelease];
     NSArray *copy = [types copy];
     [_allowedContentTypes release];
     _allowedContentTypes = copy;
@@ -958,6 +980,18 @@ static BOOL extensionIsRecognized(NSString *extension) {
         _currentContentType = nil;
     }
     [self _updateContentTypeMenu];
+    [[_NSSavePanelNavigation navigationForPanel: self] selectionRulesDidChange];
+    [self _contentTypeChangedFrom: previous];
+}
+
+// A question asked before saving is about the file of the old format; a new format names another file, so the
+// question is answered Cancel and the panel stays open. Inference: the docs don't cover a change while the
+// question is up.
+- (void) _contentTypeChangedFrom: (id) previous {
+    id current = [self currentContentType];
+
+    if (_confirmation != nil && current != previous && ![current isEqual: previous])
+        [self _dismissConfirmation];
 }
 
 static BOOL contentTypeConforms(id type, NSString *identifier) {
@@ -993,7 +1027,8 @@ static BOOL contentTypeConforms(id type, NSString *identifier) {
                     format: @"-[NSSavePanel setCurrentContentType:] %@ conforms to neither public.data nor public.directory",
                             [type identifier]];
 
-    NSString *oldExtension = contentTypeExtension([self currentContentType]);
+    id previous = [[[self currentContentType] retain] autorelease];
+    NSString *oldExtension = contentTypeExtension(previous);
     UTType *copy = [type copy];
     [_currentContentType release];
     _currentContentType = copy;
@@ -1005,6 +1040,7 @@ static BOOL contentTypeConforms(id type, NSString *identifier) {
         [self setNameFieldStringValue:
                 [[name stringByDeletingPathExtension] stringByAppendingPathExtension: extension]];
     [self _selectCurrentContentTypeInMenu];
+    [self _contentTypeChangedFrom: previous];
 }
 
 - (BOOL) showsContentTypes {
