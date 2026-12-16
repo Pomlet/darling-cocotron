@@ -42,6 +42,10 @@ CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE SOFTWARE. */
 #import <AppKit/NSWindow.h>
 #import <Foundation/NSKeyedArchiver.h>
 
+@interface NSCell ()
+- (void) _contentSizeDidChange;
+@end
+
 @interface NSButton (NSButtonBorderTrackingArea)
 - (void) _updateBorderTrackingArea;
 @end
@@ -764,7 +768,11 @@ static NSCellImagePosition physicalImagePosition(NSCell *cell, NSCellImagePositi
 }
 
 - (void) setImagePosition: (NSCellImagePosition) position {
+    BOOL changed = position != NS_EXTRA(NSButtonCell, self)->_imagePosition;
+
     NS_EXTRA(NSButtonCell, self)->_imagePosition = position;
+    if (changed)
+        [self _contentSizeDidChange];
 }
 
 - (void) setImage: (NSImage *) image {
@@ -780,14 +788,19 @@ static NSCellImagePosition physicalImagePosition(NSCell *cell, NSCellImagePositi
     if (image != nil && NS_EXTRA(NSButtonCell, self)->_imagePosition == NSNoImage) {
         NS_EXTRA(NSButtonCell, self)->_imagePosition = NSImageOnly;
         // The button's fitting size is now the image's, not the title's.
-        [[self controlView] invalidateIntrinsicContentSize];
+        [self _contentSizeDidChange];
     }
 }
 
 - (void) setTitle: (NSString *) title {
+    id before = NS_EXTRA(NSCell, self)->_titleOrAttributedTitle;
+    BOOL changed = !(before == title || [before isEqual: title]);
+
     title = [title copy];
     [NS_EXTRA(NSCell, self)->_titleOrAttributedTitle release];
     NS_EXTRA(NSCell, self)->_titleOrAttributedTitle = title;
+    if (changed)
+        [self _contentSizeDidChange];
 }
 
 - (void) setAlternateTitle: (NSString *) title {
@@ -803,9 +816,14 @@ static NSCellImagePosition physicalImagePosition(NSCell *cell, NSCellImagePositi
 }
 
 - (void) setAttributedTitle: (NSAttributedString *) title {
+    id before = NS_EXTRA(NSCell, self)->_titleOrAttributedTitle;
+    BOOL changed = !(before == title || [before isEqual: title]);
+
     title = [title copy];
     [NS_EXTRA(NSCell, self)->_titleOrAttributedTitle release];
     NS_EXTRA(NSCell, self)->_titleOrAttributedTitle = title;
+    if (changed)
+        [self _contentSizeDidChange];
 }
 
 - (void) setAttributedAlternateTitle: (NSAttributedString *) title {

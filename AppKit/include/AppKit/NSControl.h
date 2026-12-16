@@ -107,6 +107,7 @@ APPKIT_EXPORT const NSNotificationName NSControlTextDidEndEditingNotification;
 - (void) drawCellInside: (NSCell *) cell;
 - (void) updateCell: (NSCell *) cell;
 - (void) updateCellInside: (NSCell *) cell;
+- (void) invalidateIntrinsicContentSizeForCell: (NSCell *) cell;
 
 - (void) performClick: (nullable id) sender;
 - (BOOL) sendAction: (nullable SEL) action to: (nullable id) target;

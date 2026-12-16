@@ -919,9 +919,24 @@ static void initImageCellState(NSCell *self, NSImage *image) {
 }
 
 - (void) setFont: (NSFont *) font {
+    BOOL changed = !(font == NS_EXTRA(NSCell, self)->_font || [font isEqual: NS_EXTRA(NSCell, self)->_font]);
+
     font = [font retain];
     [NS_EXTRA(NSCell, self)->_font release];
     NS_EXTRA(NSCell, self)->_font = font;
+    if (changed)
+        [self _contentSizeDidChange];
+}
+
+// The setters of what the cell's size depends on tell the control through -invalidateIntrinsicContentSizeForCell:,
+// so a control laid out with constraints is measured again also when the cell is changed directly. They leave
+// it alone when the value stays: an application that sets its controls up again on a timer would otherwise have
+// its window laid out on every tick.
+- (void) _contentSizeDidChange {
+    NSView *view = [self controlView];
+
+    if ([view respondsToSelector: @selector(invalidateIntrinsicContentSizeForCell:)])
+        [(NSControl *) view invalidateIntrinsicContentSizeForCell: self];
 }
 
 // KVC accessors for the fontBold and fontItalic bindings (NSFontBoldBinding, NSFontItalicBinding), which
@@ -997,12 +1012,18 @@ static BOOL bindingValueIsTrue(id value) {
     if (image != nil && image == NS_EXTRA(NSCell, self)->_image)
         return;
 
+    // An image of the same size fits the same.
+    NSImage *before = NS_EXTRA(NSCell, self)->_image;
+    BOOL changed = (before == nil) != (image == nil) || !NSEqualSizes([before size], [image size]);
+
     if (image != nil)
         [self setType: NSImageCellType];
 
     image = [image retain];
     [NS_EXTRA(NSCell, self)->_image release];
     NS_EXTRA(NSCell, self)->_image = image;
+    if (changed)
+        [self _contentSizeDidChange];
     if ([[self controlView] respondsToSelector: @selector(updateCell:)]) {
         [[self controlView] performSelector: @selector(updateCell:)
                                  withObject: self];

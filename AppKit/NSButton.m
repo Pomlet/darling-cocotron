@@ -384,36 +384,19 @@ static BOOL overrides(Class class, Class base, SEL selector) {
     [_cell setKeyEquivalentModifierMask: value];
 }
 
-// The setters below leave the intrinsic size alone when the value stays: an invalidation is a change of the
-// layout's input, and an application that sets its buttons up again on a timer would have its window laid out
-// on every tick.
+// The cell tells the button when its size changes (-invalidateIntrinsicContentSizeForCell:).
 - (void) setImage: (NSImage *) value {
-    // The button measures the image by its size: another image of the same size fits the same.
-    NSImage *before = [_cell image];
-    BOOL changed = (before == nil) != (value == nil) || !NSEqualSizes([before size], [value size]);
-
     [_cell setImage: value];
-    if (changed)
-        [self invalidateIntrinsicContentSize];
     [self setNeedsDisplay: YES];
 }
 
 - (void) setImagePosition: (NSCellImagePosition) value {
-    BOOL changed = value != [_cell imagePosition];
-
     [_cell setImagePosition: value];
-    if (changed)
-        [self invalidateIntrinsicContentSize];
     [self setNeedsDisplay: YES];
 }
 
 - (void) setTitle: (NSString *) value {
-    NSString *before = [[_cell title] retain];
-
     [_cell setTitle: value];
-    if (!(before == [_cell title] || [before isEqual: [_cell title]]))
-        [self invalidateIntrinsicContentSize];
-    [before release];
     [self setNeedsDisplay: YES];
 }
 

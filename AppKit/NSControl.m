@@ -380,12 +380,7 @@ static NSMutableDictionary *cellClassDictionary = nil;
 }
 
 - (void) setFont: (NSFont *) font {
-    NSFont *before = [[_cell font] retain];
-
     [_cell setFont: font];
-    if (!(before == font || [before isEqual: font]))
-        [self invalidateIntrinsicContentSize];
-    [before release];
     [self setNeedsDisplay: YES];
 }
 
@@ -619,6 +614,11 @@ static NSMutableDictionary *cellClassDictionary = nil;
 - (void) updateCellInside: (NSCell *) cell {
     if (_cell == cell)
         [self setNeedsDisplay: YES];
+}
+
+- (void) invalidateIntrinsicContentSizeForCell: (NSCell *) cell {
+    if (_cell == cell)
+        [self invalidateIntrinsicContentSize];
 }
 
 // Hmm, shouldn't this just noop?

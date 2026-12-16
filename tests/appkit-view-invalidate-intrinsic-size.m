@@ -1,8 +1,9 @@
 // Copyright (C) 2026 Lubos Dolezel
 // -[NSView invalidateIntrinsicContentSize]: the layout flags it leaves, that the next layout pass uses
 // the new intrinsic size, that AppKit controls call it when their content changes (and not when a
-// setter is given the value the control already has), and that a frame-placed stack view arranges its
-// views again with the new size. The QUIRK in NSView.m (a view whose autoresizing mask is translated
+// setter is given the value the control already has), also when the content is changed on the control's
+// cell (-[NSControl invalidateIntrinsicContentSizeForCell:]), and that a frame-placed stack view arranges
+// its views again with the new size. The QUIRK in NSView.m (a view whose autoresizing mask is translated
 // into constraints is not queued) is covered by the "tamic" checks.
 #import <AppKit/AppKit.h>
 #include <stdio.h>
@@ -157,6 +158,34 @@ static void test_controls(void)
     CALLS("pop-up removeAllItems", [popup removeAllItems]);
 }
 
+// A cell tells its control when what its size depends on changes, and not when a setter is given the value the
+// cell already has; a cell that is not the control's own leaves the control alone
+static void test_cell_setters(void)
+{
+    CountButton *button = [[CountButton alloc] initWithFrame:NSMakeRect(0, 0, 80, 24)];
+    NSButtonCell *cell = [button cell];
+    NSImage *image = [[NSImage alloc] initWithSize:NSMakeSize(17, 17)];
+    NSImage *sameSize = [[NSImage alloc] initWithSize:NSMakeSize(17, 17)];
+    NSFont *font = [NSFont systemFontOfSize:15];
+
+    pinToTopLeft(button);
+    CALLS("cell setTitle:", [cell setTitle:@"Notes"]);
+    NO_CALLS("cell setTitle: same title", [cell setTitle:@"Notes"]);
+    CALLS("cell setAttributedTitle:", [cell setAttributedTitle:[[NSAttributedString alloc] initWithString:@"Attr"]]);
+    CALLS("cell setImagePosition:", [cell setImagePosition:NSImageLeft]);
+    NO_CALLS("cell setImagePosition: same position", [cell setImagePosition:NSImageLeft]);
+    CALLS("cell setImage:", [cell setImage:image]);
+    NO_CALLS("cell setImage: same image", [cell setImage:image]);
+    NO_CALLS("cell setImage: image of the same size", [cell setImage:sameSize]);
+    CALLS("cell setImage: nil", [cell setImage:nil]);
+    CALLS("cell setFont:", [cell setFont:font]);
+    NO_CALLS("cell setFont: same font", [cell setFont:font]);
+    NO_CALLS("invalidateIntrinsicContentSizeForCell: another cell",
+             [button invalidateIntrinsicContentSizeForCell:[[NSButtonCell alloc] initTextCell:@"x"]]);
+    CALLS("invalidateIntrinsicContentSizeForCell: own cell", [button invalidateIntrinsicContentSizeForCell:cell]);
+    [button removeFromSuperview];
+}
+
 // Stack views that are placed by their frame measure their views at layout
 static void test_stack_remeasures(void)
 {
@@ -177,6 +206,23 @@ static void test_stack_remeasures(void)
     CHECK(NSMinX([second frame]) > before + 40);
     CHECK(NSWidth([label frame]) > 100);
     [stack removeFromSuperview];
+
+    // the same for a button whose image is given to its cell after it was laid out
+    NSButton *button = [NSButton buttonWithTitle:@"Notes" target:nil action:NULL];
+    [button setBordered:NO];
+    [button setImagePosition:NSImageLeft];
+    stack = [NSStackView stackViewWithViews:@[button]];
+    [stack setTranslatesAutoresizingMaskIntoConstraints:YES];
+    [stack setDistribution:NSStackViewDistributionGravityAreas];
+    [stack setFrame:NSMakeRect(0, 140, 400, 30)];
+    [g_host addSubview:stack];
+    settle();
+    CGFloat titleOnly = NSWidth([button frame]);
+    [[button cell] setImage:[[NSImage alloc] initWithSize:NSMakeSize(17, 17)]];
+    settle();
+    CHECK(NSWidth([button frame]) >= titleOnly + 17);
+    CHECK(NSWidth([button frame]) == [button intrinsicContentSize].width);
+    [stack removeFromSuperview];
 }
 
 int main(void)
@@ -190,6 +236,7 @@ int main(void)
 
         test_flags_and_relayout();
         test_controls();
+        test_cell_setters();
         test_stack_remeasures();
 
         printf("%s\n", g_failures == 0 ? "PASS" : "FAIL");
