@@ -289,6 +289,7 @@ static inline id childOfItemAtIndex(NSOutlineView *self, id item,
     [_markerCell release];
     [_outlineTableColumn release];
     [NS_EXTRA(NSOutlineView, self)->_dropItem release];
+    [NS_EXTRA(NSOutlineView, self)->_strongItems release];
 
     NS_EXTRA_FREE(NSOutlineView, self);
     [super dealloc];
@@ -385,6 +386,16 @@ static inline id childOfItemAtIndex(NSOutlineView *self, id item,
 
 - (void) setAutosaveExpandedItems: (BOOL) flag {
     NS_EXTRA(NSOutlineView, self)->_autosaveExpandedItems = flag;
+}
+
+// The outline view retains the items its data source returns, so the data source may hand out objects it does
+// not keep. The default is YES (macOS 10.12 and later); a change takes effect when the rows are next loaded.
+- (BOOL) stronglyReferencesItems {
+    return !NS_EXTRA(NSOutlineView, self)->_weaklyReferencesItems;
+}
+
+- (void) setStronglyReferencesItems: (BOOL) flag {
+    NS_EXTRA(NSOutlineView, self)->_weaklyReferencesItems = !flag;
 }
 
 - (BOOL) _delayResizeButExpandItem: (id) item
@@ -844,6 +855,7 @@ static void loadItemIntoMapTables(NSOutlineView *self, id item,
         //   NSLog(@"got child %@ for row %d, level %d", child, *rowCountPtr,
         //   recursionLevel);
 
+        [NS_EXTRA(NSOutlineView, self)->_strongItems addObject: child];
         NSMapInsert(NS_EXTRA(NSOutlineView, self)->_rowToItem, (void *) (*rowCountPtr), child);
         NSMapInsert(NS_EXTRA(NSOutlineView, self)->_itemToRow, child, (void *) (*rowCountPtr));
         NSMapInsert(NS_EXTRA(NSOutlineView, self)->_itemToParent, child, item);
@@ -867,6 +879,10 @@ static void loadItemIntoMapTables(NSOutlineView *self, id item,
     [self _resetMapTables];
     NS_EXTRA(NSOutlineView, self)->_numberOfCachedRows = 0;
 
+    // The previous items stay retained until the new ones are, as the expansion state is keyed by them.
+    NSMutableArray *previousItems = NS_EXTRA(NSOutlineView, self)->_strongItems;
+    NS_EXTRA(NSOutlineView, self)->_strongItems = NS_EXTRA(NSOutlineView, self)->_weaklyReferencesItems ? nil : [NSMutableArray new];
+
     NSHashTable *removeItems =
             NSCreateHashTable(NSNonOwnedPointerHashCallBacks, 0);
 
@@ -889,6 +905,7 @@ static void loadItemIntoMapTables(NSOutlineView *self, id item,
         NS_EXTRA(NSOutlineView, self)->_rowCacheValid = YES;
     } @finally {
         NSFreeHashTable(removeItems);
+        [previousItems release];
         NS_EXTRA(NSOutlineView, self)->_isBuildingCache = NO;
     }
 }
