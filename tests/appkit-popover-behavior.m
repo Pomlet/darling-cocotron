@@ -4,7 +4,8 @@
 // (https://developer.apple.com/documentation/appkit/nspopover/behavior-swift.enum): a transient popover when the user
 // clicks outside it, unless the delegate's popoverShouldClose: says no; a semitransient one when the user clicks in
 // the window of its positioning view, not in another window; an application-defined one only when that window closes.
-// Clicks are dispatched with -[NSApplication sendEvent:]. Needs a window system connection. Build without ARC.
+// Clicks are dispatched with -[NSApplication sendEvent:]. A plain Escape in the positioning view's window closes
+// transient and semitransient popovers, not application-defined ones (quirk, see NSPopover.m). Needs a window system connection. Build without ARC.
 #import <AppKit/AppKit.h>
 #include <stdio.h>
 
@@ -45,6 +46,14 @@ static void click(NSWindow *window) {
     NSEvent *event = [NSEvent mouseEventWithType: NSEventTypeLeftMouseDown location: NSMakePoint(10, 10)
                                    modifierFlags: 0 timestamp: 0 windowNumber: [window windowNumber] context: nil
                                      eventNumber: 0 clickCount: 1 pressure: 1];
+    [NSApp sendEvent: event];
+}
+
+static void escape(NSWindow *window, NSEventModifierFlags flags) {
+    NSEvent *event = [NSEvent keyEventWithType: NSEventTypeKeyDown location: NSZeroPoint modifierFlags: flags
+                                     timestamp: 0 windowNumber: [window windowNumber] context: nil
+                                    characters: @"\033" charactersIgnoringModifiers: @"\033" isARepeat: NO
+                                       keyCode: 53];
     [NSApp sendEvent: event];
 }
 
@@ -91,7 +100,28 @@ int main(void) {
         check(![popover isShown], "semitransient popover closes on a click in its positioning view's window");
         [popover release];
 
+        delegate->allow = NO;
+        popover = show(NSPopoverBehaviorTransient, host, delegate);
+        escape(host, NSEventModifierFlagShift);
+        check([popover isShown] && delegate->asked == 2, "shift-Escape leaves a transient popover open");
+        escape(host, 0);
+        check([popover isShown] && delegate->asked == 3, "Escape asks a transient popover's delegate (quirk)");
+        delegate->allow = YES;
+        escape(host, 0);
+        check(![popover isShown], "Escape closes a transient popover (quirk)");
+        [popover setDelegate: nil];
+        [popover release];
+
+        popover = show(NSPopoverBehaviorSemitransient, host, nil);
+        escape(other, 0);
+        check([popover isShown], "Escape in another window leaves a semitransient popover open");
+        escape(host, 0);
+        check(![popover isShown], "Escape closes a semitransient popover (quirk)");
+        [popover release];
+
         popover = show(NSPopoverBehaviorApplicationDefined, host, nil);
+        escape(host, 0);
+        check([popover isShown], "Escape leaves an application-defined popover open");
         click(host);
         click(other);
         check([popover isShown], "application-defined popover stays open on clicks");

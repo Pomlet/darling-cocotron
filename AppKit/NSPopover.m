@@ -247,11 +247,33 @@ static void outlinePanel(NSPanel *panel) {
 
     // Not retained by the handler: the monitor is removed before the popover goes away.
     __block NSPopover *popover = self;
-    NSEventMask clicks = NSEventMaskLeftMouseDown | NSEventMaskRightMouseDown | NSEventMaskOtherMouseDown;
-    _closeMonitor = [[NSEvent addLocalMonitorForEventsMatchingMask: clicks handler: ^NSEvent *(NSEvent *event) {
+    NSEventMask closing = NSEventMaskLeftMouseDown | NSEventMaskRightMouseDown | NSEventMaskOtherMouseDown |
+                          NSEventMaskKeyDown;
+    _closeMonitor = [[NSEvent addLocalMonitorForEventsMatchingMask: closing handler: ^NSEvent *(NSEvent *event) {
+        if ([event type] == NSEventTypeKeyDown)
+            return [popover _closeForEscape: event] ? nil : event;
         [popover _closeForClick: event];
         return event;
     }] retain];
+}
+
+// QUIRK: a shown transient or semitransient popover closes (through -performClose:) on a plain Escape typed in its
+// own window or in the window of its positioning view, and the key goes no further. Not documented: the
+// behavior enum names only user interaction, and NSPopover conforms to NSStandardKeyBindingResponding. Evidence:
+// inference (tier 5) from the forum report "Pressing escape key on NSPopover close the popover sender's window
+// when VoiceOver is on" (developer.apple.com/forums/thread/704166), where Escape closes such popovers and
+// application-defined ones stay open. Our popover window does not become key, so the key arrives at the
+// positioning view's window and is taken here. Application-defined popovers are left to the application.
+// Test: tests/appkit-popover-behavior.m "Escape closes a transient popover" (quirk).
+- (BOOL) _closeForEscape: (NSEvent *) event {
+    if (![[event charactersIgnoringModifiers] isEqualToString: @"\033"] ||
+        ([event modifierFlags] & NSDeviceIndependentModifierFlagsMask) != 0)
+        return NO;
+    NSWindow *window = [event window];
+    if (window != _positioningWindow && window != _panel)
+        return NO;
+    [self performClose: self];
+    return YES;
 }
 
 - (void) _closeForClick: (NSEvent *) event {
