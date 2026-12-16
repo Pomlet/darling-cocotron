@@ -68,6 +68,7 @@ NSString *const NSOutlineViewShowHideButtonKey =
 - (BOOL) _delegateMakesCellViews;
 - (void) _recycleAllCellViews;
 - (BOOL) delegateShouldSelectRow: (NSInteger) row;
+- (NSIndexSet *) _delegateFilteredSelection: (NSIndexSet *) proposed;
 - (BOOL) delegateShouldEditTableColumn: (NSTableColumn *) tableColumn
                                    row: (NSInteger) row;
 - (BOOL) delegateSelectionShouldChange;
@@ -1344,6 +1345,22 @@ static void loadItemIntoMapTables(NSOutlineView *self, id item,
                      shouldSelectItem: [self itemAtRow: row]];
 
     return YES;
+}
+
+// The outline view's delegate is asked about user selection changes with its own methods, not the table view's.
+- (NSIndexSet *) _delegateFilteredSelection: (NSIndexSet *) proposed {
+    if ([_delegate respondsToSelector: @selector(outlineView:selectionIndexesForProposedSelection:)]) {
+        NSIndexSet *result = [_delegate outlineView: self selectionIndexesForProposedSelection: proposed];
+
+        return result != nil ? result : [NSIndexSet indexSet];
+    }
+
+    NSMutableIndexSet *allowed = [[proposed mutableCopy] autorelease];
+    for (NSUInteger row = [proposed firstIndex]; row != NSNotFound; row = [proposed indexGreaterThanIndex: row]) {
+        if (![self delegateShouldSelectRow: row])
+            [allowed removeIndex: row];
+    }
+    return allowed;
 }
 
 - (BOOL) delegateShouldEditTableColumn: (NSTableColumn *) tableColumn

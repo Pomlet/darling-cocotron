@@ -165,6 +165,8 @@ enum { NSOutlineViewDropOnItemIndex = -1 };
         shouldEditTableColumn: (nullable NSTableColumn *) tableColumn
                          item: (id) item;
 - (BOOL) outlineView: (NSOutlineView *) outlineView shouldSelectItem: (id) item;
+- (NSIndexSet *) outlineView: (NSOutlineView *) outlineView
+    selectionIndexesForProposedSelection: (NSIndexSet *) proposedSelectionIndexes;
 - (BOOL) outlineView: (NSOutlineView *) outlineView
         shouldSelectTableColumn: (nullable NSTableColumn *) tableColumn;
 - (void) outlineView: (NSOutlineView *) outlineView
