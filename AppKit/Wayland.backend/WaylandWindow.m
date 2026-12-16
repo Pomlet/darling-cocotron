@@ -770,14 +770,25 @@ static void makeRowOpaque(uint8_t *row, size_t y, size_t from, size_t to, NSArra
     // parent geometry, expressing the remaining displacement as an offset.
     int32_t anchorX = MAX(0, MIN(x, (int32_t) ceil(parent.size.width + 2 * offset.x) - 1));
     int32_t anchorY = MAX(0, MIN(y, (int32_t) ceil(parent.size.height + offset.x + offset.y) - 1));
+    int32_t anchorWidth = 1;
+    uint32_t anchor = WP_POSITIONER_ANCHOR_TOP_LEFT;
+    // A popup that opens from the right half of another popup (a submenu) is anchored to that popup's whole width,
+    // so that flipping it on a crowded screen opens it on the parent's left side rather than over the parent.
+    int32_t parentWidth = (int32_t) ceil(parent.size.width);
+    if (_popupParent->_popup != NULL && x >= parentWidth / 2) {
+        anchorX = 0;
+        anchorWidth = parentWidth;
+        anchor = WP_POSITIONER_ANCHOR_TOP_RIGHT;
+    }
     args[0].i = anchorX;
     args[1].i = anchorY;
-    args[2].i = args[3].i = 1;
+    args[2].i = anchorWidth;
+    args[3].i = 1;
     WaylandMarshal(positioner, WP_POSITIONER_SET_ANCHOR_RECT, NULL, 0, args);
-    args[0].i = x - anchorX;
+    args[0].i = x - (anchor == WP_POSITIONER_ANCHOR_TOP_RIGHT ? parentWidth : anchorX);
     args[1].i = y - anchorY;
     WaylandMarshal(positioner, WP_POSITIONER_SET_OFFSET, NULL, 0, args);
-    args[0].u = WP_POSITIONER_ANCHOR_TOP_LEFT;
+    args[0].u = anchor;
     WaylandMarshal(positioner, WP_POSITIONER_SET_ANCHOR, NULL, 0, args);
     args[0].u = WP_POSITIONER_GRAVITY_BOTTOM_RIGHT;
     WaylandMarshal(positioner, WP_POSITIONER_SET_GRAVITY, NULL, 0, args);
