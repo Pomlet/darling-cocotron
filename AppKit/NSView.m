@@ -722,6 +722,8 @@ typedef struct __VFlags {
     return self;
 }
 
+static void cancelToolTipsOfView(NSView *view);
+
 - (void) dealloc {
     [NSLayoutConstraint deactivateConstraints:[self constraints]];
     removeFromKeyViewLoop(self);
@@ -738,6 +740,7 @@ typedef struct __VFlags {
 
     [_subviews release];
     [NS_EXTRA(NSView, self)->_draggedTypes release];
+    cancelToolTipsOfView(self);
     [NS_EXTRA(NSView, self)->_trackingAreas release];
     [NS_EXTRA(NSView, self)->_contentFilters release];
     [NS_EXTRA(NSView, self)->_constraints makeObjectsPerformSelector: @selector(_detachFromOwner:) withObject: self];
@@ -2393,6 +2396,7 @@ static int deallocDetachDepth;
 
         [NSViewController _willPerformAppearanceTransitions: appearance];
         [self viewWillMoveToWindow: window];
+        cancelToolTipsOfView(self);
 
         // Both windows lay out again, and a layout recorded in the old one is out of date in the new one.
         DarlingLayoutWindowInputsChanged(_window);
@@ -2762,6 +2766,14 @@ static void cancelToolTipForRemovedArea(NSTrackingArea *area) {
     [NSObject cancelPreviousPerformRequestsWithTarget: tip selector: @selector(orderFront:) object: nil];
     [tip _setTrackingArea: nil];
     [tip orderOut: nil];
+}
+
+// A tooltip belongs to its view's place in a window, so it goes away when the
+// view leaves the window or is deallocated (inference: AppKit documents no
+// tooltip outliving its view).
+static void cancelToolTipsOfView(NSView *view) {
+    for (NSTrackingArea *area in NS_EXTRA(NSView, view)->_trackingAreas)
+        cancelToolTipForRemovedArea(area);
 }
 
 // A tag that does not name an area of this view (it was removed, or was never
