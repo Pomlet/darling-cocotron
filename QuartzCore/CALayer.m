@@ -640,6 +640,8 @@ static BOOL contentsUnchanged(CALayer *layer, id value) {
     NS_EXTRA(CALayer, self)->_maskedCorners = kCALayerMinXMinYCorner | kCALayerMaxXMinYCorner |
                                               kCALayerMinXMaxYCorner | kCALayerMaxXMaxYCorner;
     NS_EXTRA(CALayer, self)->_allowsGroupOpacity = YES;
+    // The border and shadow colors start out opaque black (see +defaultValueForKey:)
+    NS_EXTRA(CALayer, self)->_borderColor = CGColorCreateGenericRGB(0, 0, 0, 1);
     NS_EXTRA(CALayer, self)->_shadowColor = CGColorCreateGenericRGB(0, 0, 0, 1);
     NS_EXTRA(CALayer, self)->_shadowOpacity = 0;
     NS_EXTRA(CALayer, self)->_shadowRadius = 3;

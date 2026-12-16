@@ -10,6 +10,9 @@ int main(void) {
             return 1;
         if (layer.shadowColor == NULL || CGColorGetAlpha(layer.shadowColor) != 1)
             return 2;
+        if (layer.borderColor == NULL || CGColorGetAlpha(layer.borderColor) != 1 ||
+            CGColorGetComponents(layer.borderColor)[0] != 0)
+            return 2;
 
         CALayer *mask = [CALayer layer];
         layer.mask = mask;
