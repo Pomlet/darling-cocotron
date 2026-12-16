@@ -64,6 +64,13 @@ CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE SOFTWARE. */
 // -dragImage:at:offset:event:pasteboard:source:slideBack:
 + (id) _sourceForDestination: (id) dragSource;
 
+// What a -dragImage:at:offset:event:pasteboard:source:slideBack: source allows within or outside this
+// application; the NSDraggingSource default when it does not implement -draggingSourceOperationMaskForLocal:
++ (NSDragOperation) _operationMaskOfSource: (id) dragSource local: (BOOL) local;
+
+// The operation a drag takes when a destination answers answer to the source mask mask
++ (NSDragOperation) _operationAnswered: (NSDragOperation) answer forMask: (NSDragOperation) mask;
+
 // The mask a destination is offered, narrowed by the modifier keys held now
 + (NSDragOperation) _operationMask: (NSDragOperation) mask narrowedForSource: (id) dragSource;
 

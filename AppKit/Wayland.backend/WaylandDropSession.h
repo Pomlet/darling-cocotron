@@ -34,6 +34,9 @@
     NSUInteger _localGeneration;
     id _receiver, _localSource;
     NSDragOperation _localOperations;
+    // The accepted operation of a drag from this application that no native action names; a native action
+    // the source offers carries it on the wire
+    NSDragOperation _localOperation;
     NSPoint _point;
     uint32_t _serial, _sourceActions, _action, _acceptedActions;
     BOOL _dropAnnounced, _dropped, _accepted, _transferFailed;

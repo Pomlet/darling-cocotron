@@ -76,6 +76,9 @@ static BOOL monotonicSeconds(double *seconds) {
     _completedLocalAction = action;
     return YES;
 }
+- (void) localDropPerformed: (NSDragOperation) operation {
+    if (_busy && !_finished) _localDropOperation = operation;
+}
 - (void) cancel {
     if (_finished) return;
     _finished = YES;
@@ -178,7 +181,7 @@ static BOOL monotonicSeconds(double *seconds) {
     [self retain]; // Display invalidation may release its ownership while pumping.
     _busy = YES; _finished = NO; _dropped = NO; _action = 0;
     _nativeStarted = NO; _localOnly = NO; _localSession = nil;
-    ++_localGeneration; _completedLocalAction = 0;
+    ++_localGeneration; _completedLocalAction = 0; _localDropOperation = 0;
     _origin = [origin retain]; _localSource = [source retain];
     NSImage *heldImage = [image retain];
     // The source is told where the image's corner is on the screen. Core Wayland reports no global pointer
@@ -189,12 +192,8 @@ static BOOL monotonicSeconds(double *seconds) {
     BOOL began = NO;
     NSDragOperation result = NSDragOperationNone;
     @try {
-        NSDragOperation allowed = NSDragOperationCopy;
-        _localOperations = NSDragOperationCopy;
-        if ([source respondsToSelector: @selector(draggingSourceOperationMaskForLocal:)]) {
-            allowed = [source draggingSourceOperationMaskForLocal: NO];
-            _localOperations = [source draggingSourceOperationMaskForLocal: YES];
-        }
+        NSDragOperation allowed = [NSDraggingSession _operationMaskOfSource: source local: NO];
+        _localOperations = [NSDraggingSession _operationMaskOfSource: source local: YES];
         _offeredActions = WaylandActionsFromOperations(allowed);
         _localOnly = !_offeredActions && WaylandActionsFromOperations(_localOperations);
         if (_localOnly) _offeredActions = WaylandActionsFromOperations(_localOperations);
@@ -270,7 +269,7 @@ static BOOL monotonicSeconds(double *seconds) {
             }
             if (_finished && WaylandIsFinalDragAction(_action) && (_action & _offeredActions) &&
                 (!_localOnly || _completedLocalAction == _action))
-                result = WaylandOperationsFromActions(_action);
+                result = _localDropOperation ? _localDropOperation : WaylandOperationsFromActions(_action);
         }
     } @finally {
         _nativeStarted = NO; _localSession = nil;

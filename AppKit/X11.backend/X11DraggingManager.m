@@ -237,16 +237,12 @@ static X11DraggingManager *X11SharedManager;
     // A source that allows nothing outside this application can still be dragged within it: the drag then
     // offers what it allows within it, to this application's windows only.
     NSDragOperation xdndOperations = NSDragOperationCopy | NSDragOperationMove | NSDragOperationLink;
-    NSDragOperation operations = NSDragOperationCopy;
+    NSDragOperation operations = [NSDraggingSession _operationMaskOfSource: source local: NO] & xdndOperations;
     BOOL localOnly = NO;
-    if ([source respondsToSelector: @selector(draggingSourceOperationMaskForLocal:)]) {
-        operations = [source draggingSourceOperationMaskForLocal: NO] & xdndOperations;
-        if (operations == NSDragOperationNone) {
-            operations = [source draggingSourceOperationMaskForLocal: YES] & xdndOperations;
-            localOnly = operations != NSDragOperationNone;
-        }
+    if (operations == NSDragOperationNone) {
+        operations = [NSDraggingSession _operationMaskOfSource: source local: YES] & xdndOperations;
+        localOnly = operations != NSDragOperationNone;
     }
-    operations &= xdndOperations;
 
     NSArray<NSString *> *names = [self selectionTargetsForPasteboard: pasteboard];
     if (operations == NSDragOperationNone || [names count] == 0) {

@@ -37,7 +37,7 @@ extern NSString * const WaylandLocalDragMime;
     uint32_t _completedLocalAction;
     uint32_t _action, _offeredActions;
     double _dropDeadline;
-    NSDragOperation _localOperations;
+    NSDragOperation _localOperations, _localDropOperation;
 }
 - (id) initWithDisplay: (WaylandDisplay *) display;
 - (NSDragOperation) localOperations;
@@ -47,6 +47,8 @@ extern NSString * const WaylandLocalDragMime;
 - (void) revokeLocalSession: (id) session generation: (NSUInteger) generation;
 - (BOOL) completeLocalSession: (id) session generation: (NSUInteger) generation
                        action: (uint32_t) action;
+// A destination of this application performed the drop with an operation no native action names
+- (void) localDropPerformed: (NSDragOperation) operation;
 - (void) cancel;
 - (void) outputRemoved: (struct wl_proxy *) output;
 - (void) outputsChanged;

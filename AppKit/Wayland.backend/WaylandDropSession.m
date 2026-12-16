@@ -205,7 +205,13 @@
         } else operation = [_receiver draggingUpdated: self];
     } @finally { _negotiationDepth--; }
     if (!_offer || generation != _motionGeneration) return; // Cancelled or superseded.
-    uint32_t actions = WaylandActionsFromOperations(operation & [self draggingSourceOperationMask]);
+    NSDragOperation chosen = [NSDraggingSession _operationAnswered: operation forMask: [self draggingSourceOperationMask]];
+    uint32_t actions = WaylandActionsFromOperations(chosen);
+    NSDragOperation localOperation = 0;
+    if (!(actions & _sourceActions) && chosen && _localSource) {
+        localOperation = chosen;
+        actions = (_sourceActions & 1) ? 1 : (_sourceActions & 2);
+    }
     if (_dropAnnounced) {
         // A callback pumped the native drop: only narrow prior acceptance.
         _acceptedActions &= actions;
@@ -213,6 +219,7 @@
         return;
     }
     _acceptedActions = actions;
+    _localOperation = localOperation;
     if (WL.wl_proxy_get_version(_offer) < 3) _acceptedActions &= 1;
     _accepted = _acceptedActions != 0;
     NSString *mime = nil;
@@ -256,6 +263,8 @@
             [_receiver performDragOperation: self] && !_transferFailed && [self hasAcceptedAction]) {
             if (_localSnapshot && ![_localManager
                     completeLocalSession:self generation:_localGeneration action:_action]) return;
+            if (_localOperation)
+                [(WaylandDraggingManager *) [_display draggingManager] localDropPerformed: _localOperation];
             if (WL.wl_proxy_get_version(_offer) >= 3)
                 WaylandMarshal(_offer, WP_DATA_OFFER_FINISH, NULL, 0, NULL);
             [self invalidate];
@@ -289,8 +298,16 @@
     // NSDraggingInfo has no separate selected-operation accessor.
     uint32_t actions = _dropped ? ([self hasAcceptedAction] ? _action : 0) : _sourceActions;
     NSDragOperation operations = WaylandOperationsFromActions(actions);
-    if (_localSource)
-        operations &= _localOperations;
+    if (_localSource) {
+        // Within this application, operations no native action names are negotiated here and carried by a
+        // native action: offered while one is, chosen when the accepted one was
+        if (_dropped && actions && _localOperation)
+            operations = _localOperation;
+        else if (!_dropped && actions)
+            operations = (operations | ~(NSDragOperation) (NSDragOperationCopy | NSDragOperationMove)) & _localOperations;
+        else
+            operations &= _localOperations;
+    }
     // Until the drop, the mask is narrowed by the modifier keys held (NSDraggingInfo)
     return _dropped ? operations : [NSDraggingSession _operationMask: operations narrowedForSource: _localSource];
 }

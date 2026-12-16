@@ -308,6 +308,22 @@ static void enumerateItems(NSPasteboard *pasteboard, NSArray<NSValue *> *frames,
     return [dragSource isKindOfClass: [NSDraggingSession class]] ? [dragSource _draggingSource] : dragSource;
 }
 
++ (NSDragOperation) _operationMaskOfSource: (id) dragSource local: (BOOL) local {
+    if ([dragSource respondsToSelector: @selector(draggingSourceOperationMaskForLocal:)])
+        return [dragSource draggingSourceOperationMaskForLocal: local];
+    return NSDragOperationCopy | NSDragOperationLink | NSDragOperationGeneric | NSDragOperationPrivate;
+}
+
++ (NSDragOperation) _operationAnswered: (NSDragOperation) answer forMask: (NSDragOperation) mask {
+    NSDragOperation chosen = answer & mask;
+    if (chosen || mask == NSDragOperationNone) return chosen;
+    // QUIRK: a destination's answer outside a non-empty source mask still drops, with that answer.
+    // Not documented (the destination is meant to choose from the mask). Evidence: inference, tier 5:
+    // applications whose source allows only copy and whose own destinations always answer link accept drags
+    // within themselves on macOS. Test: appkit-drag-default-source-mask-wayland.sh, "answer outside mask".
+    return answer;
+}
+
 // The NSDraggingInfo documentation: holding Control narrows the mask to link, Option to copy and Command to
 // generic, unless the source ignores the modifier keys
 + (NSDragOperation) _operationMask: (NSDragOperation) mask narrowedForSource: (id) dragSource {

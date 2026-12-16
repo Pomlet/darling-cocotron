@@ -122,7 +122,7 @@
     // The receiver chooses from the mask it was offered (NSDraggingInfo), which is
     // the source's action list narrowed by the modifier keys; the action the source
     // requested is the one taken when the receiver allows several.
-    NSDragOperation accepted = operation & [self draggingSourceOperationMask];
+    NSDragOperation accepted = [NSDraggingSession _operationAnswered: operation forMask: [self draggingSourceOperationMask]];
     // One operation for the whole drag: the source draws its cursor from
     // XdndStatus and later reports one action in XdndFinished, so narrowing to a
     // single bit keeps the three in step.
