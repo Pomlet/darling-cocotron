@@ -131,14 +131,13 @@ static NSOpenPanel *_newPanel = nil;
 }
 
 // What the file list lets the user select: folders can always be entered;
-// files need canChooseFiles and a matching allowed type; a package counts as
-// a file, or as a folder when folders may be chosen.
+// files need canChooseFiles and a matching allowed type. A package counts as
+// a file unless treatsFilePackagesAsDirectories is set
+// (https://developer.apple.com/documentation/appkit/nssavepanel/treatsfilepackagesasdirectories).
 - (BOOL) _canSelectURL: (NSURL *) url isDirectory: (BOOL) isDirectory {
-    BOOL package = isDirectory && [self _packageAtURL: url];
-    if (isDirectory && !package)
+    if (isDirectory && ![self _packageAtURL: url])
         return YES;
-    BOOL fileAllowed = _canChooseFiles && [self _fileURLMatchesAllowedTypes: url];
-    return package ? fileAllowed || _canChooseDirectories : fileAllowed;
+    return _canChooseFiles && [self _fileURLMatchesAllowedTypes: url];
 }
 
 // Open accepts only what the panel may choose, by the same rule as the file

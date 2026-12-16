@@ -74,6 +74,7 @@
 - (void) reloadList;
 // Asks the delegate again which listed entries are enabled and redraws them.
 - (void) revalidateList;
+- (void) refreshList;
 - (void) panelWillShow;
 - (void) panelDidEnd;
 // Breaks the links from the panel's views back to this object; called when the panel is deallocated.

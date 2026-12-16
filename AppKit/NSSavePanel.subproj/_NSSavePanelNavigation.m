@@ -246,7 +246,7 @@ static NSTextField *makeLabel(NSString *text, NSRect frame) {
     [listScroll setFrame: NSMakeRect(listX, bottom, right - listX, top - bottom)];
     [listScroll setAutoresizingMask: NSViewWidthSizable | NSViewHeightSizable];
 
-    // the list: names and kinds, one folder at a time
+    // the list: names and kinds of the folder, with expandable subfolders
     NSTableColumn *nameColumn = [[_list tableColumns] firstObject];
     [nameColumn setIdentifier: @"name"];
     [[nameColumn headerCell]
@@ -271,7 +271,7 @@ static NSTextField *makeLabel(NSString *text, NSRect frame) {
         [_list setHeaderView: header];
     }
     [_list setColumnAutoresizingStyle: NSTableViewFirstColumnOnlyAutoresizingStyle];
-    [_list setIndentationPerLevel: 0];
+    [_list setIndentationPerLevel: 16];
     [_list setDataSource: _source];
     [_list setDelegate: self];
     [_list setTarget: self];
@@ -643,6 +643,7 @@ static CGFloat accessoryAreaBottom(void) {
                                  ? [NSURL fileURLWithPath: directory isDirectory: YES]
                                  : nil];
     [_source setShowsHiddenFiles: [_panel showsHiddenFiles]];
+    [_source setTreatsPackagesAsDirectories: [_panel treatsFilePackagesAsDirectories]];
     // Entries are only offered to the delegate once the panel is on screen.
     if (_shown)
         [_source reload];
@@ -655,6 +656,36 @@ static CGFloat accessoryAreaBottom(void) {
         return;
     [_source revalidate];
     [_list setNeedsDisplay: YES];
+}
+
+// The same folder listed under changed rules (hidden files, packages): entries that are still
+// listed stay expanded and selected, folders that can no longer be expanded collapse.
+- (void) refreshList {
+    NSMutableArray *selected = [NSMutableArray array];
+    NSIndexSet *rows = [_list selectedRowIndexes];
+    for (NSUInteger row = [rows firstIndex]; row != NSNotFound; row = [rows indexGreaterThanIndex: row])
+        [selected addObject: [_list itemAtRow: row]];
+
+    [_source setShowsHiddenFiles: [_panel showsHiddenFiles]];
+    [_source setTreatsPackagesAsDirectories: [_panel treatsFilePackagesAsDirectories]];
+    if (_shown)
+        [_source reload];
+    for (NSInteger row = [_list numberOfRows] - 1; row >= 0; row--) {
+        id item = [_list itemAtRow: row];
+
+        if ([_list isItemExpanded: item] && ![_source isExpandableEntry: item])
+            [_list collapseItem: item];
+    }
+    [_list reloadData];
+
+    NSMutableIndexSet *kept = [NSMutableIndexSet indexSet];
+    for (NSURL *url in selected) {
+        NSInteger row = [_list rowForItem: url];
+
+        if (row >= 0)
+            [kept addIndex: row];
+    }
+    [_list selectRowIndexes: kept byExtendingSelection: NO];
 }
 
 - (void) _notifyDirectoryChange {
@@ -762,8 +793,7 @@ static CGFloat accessoryAreaBottom(void) {
     if ([_list numberOfSelectedRows] != 1)
         return nil;
     NSURL *url = [_list itemAtRow: [_list selectedRow]];
-    if ([_source isDirectoryEntry: url] && [_source isEnabledEntry: url] &&
-        ![[NSWorkspace sharedWorkspace] isFilePackageAtPath: [url path]])
+    if ([_source isExpandableEntry: url] && [_source isEnabledEntry: url])
         return url;
     return nil;
 }
@@ -775,8 +805,7 @@ static CGFloat accessoryAreaBottom(void) {
     NSURL *url = [_list itemAtRow: row];
     if (![_source isEnabledEntry: url])
         return;
-    if ([_source isDirectoryEntry: url] &&
-        ![[NSWorkspace sharedWorkspace] isFilePackageAtPath: [url path]])
+    if ([_source isExpandableEntry: url])
         [_panel setDirectory: [url path]];
     else
         [_panel _selectFile: self];
@@ -889,12 +918,9 @@ static CGFloat accessoryAreaBottom(void) {
     [NSApp endSheet: _goToSheet returnCode: NSOKButton];
     [_panel setDirectory: path];
     if (selectName != nil) {
-        NSArray *entries = [_source entries];
-        for (NSUInteger i = 0; i < [entries count]; i++)
-            if ([[[entries objectAtIndex: i] lastPathComponent]
-                        isEqual: selectName] &&
-                [_source isEnabledEntry: [entries objectAtIndex: i]])
-                [_list selectRowIndexes: [NSIndexSet indexSetWithIndex: i]
+        for (NSURL *url in [_source entries])
+            if ([[url lastPathComponent] isEqual: selectName] && [_source isEnabledEntry: url])
+                [_list selectRowIndexes: [NSIndexSet indexSetWithIndex: [_list rowForItem: url]]
                    byExtendingSelection: NO];
     }
 }

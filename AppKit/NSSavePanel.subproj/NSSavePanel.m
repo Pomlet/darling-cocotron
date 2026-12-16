@@ -164,7 +164,7 @@ static NSSavePanel *_newPanel = nil;
 
 - (void) setShowsHiddenFiles: (BOOL) flag {
     _showsHiddenFiles = flag;
-    [[_NSSavePanelNavigation navigationForPanel: self] reloadList];
+    [[_NSSavePanelNavigation navigationForPanel: self] refreshList];
 }
 
 - (void) validateVisibleColumns {
@@ -907,6 +907,7 @@ static BOOL extensionIsRecognized(NSString *extension) {
 
 - (void) setTreatsFilePackagesAsDirectories: (BOOL) flag {
     _treatsFilePackagesAsDirectories = flag;
+    [[_NSSavePanelNavigation navigationForPanel: self] refreshList];
 }
 
 - (void) setAccessoryView: (NSView *) view {

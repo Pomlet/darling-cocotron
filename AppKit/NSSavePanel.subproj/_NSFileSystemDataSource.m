@@ -2,32 +2,38 @@
 #include <stdlib.h>
 #import <AppKit/NSOutlineView.h>
 #import <AppKit/NSTableColumn.h>
+#import <AppKit/NSWorkspace.h>
 
 @implementation _NSFileSystemDataSource
 
 @synthesize showsHiddenFiles = _showsHiddenFiles;
+@synthesize treatsPackagesAsDirectories = _treatsPackagesAsDirectories;
 @synthesize enabledBlock = _enabledBlock;
 
 - (id) init {
     self = [super init];
     _fileManager = [[NSFileManager defaultManager] retain];
-    _entries = [[NSMutableArray alloc] init];
-    _directoryFlags = [[NSMutableArray alloc] init];
-    _enabledFlags = [[NSMutableArray alloc] init];
+    _urls = [[NSMutableDictionary alloc] init];
+    _children = [[NSMutableDictionary alloc] init];
+    _directories = [[NSMutableSet alloc] init];
+    _enabled = [[NSMutableSet alloc] init];
     return self;
 }
 
 - (void) dealloc {
     [_fileManager release];
     [_rootURL release];
-    [_entries release];
-    [_directoryFlags release];
-    [_enabledFlags release];
+    [_urls release];
+    [_children release];
+    [_directories release];
+    [_enabled release];
     [_enabledBlock release];
     [super dealloc];
 }
 
 - (void) setRootURL: (NSURL *) url {
+    if (![[url path] isEqual: [_rootURL path]])
+        [_urls removeAllObjects];
     url = [url retain];
     [_rootURL release];
     _rootURL = url;
@@ -39,12 +45,9 @@
     return [NSURL fileURLWithPath: @"/" isDirectory: YES];
 }
 
-- (void) reload {
-    [_entries removeAllObjects];
-    [_directoryFlags removeAllObjects];
-    [_enabledFlags removeAllObjects];
-
-    NSArray *urls = [_fileManager contentsOfDirectoryAtURL: [self rootURL]
+// Reads one folder and records its entries.
+- (NSArray *) _listDirectory: (NSURL *) directory {
+    NSArray *urls = [_fileManager contentsOfDirectoryAtURL: directory
                                 includingPropertiesForKeys: nil
                                                    options: 0
                                                      error: nil];
@@ -74,69 +77,95 @@
                 localizedStandardCompare: [names objectAtIndex: *(const NSUInteger *) b]];
     });
 
+    NSMutableArray *entries = [NSMutableArray arrayWithCapacity: shown];
     for (NSUInteger i = 0; i < shown; i++) {
         @autoreleasepool {
             NSURL *url = [urls objectAtIndex: order[position[i]]];
+            NSString *path = [url path];
+            NSURL *known = [_urls objectForKey: path];
+            if (known != nil)
+                url = known;
+            else
+                [_urls setObject: url forKey: path];
+
             BOOL isDirectory = NO;
-            [_fileManager fileExistsAtPath: [url path] isDirectory: &isDirectory];
-            [_entries addObject: url];
-            [_directoryFlags addObject: [NSNumber numberWithBool: isDirectory]];
-            [_enabledFlags addObject:
-                    [NSNumber numberWithBool: _enabledBlock == nil ||
-                                                      _enabledBlock(url, isDirectory)]];
+            [_fileManager fileExistsAtPath: path isDirectory: &isDirectory];
+            [entries addObject: url];
+            if (isDirectory)
+                [_directories addObject: path];
+            if (_enabledBlock == nil || _enabledBlock(url, isDirectory))
+                [_enabled addObject: path];
         }
     }
     free(position);
     free(order);
+
+    [_children setObject: entries forKey: [directory path]];
+    return entries;
 }
 
+- (NSArray *) _entriesOfDirectory: (NSURL *) directory {
+    NSArray *entries = [_children objectForKey: [directory path]];
+    return entries != nil ? entries : [self _listDirectory: directory];
+}
+
+- (void) reload {
+    [_children removeAllObjects];
+    [_directories removeAllObjects];
+    [_enabled removeAllObjects];
+    [self _listDirectory: [self rootURL]];
+}
+
+// The listed entries stay; only which of them can be chosen is asked again.
 - (void) revalidate {
-    NSUInteger count = [_entries count];
-    for (NSUInteger i = 0; i < count; i++) {
-        @autoreleasepool {
-            BOOL enabled = _enabledBlock == nil ||
-                           _enabledBlock([_entries objectAtIndex: i],
-                                         [[_directoryFlags objectAtIndex: i] boolValue]);
-            [_enabledFlags replaceObjectAtIndex: i withObject: [NSNumber numberWithBool: enabled]];
+    [_enabled removeAllObjects];
+    for (NSArray *entries in [_children objectEnumerator]) {
+        for (NSURL *url in entries) {
+            BOOL isDirectory = [_directories containsObject: [url path]];
+
+            if (_enabledBlock == nil || _enabledBlock(url, isDirectory))
+                [_enabled addObject: [url path]];
         }
     }
 }
 
 - (NSArray *) entries {
-    return _entries;
-}
-
-- (NSUInteger) indexOfEntry: (NSURL *) url {
-    return [_entries indexOfObjectIdenticalTo: url];
+    NSArray *entries = [_children objectForKey: [[self rootURL] path]];
+    return entries != nil ? entries : [NSArray array];
 }
 
 - (BOOL) isDirectoryEntry: (NSURL *) url {
-    NSUInteger index = [self indexOfEntry: url];
-    return index != NSNotFound && [[_directoryFlags objectAtIndex: index] boolValue];
+    return url != nil && [_directories containsObject: [url path]];
 }
 
 - (BOOL) isEnabledEntry: (NSURL *) url {
-    NSUInteger index = [self indexOfEntry: url];
-    return index != NSNotFound && [[_enabledFlags objectAtIndex: index] boolValue];
+    return url != nil && [_enabled containsObject: [url path]];
+}
+
+- (BOOL) isExpandableEntry: (NSURL *) url {
+    return [self isDirectoryEntry: url] &&
+           (_treatsPackagesAsDirectories || ![[NSWorkspace sharedWorkspace] isFilePackageAtPath: [url path]]);
 }
 
 - (NSInteger) outlineView: (NSOutlineView *) outlineView
         numberOfChildrenOfItem: (NSURL *) url
 {
-    return url == nil ? [_entries count] : 0;
+    if (url == nil)
+        return [[self entries] count];
+    return [self isExpandableEntry: url] ? [[self _entriesOfDirectory: url] count] : 0;
 }
 
 - (BOOL) outlineView: (NSOutlineView *) outlineView
         isItemExpandable: (NSURL *) url
 {
-    return NO;
+    return [self isExpandableEntry: url];
 }
 
 - (NSURL *) outlineView: (NSOutlineView *) outlineView
                   child: (NSInteger) index
                  ofItem: (NSURL *) url
 {
-    return [_entries objectAtIndex: index];
+    return [(url == nil ? [self entries] : [self _entriesOfDirectory: url]) objectAtIndex: index];
 }
 
 - (NSString *) outlineView: (NSOutlineView *) outlineView
