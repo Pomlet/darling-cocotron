@@ -18,6 +18,8 @@
 */
 
 #import <AppKit/NSApplication.h>
+#import <AppKit/NSColor.h>
+#import <AppKit/NSGraphics.h>
 #import <AppKit/NSEvent.h>
 #import "NSDelegateNotifications.h"
 #import <AppKit/NSPanel.h>
@@ -29,6 +31,40 @@ NSNotificationName const NSPopoverDidCloseNotification = @"NSPopoverDidCloseNoti
 NSNotificationName const NSPopoverWillCloseNotification = @"NSPopoverWillCloseNotification";
 NSNotificationName const NSPopoverWillShowNotification = @"NSPopoverWillShowNotification";
 NSNotificationName const NSPopoverDidShowNotification = @"NSPopoverDidShowNotification";
+
+// The edge of a popover's panel, drawn above its content so it stays visible however the content draws.
+// It has a layer so it also composites above layer-backed views in the panel's frame.
+// Inference: popovers are shown with a visible edge against the window beneath, and the content view
+// fills the borderless panel, leaving nowhere else to draw it.
+@interface _NSPopoverOutlineView : NSView
+@end
+
+@implementation _NSPopoverOutlineView
+
+- (void) drawRect: (NSRect) rect {
+    [[NSColor separatorColor] setFill];
+    NSFrameRectWithWidthUsingOperation([self bounds], 1, NSCompositeSourceOver);
+}
+
+- (NSView *) hitTest: (NSPoint) point {
+    return nil;
+}
+
+@end
+
+static void outlinePanel(NSPanel *panel) {
+    NSView *frame = [[panel contentView] superview];
+
+    for (NSView *view in [[[frame subviews] copy] autorelease])
+        if ([view isKindOfClass: [_NSPopoverOutlineView class]])
+            [view removeFromSuperview];
+
+    NSView *outline = [[_NSPopoverOutlineView alloc] initWithFrame: [frame bounds]];
+    [outline setAutoresizingMask: NSViewWidthSizable | NSViewHeightSizable];
+    [outline setWantsLayer: YES];
+    [frame addSubview: outline];
+    [outline release];
+}
 
 @implementation NSPopover
 
@@ -177,6 +213,7 @@ NSNotificationName const NSPopoverDidShowNotification = @"NSPopoverDidShowNotifi
     [_panel setAppearance: [self effectiveAppearance]];
     [_panel setContentView: content];
     [_panel setFrame: NSMakeRect(origin.x, origin.y, size.width, size.height) display: NO];
+    outlinePanel(_panel);
 
     [self _notify: NSPopoverWillShowNotification delegateSelector: @selector(popoverWillShow:)];
     [_panel orderFront: nil];
