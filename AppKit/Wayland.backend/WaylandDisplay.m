@@ -1838,6 +1838,12 @@ static NSUInteger utf16OffsetOfUTF8Offset(NSString *text, int byteOffset) {
 // the window title bars, is in use. Otherwise nothing outside the application
 // would show the menu, and a client cannot put a bar of its own along the top
 // of the screen with xdg-shell, so the windows draw it themselves.
+// xdg_positioner slides and flips popups to keep them on the output, and a window's origin is only the one the
+// application asked for.
+- (BOOL) keepsPopUpWindowsOnScreen {
+    return YES;
+}
+
 - (BOOL) _showsMainMenuOutsideWindows {
     // With a layer shell the menu bar window shows the menu when the desktop does not.
     return _layerShell != NULL || [self _desktopShowsMainMenu];

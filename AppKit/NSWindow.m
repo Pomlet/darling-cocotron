@@ -1479,6 +1479,10 @@ static NSString *menuBarStylePreference(void) {
     if (!NS_EXTRA(NSWindow, self)->_makeSureIsOnAScreen || ![self isVisible] || [self isMiniaturized]) {
         return;
     }
+    // The window system keeps windows on screen and the frame's origin is only the one the application asked for.
+    if ([[NSDisplay currentDisplay] keepsPopUpWindowsOnScreen]) {
+        return;
+    }
 
     NSRect frame = _frame;
     BOOL changed = NO;

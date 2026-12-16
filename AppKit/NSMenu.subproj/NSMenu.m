@@ -17,6 +17,7 @@ COPYRIGHT HOLDERS BE LIABLE FOR ANY CLAIM, DAMAGES OR OTHER LIABILITY, WHETHER
 IN AN ACTION OF CONTRACT, TORT OR OTHERWISE, ARISING FROM, OUT OF OR IN
 CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE SOFTWARE. */
 
+#import <AppKit/NSDisplay.h>
 #import <AppKit/NSApplication.h>
 #import <AppKit/NSEvent.h>
 #import <AppKit/NSMenu.h>
@@ -221,7 +222,8 @@ NS_EXTRA_SYNTHESIZE_RETAIN(NSMenu, appearance, _appearance, NSAppearance *, appe
         }
     if (screen == nil)
         screen = [NSScreen mainScreen];
-    if (screen != nil) {
+    // Only a window system that keeps the menu on screen knows where the window is.
+    if (screen != nil && ![[NSDisplay currentDisplay] keepsPopUpWindowsOnScreen]) {
         NSRect visible = [screen visibleFrame];
 
         if (NSMaxX(frame) > NSMaxX(visible))

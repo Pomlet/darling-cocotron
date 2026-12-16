@@ -360,6 +360,10 @@ static void displaysReconfigured(CGDirectDisplayID display, CGDisplayChangeSumma
     return YES;
 }
 
+- (BOOL) keepsPopUpWindowsOnScreen {
+    return NO;
+}
+
 // Whether no hide is pending.
 - (BOOL) cursorIsVisible {
     return _cursorHideCount == 0;

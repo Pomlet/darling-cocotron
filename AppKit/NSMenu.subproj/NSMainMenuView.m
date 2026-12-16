@@ -18,6 +18,7 @@ IN AN ACTION OF CONTRACT, TORT OR OTHERWISE, ARISING FROM, OUT OF OR IN
 CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE SOFTWARE. */
 
 // Original - Christopher Lloyd <cjwl@objc.net>
+#import <AppKit/NSDisplay.h>
 #import <AppKit/NSFont.h>
 #import <AppKit/NSFontManager.h>
 #import <AppKit/NSGraphicsStyle.h>
@@ -452,6 +453,12 @@ static void drawSunkenBorder(NSRect rect) {
 
     topLeft = [self convertPoint: topLeft toView: nil];
     topLeft = [[self window] convertBaseToScreen: topLeft];
+
+    // Only a window system that keeps the branch on screen knows where the window is.
+    if ([[NSDisplay currentDisplay] keepsPopUpWindowsOnScreen]) {
+        [branch setFrameTopLeftPoint: topLeft];
+        return;
+    }
 
     if (topLeft.y - branchFrame.size.height < NSMinY(screenVisible)) {
         topLeft = NSMakePoint(itemRect.origin.x, NSMinY(itemRect));

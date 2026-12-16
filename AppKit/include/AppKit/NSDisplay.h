@@ -206,6 +206,10 @@ CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE SOFTWARE. */
 // NO for a backend whose window system connection in CoreGraphics keeps the pointer's state itself (the cursor
 // hide count, warping, the disassociated mouse, the deltas): CoreGraphics' pointer functions do not reach the display.
 - (BOOL) usesPointerController;
+// YES for a backend whose window system keeps windows, pop-up windows such as menus included, on screen itself and
+// does not say where windows are (Wayland): AppKit then leaves window origins alone, a menu opens at its item and the
+// window system moves it off the screen edges.
+- (BOOL) keepsPopUpWindowsOnScreen;
 - (BOOL) cursorIsVisible;
 // YES disassociates the mouse from the cursor, as
 // CGAssociateMouseAndMouseCursorPosition(false) does: the cursor stays where it
