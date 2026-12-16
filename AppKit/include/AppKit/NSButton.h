@@ -34,6 +34,7 @@ NS_ASSUME_NONNULL_BEGIN
         BOOL _imageHugsTitle;
         CALayer *_contentLayer;
         NSColor *_bezelColor;
+        BOOL _springLoaded;
     NS_SIDE_IVARS_END(NSButton)
 }
 
@@ -90,6 +91,7 @@ NS_ASSUME_NONNULL_BEGIN
 @interface NSButton (NSButtonBezelColor)
 // macOS 10.12.2: stored only; bezels are drawn in their usual color.
 @property(nullable, copy) NSColor *bezelColor;
+@property(getter=isSpringLoaded) BOOL springLoaded;
 @end
 
 @interface NSButton (NSDestructiveAction)

@@ -642,6 +642,19 @@ static BOOL overrides(Class class, Class base, SEL selector) {
 
 @end
 
+// Whether a drag that rests on the button presses it. The flag is kept; drags do not press buttons yet.
+@implementation NSButton (NSSpringLoading)
+
+- (BOOL) isSpringLoaded {
+    return NS_EXTRA(NSButton, self)->_springLoaded;
+}
+
+- (void) setSpringLoaded: (BOOL) flag {
+    NS_EXTRA(NSButton, self)->_springLoaded = flag;
+}
+
+@end
+
 @implementation NSButton (NSDestructiveAction)
 
 - (BOOL) hasDestructiveAction {
