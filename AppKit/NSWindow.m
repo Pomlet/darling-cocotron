@@ -2465,6 +2465,14 @@ static NSString *menuBarStylePreference(void) {
     return NS_EXTRA(NSWindow, self)->_isMovable;
 }
 
+- (BOOL) isResizable {
+    return ([self styleMask] & NSWindowStyleMaskResizable) != 0;
+}
+
+- (BOOL) isMiniaturizable {
+    return ([self styleMask] & NSWindowStyleMaskMiniaturizable) != 0;
+}
+
 - (BOOL) inLiveResize {
     return NS_EXTRA(NSWindow, self)->_isInLiveResize;
 }

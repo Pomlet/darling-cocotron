@@ -485,6 +485,8 @@ typedef NS_ENUM(NSInteger, NSWindowUserTabbingPreference) {
 @property(readonly) NSRect frame;
 - (NSRect) frame;
 @property(nonatomic) NSWindowStyleMask styleMask;
+@property(readonly, getter=isResizable) BOOL resizable;
+@property(readonly, getter=isMiniaturizable) BOOL miniaturizable;
 @property(nonatomic) NSBackingStoreType backingType;
 @property(nonatomic) NSWindowBackingLocation preferredBackingLocation;
 @property(nonatomic, readonly) NSWindowBackingLocation backingLocation;
