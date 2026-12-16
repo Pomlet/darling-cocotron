@@ -4383,12 +4383,43 @@ static void releaseSubviewSnapshot(SubviewSnapshot *snapshot) {
     releaseSubviewSnapshot(&snapshot);
 }
 
+// Redraws the views that lie above view (later siblings of the view and of its ancestors) where they
+// overlap rect, in view's coordinates, so that what view just drew stays beneath them. On macOS a
+// window of a program built against the 10.14 SDK or later is layer-backed, and its layers composite
+// siblings in subview order whichever of them redraws.
+static void displayViewsAbove(NSView *view, NSRect rect) {
+    for (NSView *superview = [view superview]; superview != nil && !NSIsEmptyRect(rect);
+         view = superview, superview = [view superview]) {
+        rect = NSIntersectionRect([view convertRect: rect toView: superview], [superview bounds]);
+
+        SubviewSnapshot snapshot;
+        takeSubviewSnapshot(superview, &snapshot);
+        BOOL above = NO;
+        for (NSUInteger index = 0; index < snapshot.count; ++index) {
+            NSView *sibling = snapshot.views[index];
+            if (sibling == view) {
+                above = YES;
+                continue;
+            }
+            if (!above || [sibling isHidden])
+                continue;
+
+            NSRect overlap = NSIntersectionRect([superview convertRect: rect toView: sibling], [sibling bounds]);
+            if (!NSIsEmptyRect(overlap))
+                [sibling displayRectIgnoringOpacity: overlap];
+        }
+        releaseSubviewSnapshot(&snapshot);
+    }
+}
+
 - (void) displayRect: (NSRect) rect {
     NSView *opaque = [self opaqueAncestor];
 
     if (opaque != self)
         rect = [self convertRect: rect toView: opaque];
     [opaque displayRectIgnoringOpacity: rect];
+    if ([opaque window] != nil)
+        displayViewsAbove(opaque, rect);
 }
 
 - (void) displayRectIgnoringOpacity: (NSRect) rect {
