@@ -188,6 +188,7 @@ CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE SOFTWARE. */
 #import <AppKit/NSSplitViewItem.h>
 #import <AppKit/NSSplitViewItemAccessoryViewController.h>
 #import <AppKit/NSStackView.h>
+#import <AppKit/NSGridView.h>
 #import <AppKit/NSStatusBar.h>
 #import <AppKit/NSStatusItem.h>
 #import <AppKit/NSStepper.h>
