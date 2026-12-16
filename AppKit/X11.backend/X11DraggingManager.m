@@ -380,8 +380,11 @@ static X11DraggingManager *X11SharedManager;
         // The target's own report of what it performed is the only thing that can
         // turn this drag into a result, and only an action this source offered
         // counts, so a target that performed nothing reports nothing.
-        if (_dropAction != None)
-            result = [self operationForAction: _dropAction] & _offeredOperations;
+        if (_dropAction != None) {
+            result = [self operationForAction: _dropAction];
+            if (![self targetIsLocal])
+                result &= _offeredOperations;
+        }
     } @finally {
         _dragging = NO;
         _localSource = nil;
@@ -458,7 +461,10 @@ static X11DraggingManager *X11SharedManager;
         // A target that reports an action this source never offered has agreed to
         // nothing, and agreeing to that would be the one way a refusal could turn
         // into a reported success.
-        _chosenOperations &= _offeredOperations;
+        // A window of this application has already chosen by AppKit's rules, which can answer outside the
+        // source's mask (+_operationAnswered:forMask:).
+        if (![self targetIsLocal])
+            _chosenOperations &= _offeredOperations;
         _targetAccepts = _chosenOperations != NSDragOperationNone;
         long origin = message->data.l[2], size = message->data.l[3];
         _suppressionRect = NSMakeRect((origin >> 16) & 0xFFFF, origin & 0xFFFF,
@@ -721,6 +727,11 @@ static NSString *X11PropertyAtomName(Display *xdpy, Atom atom) {
             XFree(data);
     }
     return types;
+}
+
+// Whether the drag's target is a window of this application.
+- (BOOL) targetIsLocal {
+    return _targetWindow != None && [(X11Display *) [NSDisplay currentDisplay] windowForID: _targetWindow] != nil;
 }
 
 // The actions a source lists in XdndActionList, as drag operations.

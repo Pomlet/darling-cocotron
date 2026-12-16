@@ -248,7 +248,11 @@
     // separate accessor for the selected operation.
     if (_dropAnnounced)
         return _acceptedOperations;
-    return [NSDraggingSession _operationMask: _sourceOperations narrowedForSource: _localSource];
+    // A source in this application offers its targets here what it allows within it, not only the three
+    // actions XDND can name.
+    NSDragOperation operations = _localSource != nil ? [NSDraggingSession _operationMaskOfSource: _localSource local: YES]
+                                                      : _sourceOperations;
+    return [NSDraggingSession _operationMask: operations narrowedForSource: _localSource];
 }
 
 - (NSPoint) draggingLocation {
