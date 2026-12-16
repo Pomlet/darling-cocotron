@@ -1489,13 +1489,31 @@ static BOOL drawsThroughUpdatedLayer(NSView *view) {
     return [view wantsUpdateLayer] && !hasRenderedSubtree(view);
 }
 
+// The view in -updateLayer and the rect being drawn, which -displayLayer: draws its content into
+static NSView *viewUpdatingLayer;
+static NSRect updatingLayerRect;
+
+static void updateLayerDrawing(NSView *view, NSRect rect) {
+    NSView *previousView = viewUpdatingLayer;
+    NSRect previousRect = updatingLayerRect;
+
+    viewUpdatingLayer = view;
+    updatingLayerRect = rect;
+    @try {
+        drawInAppearance(view, ^{
+            [view updateLayer];
+            [view _drawContentOverUpdatedLayer];
+        });
+    } @finally {
+        viewUpdatingLayer = previousView;
+        updatingLayerRect = previousRect;
+    }
+}
+
 static void drawUpdatedLayer(NSView *view, CGContextRef port) {
     if (view->_layer == nil)
         [view _createLayersInTreeIfNeeded];
-    drawInAppearance(view, ^{
-        [view updateLayer];
-        [view _drawContentOverUpdatedLayer];
-    });
+    updateLayerDrawing(view, [view bounds]);
 
     NSMutableArray *subviewLayers = [NSMutableArray array];
     for (NSView *child in [view subviews])
@@ -4511,10 +4529,7 @@ static void displaySubviewsInRect(NSView *self, NSRect rect) {
                 NSRectFill(rect);
             } else {
                 if (_layer != nil && [self wantsUpdateLayer]) {
-                    drawInAppearance(self, ^{
-                        [self updateLayer];
-                        [self _drawContentOverUpdatedLayer];
-                    });
+                    updateLayerDrawing(self, rect);
                     // A custom backing layer may implement -display (e.g. a Metal
                     // blit layer). View invalidation must also invalidate that layer.
                     if (layerImplementsDisplay(_layer))
@@ -5165,9 +5180,16 @@ static void describeSubtree(NSView *view, NSUInteger depth, NSMutableString *res
     return result;
 }
 
-// XXX: this probably shouldn't be here, but it's a convenient way for CALayers to request a re-render
+// A layer delegate's -displayLayer: gives the layer its contents. Asked by the view's own -updateLayer,
+// the view draws them with -drawRect: into the layer being drawn, instead of displaying itself again,
+// which would update the layer again. Otherwise a layer that needs display redisplays the view.
+// Test: tests/appkit-update-layer-display-layer.m
 - (void)displayLayer: (CALayer*)layer
 {
+    if (self == viewUpdatingLayer && layer == _layer) {
+        [self drawRect: updatingLayerRect];
+        return;
+    }
     [self display];
 }
 
