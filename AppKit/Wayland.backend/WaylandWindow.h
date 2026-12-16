@@ -173,6 +173,7 @@ typedef enum {
 - (void) updateSubwindows;
 - (void) scheduleSubwindowRedraw;
 - (void) stackSubwindows;
+- (BOOL) hasSubwindowBelow;
 - (BOOL) isInvalidated;
 - (BOOL) isMapped;
 - (BOOL) isFullyTransparent;

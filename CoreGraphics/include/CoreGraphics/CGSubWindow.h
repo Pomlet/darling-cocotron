@@ -24,6 +24,11 @@ extern NSString *const CGSubWindowBackdropDidChangeNotification;
 // it re-evaluates, as the subwindow's or its parent's geometry may have changed.
 - (void *) sharedCGLWindow;
 
+// Shows the subwindow beneath its parent window's own contents instead of over them, so that
+// what the parent draws over it stays visible and the parent's transparent pixels show it
+// through. Returns NO when the backend cannot, which leaves the subwindow above.
+- (BOOL) placeBelowParent;
+
 // Physical drawable pixels per logical point (1 for unscaled backends).
 - (CGFloat) backingScaleFactor;
 

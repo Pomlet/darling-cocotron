@@ -21,6 +21,7 @@ NSString *const CGSubWindowBackdropDidChangeNotification = @"CGSubWindowBackdrop
     return NULL;
 }
 
+- (BOOL) placeBelowParent { return NO; }
 - (CGImageRef) createBackdropImage { return NULL; }
 - (CGFloat) backingScaleFactor { return 1.0; }
 - (CGSize) drawablePixelSize { return CGSizeZero; }

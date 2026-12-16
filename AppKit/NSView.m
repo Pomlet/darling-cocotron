@@ -118,6 +118,7 @@ const NSViewFullScreenModeOptionKey NSFullScreenModeAllScreens =
 
 @interface NSOpenGLContext (ViewDrawable)
 + (void) _view: (NSView *) view movedToWindow: (NSWindow *) window;
++ (BOOL) _viewShowsDrawableBelowWindow: (NSView *) view;
 @end
 
 @interface CALayer (NSViewUpdateLayerRendering)
@@ -4523,6 +4524,10 @@ static void displaySubviewsInRect(NSView *self, NSRect rect) {
                     drawInAppearance(self, ^{
                         [self drawRect: rect];
                     });
+                // The OpenGL drawable beneath the window shows through the view; its subviews
+                // draw over it.
+                if ([NSOpenGLContext _viewShowsDrawableBelowWindow: self])
+                    CGContextClearRect(graphicsPort, rect);
                 if (NSShowAllViews) {
                     [[self _borderColorForNSShowAllViews] set];
                     NSFrameRect(rect);

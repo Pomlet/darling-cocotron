@@ -22,6 +22,7 @@ CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE SOFTWARE. */
 #import <AppKit/NSRaise.h>
 #import <AppKit/NSView.h>
 #import <AppKit/NSWindow-Private.h>
+#import <AppKit/NSLinkedOnOrAfter.h>
 #import <OpenGL/OpenGL.h>
 #import <OpenGL/gl.h>
 #import <OpenGL/CGLInternal.h>
@@ -62,6 +63,7 @@ CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE SOFTWARE. */
     int _surfaceID;
     NSWindow *_window;        // the window of the child window, compared only
     CGLContextObj _glContext; // retained: the surface has this context's pixel format
+    BOOL _belowWindow;        // shown beneath the window's contents (see -_createDrawableWithFrame:)
 }
 @end
 
@@ -325,9 +327,25 @@ static void _swapNotification(CFNotificationCenterRef center, void *observer, CF
     // the window server calls (CGSGetSurfaceBounds()) can find it.
     drawable->_surfaceID = _CGSAddWindowSurface((CGSWindowID) [drawable->_window windowNumber],
                                                 [drawable->_subwindow nativeWindow], rect.size);
+    // On macOS, the windows of programs built against the 10.14 SDK or later are composited with
+    // Core Animation, so the subviews of an OpenGL view draw over its content
+    // (https://developer.apple.com/documentation/macos-release-notes/appkit-release-notes-for-macos-10_14).
+    // Shown beneath the window, the drawable shows through where the view leaves the window
+    // transparent (see +_viewShowsDrawableBelowWindow:).
+    if (NSProgramLinkedOnOrAfterSDK(NS_SDK_VERSION_MACOSX_10_14) && [drawable->_subwindow placeBelowParent]) {
+        drawable->_belowWindow = YES;
+        dispatch_async(dispatch_get_main_queue(), ^{
+            [view setNeedsDisplay: YES];
+        });
+    }
     objc_setAssociatedObject(view, &_viewDrawableKey, drawable, OBJC_ASSOCIATION_RETAIN);
     [self _useDrawable: drawable];
     [drawable release];
+}
+
++ (BOOL) _viewShowsDrawableBelowWindow: (NSView *) view {
+    _NSOpenGLViewDrawable *drawable = objc_getAssociatedObject(view, &_viewDrawableKey);
+    return drawable != nil && drawable->_belowWindow && drawable->_window == [view window];
 }
 
 - (void) _useDrawable: (_NSOpenGLViewDrawable *) drawable {

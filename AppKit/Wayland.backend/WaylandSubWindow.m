@@ -211,6 +211,17 @@ static BOOL validFrame(CGRect frame) {
     union wl_argument args[] = {{.o = (struct wl_object *)surface}};
     WaylandMarshal(_subsurface, WP_SUBSURFACE_PLACE_ABOVE, NULL, 0, args);
 }
+- (void) placeBelowSurface: (struct wl_proxy *) surface {
+    union wl_argument args[] = {{.o = (struct wl_object *)surface}};
+    WaylandMarshal(_subsurface, WP_SUBSURFACE_PLACE_BELOW, NULL, 0, args);
+}
+- (BOOL) isBelowParent { return _belowParent; }
+// The parent's next frame goes into a buffer with an alpha channel (see -[WaylandWindow hasSubwindowBelow]).
+- (BOOL) placeBelowParent {
+    _belowParent = YES;
+    [_parent stackSubwindows];
+    return YES;
+}
 - (BOOL) requiresMainThreadPresentation { return NO; }
 - (uint32_t) refreshMillihertz { return [_parent refreshMillihertz]; }
 // Rendering and swapping the EGL surface may happen on any thread, as on the other

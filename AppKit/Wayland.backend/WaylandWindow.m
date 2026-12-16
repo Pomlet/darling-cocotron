@@ -343,16 +343,30 @@ static void sendRequest(struct wl_proxy *proxy, uint32_t opcode, uint32_t flags)
 - (void) removeSubwindow: (WaylandSubWindow *) child {
     [_subwindows removeObject: [NSValue valueWithPointer: child]];
 }
+// Subwindows beneath the window keep their order, each placed right under the window's surface.
 - (void) stackSubwindows {
     struct wl_proxy *below = _surface;
     for (NSValue *value in _subwindows) {
         WaylandSubWindow *child = [value pointerValue];
+        if ([child isBelowParent]) {
+            if ([child presentedSurface]) {
+                [child placeBelowSurface: _surface];
+                [child stackMetalSurfacesAbove: [child presentedSurface]];
+            }
+            continue;
+        }
         if ([child presentedSurface]) {
             [child placeAboveSurface: below];
             below = [child presentedSurface];
         }
         below = [child stackMetalSurfacesAbove: below];
     }
+}
+- (BOOL) hasSubwindowBelow {
+    for (NSValue *value in _subwindows)
+        if ([(WaylandSubWindow *) [value pointerValue] isBelowParent])
+            return YES;
+    return NO;
 }
 - (void) updateSubwindows {
     for (NSValue *value in _subwindows)
@@ -1809,7 +1823,8 @@ static int32_t WaylandToplevelLimit(CGFloat limit, CGFloat decoration) {
         return;
 
     // Onyx2D's premultiplied, little-endian ARGB is wl_shm's ARGB8888.
-    uint32_t format = _isOpaque ? WP_SHM_FORMAT_XRGB8888 : WP_SHM_FORMAT_ARGB8888;
+    // Where a subwindow beneath the window shows through, the window's pixels are transparent.
+    uint32_t format = _isOpaque && ![self hasSubwindowBelow] ? WP_SHM_FORMAT_XRGB8888 : WP_SHM_FORMAT_ARGB8888;
     struct WaylandBuffer *buffer = [self bufferWithWidth: (int32_t) width
                                                   height: (int32_t) height
                                                   format: format];

@@ -32,7 +32,7 @@ struct wl_egl_window;
     struct wl_egl_window *_eglWindow;
     CGSize _drawablePixelSize;
     CGRect _frame, _fullRect, _pendingRect, _presentedRect;
-    BOOL _visible, _clipped;
+    BOOL _visible, _clipped, _belowParent;
     int _flushPending; // a flush hop to the main thread is queued (atomic)
     // The surfaces Metal layers present to, by layer (not retained): WaylandMetalSurface objects.
     NSMapTable *_metalSurfaces;
@@ -43,6 +43,8 @@ struct wl_egl_window;
 - (void) preferredScaleChanged: (uint32_t) scale120;
 - (struct wl_proxy *) presentedSurface;
 - (void) placeAboveSurface: (struct wl_proxy *) surface;
+- (void) placeBelowSurface: (struct wl_proxy *) surface;
+- (BOOL) isBelowParent;
 // Stacks the Metal layers' surfaces above `below`; returns the topmost surface.
 - (struct wl_proxy *) stackMetalSurfacesAbove: (struct wl_proxy *) below;
 - (void) detachMetalSubsurfaces;
