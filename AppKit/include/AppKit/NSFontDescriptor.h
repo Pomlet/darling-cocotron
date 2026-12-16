@@ -173,3 +173,8 @@ APPKIT_EXPORT NSFontTextStyle const NSFontTextStyleCallout;
 APPKIT_EXPORT NSFontTextStyle const NSFontTextStyleFootnote;
 APPKIT_EXPORT NSFontTextStyle const NSFontTextStyleCaption1;
 APPKIT_EXPORT NSFontTextStyle const NSFontTextStyleCaption2;
+
+@interface NSFontDescriptor (TextStyles)
++ (NSFontDescriptor *) preferredFontDescriptorForTextStyle: (NSFontTextStyle) style
+                                                   options: (NSDictionary *) options;
+@end

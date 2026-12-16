@@ -19,6 +19,7 @@ CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE SOFTWARE. */
 
 #import <AppKit/AppKitIvarLayout.h>
 #import <AppKit/NSCell.h>
+#import <AppKit/NSFontDescriptor.h>
 #import <ApplicationServices/ApplicationServices.h>
 #import <CoreText/CoreText.h>
 #import <Foundation/Foundation.h>
@@ -119,6 +120,8 @@ typedef enum {
                   textTransform: (null_unspecified NSAffineTransform *) transform;
 
 + (null_unspecified NSArray *) preferredFontNames;
++ (NSFont *) preferredFontForTextStyle: (NSFontTextStyle) style
+                               options: (nullable NSDictionary *) options;
 + (void) setPreferredFontNames: (null_unspecified NSArray *) fontNames;
 
 @property(nonatomic, readonly) CGFloat pointSize;

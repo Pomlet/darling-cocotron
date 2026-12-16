@@ -260,6 +260,12 @@ static NSString *const NSFontUIFontDesignTrait = @"NSCTFontUIFontDesignTrait";
     return nil;
 }
 
++ (NSFontDescriptor *) preferredFontDescriptorForTextStyle: (NSFontTextStyle) style
+                                                   options: (NSDictionary *) options
+{
+    return [[NSFont preferredFontForTextStyle: style options: options] fontDescriptor];
+}
+
 @end
 
 // NSFontDescriptor and CTFontDescriptorRef are toll-free bridged. CoreText's

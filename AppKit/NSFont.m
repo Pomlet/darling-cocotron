@@ -275,6 +275,30 @@ static CGFloat sizeOrDefault(CGFloat size, CGFloat defaultSize) {
     return [self systemFontOfSize: size];
 }
 
+// Point sizes and weights of the macOS text styles at the default content
+// size, from the typography tables of Apple's Human Interface Guidelines.
+// No option changes the result: there is no Dynamic Type on macOS.
++ (NSFont *) preferredFontForTextStyle: (NSFontTextStyle) style
+                               options: (NSDictionary *) options
+{
+    static NSDictionary *sizes;
+    if (sizes == nil)
+        sizes = [@{
+            NSFontTextStyleLargeTitle: @26, NSFontTextStyleTitle1: @22,
+            NSFontTextStyleTitle2: @17, NSFontTextStyleTitle3: @15,
+            NSFontTextStyleHeadline: @13, NSFontTextStyleSubheadline: @11,
+            NSFontTextStyleBody: @13, NSFontTextStyleCallout: @12,
+            NSFontTextStyleFootnote: @10, NSFontTextStyleCaption1: @10,
+            NSFontTextStyleCaption2: @10,
+        } retain];
+
+    NSNumber *size = [sizes objectForKey: style];
+    CGFloat points = size ? [size doubleValue] : [self systemFontSize];
+    if ([style isEqualToString: NSFontTextStyleHeadline])
+        return [self boldSystemFontOfSize: points];
+    return [self systemFontOfSize: points];
+}
+
 + (NSFont *) monospacedSystemFontOfSize: (CGFloat) size
                                  weight: (NSFontWeight) weight {
     NSFont *font = [self userFixedPitchFontOfSize: size];
