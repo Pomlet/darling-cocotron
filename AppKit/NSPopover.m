@@ -258,12 +258,12 @@ static void outlinePanel(NSPanel *panel) {
 }
 
 // QUIRK: a shown transient or semitransient popover closes (through -performClose:) on a plain Escape typed in its
-// own window or in the window of its positioning view, and the key goes no further. Not documented: the
-// behavior enum names only user interaction, and NSPopover conforms to NSStandardKeyBindingResponding. Evidence:
-// inference (tier 5) from the forum report "Pressing escape key on NSPopover close the popover sender's window
-// when VoiceOver is on" (developer.apple.com/forums/thread/704166), where Escape closes such popovers and
-// application-defined ones stay open. Our popover window does not become key, so the key arrives at the
-// positioning view's window and is taken here. Application-defined popovers are left to the application.
+// own window or in the window of its positioning view, and the key goes no further. Not documented. Evidence:
+// inference only (tier 5): the behavior enum closes these popovers on user interaction, and NSPopover conforms to
+// NSStandardKeyBindingResponding, whose cancelOperation: is Escape. The one forum report
+// (developer.apple.com/forums/thread/704166, Escape with VoiceOver closing the positioning window) handles Escape
+// in its own content view and does not settle it. Our popover window does not become key, so the key arrives at
+// the positioning view's window and is taken here. Application-defined popovers are left to the application.
 // Test: tests/appkit-popover-behavior.m "Escape closes a transient popover" (quirk).
 - (BOOL) _closeForEscape: (NSEvent *) event {
     if (![[event charactersIgnoringModifiers] isEqualToString: @"\033"] ||
