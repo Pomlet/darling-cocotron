@@ -3096,6 +3096,12 @@ static BOOL resignForced;
     // An application that has not activated yet has nothing to resign.
     if (launchActivationPending)
         return;
+
+    // The application closed or hid the window: the focus goes to another of its windows, or the
+    // window system reports another client having it (-_systemFocusMovedToAnotherClient).
+    if (![window isVisible])
+        return;
+
     if (![self isActiveExcludingWindow: window] && !resignPending) {
         resignPending = YES;
         CFRunLoopPerformBlock(CFRunLoopGetMain(), kCFRunLoopCommonModes, ^{
@@ -3134,10 +3140,10 @@ static BOOL resignForced;
     [self _resignIfNoWindowIsActive];
 }
 
-// The focus leaving the last window of the application because that window
-// was closed or hidden is not the user activating another application: the
-// application stays active, and keeps its menu bar, until another application
-// is activated. The focus leaving a window that is still shown resigns.
+// The focus leaving a window of the application because that window was closed
+// or hidden is not the user activating another application: the application
+// stays active, and keeps its menu bar, until another application is
+// activated. The focus leaving a window that is still shown resigns.
 
 - (void) _resignIfNoWindowIsActive {
     if (!resignPending)

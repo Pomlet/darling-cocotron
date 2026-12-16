@@ -3,9 +3,10 @@
 
  Licensed under the MIT license, the same as the rest of this project.
 */
-// Contract: the application stays active when the input focus leaves its last
-// window because that window was closed or hidden, and when it never had a
-// window; it resigns when the focus leaves a window that is still shown.
+// Contract: the application stays active when the input focus leaves a window
+// because that window was closed or hidden, whether it was the last window or
+// another one stays on screen, and when it never had a window; it resigns when
+// the focus leaves a window that is still shown.
 // Prints PASS or FAIL. Needs a window server for the windows.
 #import <AppKit/AppKit.h>
 #include <stdio.h>
@@ -17,6 +18,8 @@
 
 static int failures;
 #define CHECK(c, ...) do { if (!(c)) { failures++; printf("FAIL line %d: ", __LINE__); printf(__VA_ARGS__); printf("\n"); } } while (0)
+
+static int resigns;
 
 static void spin(NSTimeInterval seconds) {
     [[NSRunLoop currentRunLoop] runUntilDate: [NSDate dateWithTimeIntervalSinceNow: seconds]];
@@ -35,6 +38,12 @@ int main(void) {
     @autoreleasepool {
         [NSApplication sharedApplication];
         [NSApp finishLaunching];
+        [[NSNotificationCenter defaultCenter] addObserverForName: NSApplicationDidResignActiveNotification
+                                                          object: NSApp
+                                                           queue: nil
+                                                      usingBlock: ^(NSNotification *note) {
+                                                          resigns++;
+                                                      }];
         spin(0.2);
         CHECK([NSApp isActive], "application with no window is not active");
 
@@ -57,6 +66,24 @@ int main(void) {
         [b platformWindowDeactivated: nil checkForAppDeactivation: NO];
         spin(0.3);
         CHECK([NSApp isActive], "resigned after the last window was hidden");
+
+        // Closing the window holding the focus while another window stays on
+        // screen, before the focus arrives in that one.
+        NSWindow *shown = makeWindow();
+        [shown orderFront: nil];
+        NSWindow *d = makeWindow();
+        [d orderFront: nil];
+        spin(0.2);
+        // A window manager may have focused either window by now.
+        [shown platformWindowDeactivated: nil checkForAppDeactivation: NO];
+        [d platformWindowActivated: nil displayIfNeeded: NO];
+        resigns = 0;
+        [d close];
+        [d platformWindowDeactivated: nil checkForAppDeactivation: NO];
+        spin(0.3);
+        // The focus arriving in the shown window meanwhile would make it active again.
+        CHECK(resigns == 0, "resigned after the focused window closed with another window shown");
+        [shown orderOut: nil];
 
         // The focus leaving a window that stays on screen.
         NSWindow *c = makeWindow();
