@@ -978,6 +978,30 @@ static BOOL contentTypeConforms(id type, NSString *identifier) {
 
 // Runs the panel as a sheet of the window on the main thread, reporting to the delegate's
 // legacy -panelDidEnd:returnCode:contextInfo: method.
+// Sends the didEndSelector of the deprecated sheet methods. Their return code was once an int; the full
+// response is passed, which a callback declaring an int still reads correctly.
+- (void) _sendLegacyDidEnd: (NSModalResponse) response
+                toDelegate: (id) modalDelegate
+            didEndSelector: (SEL) didEndSelector
+               contextInfo: (void *) contextInfo
+{
+    if (modalDelegate == nil || didEndSelector == NULL)
+        return;
+
+    NSInvocation *inv = [NSInvocation
+            invocationWithMethodSignature:
+                    [self methodSignatureForSelector: @selector
+                            (_selector_savePanelDidEnd:returnCode:contextInfo:)]];
+    NSSavePanel *panel = self;
+    NSModalResponse code = response;
+    [inv setTarget: modalDelegate];
+    [inv setSelector: didEndSelector];
+    [inv setArgument: &panel atIndex: 2];
+    [inv setArgument: &code atIndex: 3];
+    [inv setArgument: &contextInfo atIndex: 4];
+    [inv invoke];
+}
+
 - (void) _beginLegacySheetForWindow: (NSWindow *) window
                       modalDelegate: (id) modalDelegate
                      didEndSelector: (SEL) didEndSelector
@@ -985,23 +1009,25 @@ static BOOL contentTypeConforms(id type, NSString *identifier) {
 {
     [self beginSheetModalForWindow: window
                  completionHandler: ^(NSModalResponse response) {
-        if (modalDelegate == nil || didEndSelector == NULL)
-            return;
-
-        NSInvocation *inv = [NSInvocation
-                invocationWithMethodSignature:
-                        [self methodSignatureForSelector: @selector
-                                (_selector_savePanelDidEnd:returnCode:contextInfo:)]];
-        NSSavePanel *panel = self;
-        int code = response;
-        void *context = contextInfo;
-        [inv setTarget: modalDelegate];
-        [inv setSelector: didEndSelector];
-        [inv setArgument: &panel atIndex: 2];
-        [inv setArgument: &code atIndex: 3];
-        [inv setArgument: &context atIndex: 4];
-        [inv invoke];
+        [self _sendLegacyDidEnd: response
+                     toDelegate: modalDelegate
+                 didEndSelector: didEndSelector
+                    contextInfo: contextInfo];
     }];
+}
+
+// Without a window the panel runs as a standalone modal window; the delegate learns the result
+// after the modal session ends and before the panel is dismissed.
+- (void) _runLegacyModal: (NSModalResponse) response
+           modalDelegate: (id) modalDelegate
+          didEndSelector: (SEL) didEndSelector
+             contextInfo: (void *) contextInfo
+{
+    [self _sendLegacyDidEnd: response
+                 toDelegate: modalDelegate
+             didEndSelector: didEndSelector
+                contextInfo: contextInfo];
+    [self orderOut: nil];
 }
 
 - (void) beginSheetForDirectory: (NSString *) path
@@ -1024,62 +1050,16 @@ static BOOL contentTypeConforms(id type, NSString *identifier) {
         return;
     }
 
-    id inv = [NSInvocation
-            invocationWithMethodSignature:
-                    [self methodSignatureForSelector: @selector
-                            (_background_beginSheetForDirectory:
-                                                           file:modalForWindow
-                                                               :modalDelegate
-                                                               :didEndSelector
-                                                               :contextInfo:)]];
-    [inv setTarget: self];
-    [inv setSelector: @selector
-            (_background_beginSheetForDirectory:
-                                           file:modalForWindow:modalDelegate
-                                               :didEndSelector:contextInfo:)];
-    [inv setArgument: &path atIndex: 2];
-    [inv setArgument: &name atIndex: 3];
-    [inv setArgument: &docWindow atIndex: 4];
-    [inv setArgument: &modalDelegate atIndex: 5];
-    [inv setArgument: &didEndSelector atIndex: 6];
-    [inv setArgument: &contextInfo atIndex: 7];
-    [inv retainArguments];
-    [inv performSelectorInBackground: @selector(invoke) withObject: nil];
+    [self _runLegacyModal: [self runModalForDirectory: path file: name]
+            modalDelegate: modalDelegate
+           didEndSelector: didEndSelector
+              contextInfo: contextInfo];
 }
 
 - (void) _selector_savePanelDidEnd: (NSSavePanel *) sheet
-                        returnCode: (int) returnCode
+                        returnCode: (NSModalResponse) returnCode
                        contextInfo: (void *) contextInfo;
 {
-}
-
-- (void) _background_beginSheetForDirectory: (NSString *) path
-                                       file: (NSString *) name
-                             modalForWindow: (NSWindow *) docWindow
-                              modalDelegate: (id) modalDelegate
-                             didEndSelector: (SEL) didEndSelector
-                                contextInfo: (void *) contextInfo
-{
-    id pool = [NSAutoreleasePool new];
-    int ret = [self runModalForDirectory: path file: name];
-
-    id inv = [NSInvocation
-            invocationWithMethodSignature:
-                    [self methodSignatureForSelector: @selector
-                            (_selector_savePanelDidEnd:
-                                            returnCode:contextInfo:)]];
-
-    [inv setTarget: modalDelegate];
-    [inv setSelector: didEndSelector];
-    [inv setArgument: &self atIndex: 2];
-    [inv setArgument: &ret atIndex: 3];
-    [inv setArgument: &contextInfo atIndex: 4];
-    [inv retainArguments];
-
-    [inv performSelectorOnMainThread: @selector(invoke)
-                          withObject: nil
-                       waitUntilDone: YES];
-    [pool release];
 }
 
 @end
