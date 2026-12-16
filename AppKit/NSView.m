@@ -4507,7 +4507,7 @@ static void displaySubviewsInRect(NSView *self, NSRect rect) {
             // Rect only bounds the rects being drawn; a view under an opaque view that redraws
             // several areas may lie in just one of them, or in none, and must not paint over the parts its
             // ancestor did not erase (tests/appkit/RepeatedRedrawErases.m). A full redraw draws all of rect.
-            if (!fullRedraw && !getenv("TOD_NOCLIP"))
+            if (!fullRedraw)
                 clipToRectsBeingDrawn(graphicsPort, rects, rectsCount);
 
             // A layer keeps its earlier contents (see -_lockFocusInContext:), so
