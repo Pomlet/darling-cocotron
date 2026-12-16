@@ -67,8 +67,15 @@ CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE SOFTWARE. */
 }
 @end
 
+// The windows with a drawable shown beneath them, once per such drawable; not retained
+static CFMutableBagRef _windowsWithDrawableBelow;
+
 @implementation _NSOpenGLViewDrawable
 - (void) dealloc {
+    if (_belowWindow)
+        @synchronized ([_NSOpenGLViewDrawable class]) {
+            CFBagRemoveValue(_windowsWithDrawableBelow, _window);
+        }
     // The surface goes before the native window it was created on.
     if (_cglWindow != NULL)
         CGLDestroyWindow(_cglWindow);
@@ -334,6 +341,11 @@ static void _swapNotification(CFNotificationCenterRef center, void *observer, CF
     // transparent (see +_viewShowsDrawableBelowWindow:).
     if (NSProgramLinkedOnOrAfterSDK(NS_SDK_VERSION_MACOSX_10_14) && [drawable->_subwindow placeBelowParent]) {
         drawable->_belowWindow = YES;
+        @synchronized ([_NSOpenGLViewDrawable class]) {
+            if (_windowsWithDrawableBelow == NULL)
+                _windowsWithDrawableBelow = CFBagCreateMutable(NULL, 0, NULL);
+            CFBagAddValue(_windowsWithDrawableBelow, drawable->_window);
+        }
         dispatch_async(dispatch_get_main_queue(), ^{
             [view setNeedsDisplay: YES];
         });
@@ -346,6 +358,12 @@ static void _swapNotification(CFNotificationCenterRef center, void *observer, CF
 + (BOOL) _viewShowsDrawableBelowWindow: (NSView *) view {
     _NSOpenGLViewDrawable *drawable = objc_getAssociatedObject(view, &_viewDrawableKey);
     return drawable != nil && drawable->_belowWindow && drawable->_window == [view window];
+}
+
++ (BOOL) _windowShowsDrawableBelow: (NSWindow *) window {
+    @synchronized ([_NSOpenGLViewDrawable class]) {
+        return _windowsWithDrawableBelow != NULL && CFBagContainsValue(_windowsWithDrawableBelow, window);
+    }
 }
 
 - (void) _useDrawable: (_NSOpenGLViewDrawable *) drawable {

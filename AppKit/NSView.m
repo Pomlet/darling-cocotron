@@ -119,6 +119,7 @@ const NSViewFullScreenModeOptionKey NSFullScreenModeAllScreens =
 @interface NSOpenGLContext (ViewDrawable)
 + (void) _view: (NSView *) view movedToWindow: (NSWindow *) window;
 + (BOOL) _viewShowsDrawableBelowWindow: (NSView *) view;
++ (BOOL) _windowShowsDrawableBelow: (NSWindow *) window;
 @end
 
 @interface CALayer (NSViewUpdateLayerRendering)
@@ -1983,7 +1984,9 @@ NSRect _NSAlignRectToPixelGrid(NSRect rect, NSAlignmentOptions options) {
 
 // An opaque view's backing store on macOS has no alpha channel (CALayer's opaque property), so what the
 // view draws covers what lies beneath it, such as an OpenGL drawable below the window, even where it
-// drew translucently: such pixels show as if drawn over black.
+// drew translucently: such pixels show as if drawn over black. Only windows with a drawable below them
+// need this: elsewhere the shared window backing already holds what the views beneath drew, which an
+// opaque view that leaves its area unpainted must not black out (tests/appkit-opaque-view-draws-nothing.m).
 static void makeDrawingOpaque(CGContextRef context, NSRect rect) {
     CGContextSaveGState(context);
     CGContextSetBlendMode(context, kCGBlendModeDestinationOver);
@@ -4585,7 +4588,8 @@ static void displaySubviewsInRect(NSView *self, NSRect rect) {
                 // draw over it.
                 if ([NSOpenGLContext _viewShowsDrawableBelowWindow: self])
                     CGContextClearRect(graphicsPort, rect);
-                else if ([self isOpaque] && !(_layer != nil && [self wantsUpdateLayer]))
+                else if ([self isOpaque] && !(_layer != nil && [self wantsUpdateLayer]) &&
+                         [NSOpenGLContext _windowShowsDrawableBelow: _window])
                     makeDrawingOpaque(graphicsPort, rect);
                 if (NSShowAllViews) {
                     [[self _borderColorForNSShowAllViews] set];
