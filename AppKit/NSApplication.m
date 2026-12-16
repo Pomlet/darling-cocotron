@@ -2108,12 +2108,31 @@ static BOOL terminateAfterLastWindowClosedSetting(void) {
     }
 }
 
+// The modal session whose run loop is waiting in HIToolbox's event queue, on the main thread
+static NSModalSessionX *sessionWaiting;
+
+// Whether the session was running when the wait began and has been stopped since.
+static BOOL stoppedSince(NSModalSessionX *session, BOOL wasRunning) {
+    return wasRunning && [session stopCode] != NSRunContinuesResponse;
+}
+
 - (NSEvent *) nextEventMatchingMask: (NSUInteger) mask
                           untilDate: (NSDate *) untilDate
                              inMode: (NSRunLoopMode) mode
                             dequeue: (BOOL) dequeue
 {
     NSEvent *nextEvent = nil;
+    // QUIRK: a modal session stopped by a run loop source (a perform or a timer, not an event) ends
+    // the wait right after that source: runModalForWindow: returns before sources that become ready
+    // later run, so work the stopping code queues for the main thread runs after the modal loop.
+    // Apple's documentation says such a stop waits for the next event. Evidence: inference (tier 5):
+    // applications queue the release of the modal window's objects from the perform that stops the
+    // session and use those objects after runModalForWindow: returns.
+    // Test: tests/appkit-modal-stop-from-perform.m.
+    // -stopModalWithCode: ends the wait in HIToolbox's event queue; no further pass of it follows.
+    NSModalSessionX *session = [self _currentModalSession];
+    BOOL sessionRunning = session != nil && [session stopCode] == NSRunContinuesResponse;
+    NSModalSessionX *outerWaiting = sessionWaiting;
 
     do {
         NSAutoreleasePool *pool = [NSAutoreleasePool new];
@@ -2133,20 +2152,24 @@ static BOOL terminateAfterLastWindowClosedSetting(void) {
         // of key presses is handled before the windows are painted once.
         NSDisplay *display = NS_EXTRA(NSApplication, self)->_display;
         [display willWaitForEvents];
-        nextEvent = [_NSEventQueueNextEvent(mask, nil, mode, dequeue) retain];
-        if (nextEvent == nil) {
+        if (!stoppedSince(session, sessionRunning))
+            nextEvent = [_NSEventQueueNextEvent(mask, nil, mode, dequeue) retain];
+        if (nextEvent == nil && !stoppedSince(session, sessionRunning)) {
             [self _updateWindowsIfNeededInMode: mode];
             [self _displayAllWindowsIfNeeded];
             // One wait in HIToolbox's event queue, which holds AppKit's events
             [display willWaitForEvents];
+            sessionWaiting = sessionRunning ? session : nil;
             nextEvent = [_NSEventQueueNextEvent(mask, untilDate, mode, dequeue) retain];
         }
 
         NS_HANDLER [self reportException: localException];
         NS_ENDHANDLER
+        sessionWaiting = outerWaiting;
 
                 [pool release];
-    } while (nextEvent == nil && [untilDate timeIntervalSinceNow] > 0);
+    } while (nextEvent == nil && [untilDate timeIntervalSinceNow] > 0 &&
+             !stoppedSince(session, sessionRunning));
 
     if (nextEvent != nil) {
         nextEvent = [nextEvent retain];
@@ -2572,7 +2595,13 @@ static BOOL isModalWindowOrItsSheet(NSWindow *window, NSWindow *modalWindow) {
 - (void) stopModalWithCode: (NSModalResponse) code {
     // This should silently ignore any attempt to end a session when there is
     // none.
-    [[self _currentModalSession] stopModalWithCode: code];
+    NSModalSessionX *session = [self _currentModalSession];
+
+    [session stopModalWithCode: code];
+
+    // See the quirk in -nextEventMatchingMask:untilDate:inMode:dequeue:
+    if (session != nil && session == sessionWaiting && pthread_main_np())
+        QuitEventLoop(GetMainEventLoop());
 }
 
 - (void) _mainThreadRunModalForWindow: (NSMutableDictionary *) values {
