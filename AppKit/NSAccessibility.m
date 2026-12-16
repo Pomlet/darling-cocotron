@@ -853,10 +853,12 @@ void NSAccessibilityRaiseBadArgumentException(id element, NSString *attribute,
                         attribute, element];
 }
 
-// An object is ignored when it is not an accessibility element. Objects that only
+// An object is ignored when it is not an accessibility element; the NSObject fallback
+// above does not count, so a plain object is returned as it is. Objects that only
 // have the legacy methods answer through -accessibilityIsIgnored.
 static BOOL isIgnored(id element) {
-    if ([element respondsToSelector: @selector(isAccessibilityElement)])
+    SEL selector = @selector(isAccessibilityElement);
+    if ([element methodForSelector: selector] != [NSObject instanceMethodForSelector: selector])
         return ![element isAccessibilityElement];
     if ([element respondsToSelector: @selector(accessibilityIsIgnored)])
         return [element accessibilityIsIgnored];
