@@ -33,7 +33,6 @@ CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE SOFTWARE. */
 #import <AppKit/NSApplication.h>
 #import <Foundation/NSDictionary.h>
 
-#include <stdio.h>
 
 @interface _NSAlertCompletionHandler : NSObject {
     void (^completionHandler)(NSModalResponse returnCode);
@@ -601,8 +600,6 @@ CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE SOFTWARE. */
 }
 
 - (NSModalResponse) runModal {
-    fprintf(stderr, "AppKit NSAlert: %s -- %s\n",
-            [_messageText UTF8String], [_informativeText UTF8String]);
     [_window setLevel: NSModalPanelWindowLevel];
     [_window setStyleMask: NSTitledWindowMask];
     [self layoutIfNeeded];
