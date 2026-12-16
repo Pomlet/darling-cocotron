@@ -71,7 +71,7 @@ static void destroyProxy(struct wl_proxy *proxy, uint32_t opcode) {
     for (NSValue *key in _offers)
         destroyProxy([key pointerValue], WP_DATA_OFFER_DESTROY);
     [_offers removeAllObjects];
-    _selection = NULL;
+    _selection = _dragOffer = NULL;
     if (_device != NULL) {
         if (WL.wl_proxy_get_version(_device) >= 2)
             destroyProxy(_device, WP_DATA_DEVICE_RELEASE);
@@ -304,8 +304,17 @@ static void destroyProxy(struct wl_proxy *proxy, uint32_t opcode) {
             // A local source may receive its own offer. Cancellation tells us
             // when ownership actually changes; NULL on focus loss is not loss.
         } else if (opcode == WP_DATA_DEVICE_EV_ENTER) {
-            // A drag is the other data device's business; its offer is of no use here.
-            [self removeOffer: (struct wl_proxy *) args[4].o];
+            // A drag is the other data device's business; its offer is of no use here. Destroying it while the
+            // drag runs ends the drag for wlroots compositors, so it is only released once inert: at the leave
+            // of an undropped drag, or after a drop at the next drag.
+            [self removeOffer: _dragOffer];
+            _dragOffer = (struct wl_proxy *) args[4].o;
+            _dragDropped = NO;
+        } else if (opcode == WP_DATA_DEVICE_EV_DROP) {
+            _dragDropped = YES;
+        } else if (opcode == WP_DATA_DEVICE_EV_LEAVE && !_dragDropped) {
+            [self removeOffer: _dragOffer];
+            _dragOffer = NULL;
         }
     } else if (kind == CGSWaylandObjectDataOffer && opcode == WP_DATA_OFFER_EV_OFFER) {
         if (args[0].s) {

@@ -31,6 +31,9 @@ along with Darling.  If not, see <http://www.gnu.org/licenses/>.
     struct wl_proxy *_manager, *_device, *_source, *_selection;
     // The MIME types of every offer the device introduced, by wl_data_offer.
     NSMutableDictionary *_offers;
+    // The offer of the drag over our surfaces, held until the compositor no longer ties the drag to it.
+    struct wl_proxy *_dragOffer;
+    BOOL _dragDropped;
     NSMutableArray *_types;
     NSDictionary *_sourceData;
     NSInteger _changeCount;
