@@ -981,4 +981,18 @@ static NSMenuItem *shownItemOfGroup(NSArray *group, NSEventModifierFlags flags) 
     return shown;
 }
 
+// QUIRK: a top-level main-menu item without a submenu has no title in the menu
+// bar; its key equivalent still performs its action. Not documented. Evidence:
+// inference (tier 5) from the menu bar holding only menus (Apple HIG: menu bar
+// menus) and from applications that put shortcut-only items there.
+// Test: tests/appkit-menu-bar-items-without-submenu.m
+- (NSArray *) _menuBarItemsWithModifierFlags: (NSEventModifierFlags) flags {
+    NSMutableArray *items = [NSMutableArray array];
+
+    for (NSMenuItem *item in [self _shownItemsWithModifierFlags: flags])
+        if ([item hasSubmenu])
+            [items addObject: item];
+    return items;
+}
+
 @end

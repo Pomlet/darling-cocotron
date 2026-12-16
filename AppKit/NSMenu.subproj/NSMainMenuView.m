@@ -22,6 +22,7 @@ CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE SOFTWARE. */
 #import <AppKit/NSFontManager.h>
 #import <AppKit/NSGraphicsStyle.h>
 #import <AppKit/NSMainMenuView.h>
+#import <AppKit/NSMenu+Private.h>
 #import <AppKit/NSMenuWindow.h>
 #import <AppKit/NSSubmenuView.h>
 
@@ -92,6 +93,14 @@ CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE SOFTWARE. */
 
 // The menu bar names the first menu after the application and draws it in
 // bold, whatever title the item has.
+- (NSArray *) visibleItemArray {
+    if (_visibleArray == NULL)
+        _visibleArray = [[NSMutableArray alloc] init];
+
+    [_visibleArray setArray: [[self menu] _menuBarItemsWithModifierFlags: [NSEvent modifierFlags]]];
+    return _visibleArray;
+}
+
 // A snapshot, because -visibleItemArray rebuilds one shared array on each call.
 - (NSArray *) visibleItems {
     return [NSArray arrayWithArray: [self visibleItemArray]];

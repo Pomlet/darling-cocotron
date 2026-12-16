@@ -33,6 +33,11 @@
 // first.
 - (NSArray *) _shownItemsWithModifierFlags: (NSEventModifierFlags) flags;
 
+// The items a menu bar shows for this menu as the main menu: the shown items
+// that have a submenu. The others stay in the menu, so their key equivalents
+// still work.
+- (NSArray *) _menuBarItemsWithModifierFlags: (NSEventModifierFlags) flags;
+
 // What a menu about to be shown needs: the delegate's update, then the
 // validation of its own items.
 - (void) _updateWithoutSubmenus;

@@ -618,7 +618,7 @@ static void socketCallback(CFSocketRef s, CFSocketCallBackType type,
     NSMutableArray *children = [NSMutableArray array];
     BOOL first = YES;
 
-    for (NSMenuItem *item in [_menu itemArray]) {
+    for (NSMenuItem *item in [_menu _menuBarItemsWithModifierFlags: 0]) {
         [children addObject: [self nodeForItem: item items: items topItem: first]];
         first = NO;
     }
