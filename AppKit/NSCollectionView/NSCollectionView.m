@@ -344,8 +344,12 @@ static NSInteger compareZIndex(id first, id second, void *context)
 // QUIRK: items no longer shown keep their views as hidden subviews, ready for reuse, and a reload hands the first
 // of them to the first index paths. Not documented. Evidence: black-box observation on macOS 26.7.3 and 10.14.4 (tier 2; darling's tests/collection-view.md).
 // Test: appkit-collection-view-layout.m test_scroll_reuses_items, test_reload_after_count_change
-// They are queued in index path order and handed out from the front.
+// They are queued in index path order ahead of the items hidden earlier and handed out from the front, so a reload
+// gives each path the item it had (inference: the observation doesn't cover items hidden before the reload, and
+// handing those out first moves every item to another path on each reload).
+// Test: appkit-collection-view-layout.m test_reload_keeps_items
 - (void) _enqueueItems: (NSDictionary *) items {
+    NSMutableDictionary *queued = [NSMutableDictionary dictionary];
     for (NSIndexPath *path in [[items allKeys] sortedArrayUsingSelector: @selector(compare:)]) {
         NSCollectionViewItem *item = [items objectForKey: path];
         NSString *identifier = [_itemIdentifiers objectForKey: [NSValue valueWithNonretainedObject: item]];
@@ -363,7 +367,9 @@ static NSInteger compareZIndex(id first, id second, void *context)
             queue = [NSMutableArray array];
             [_reuseQueues setObject: queue forKey: identifier];
         }
-        [queue addObject: item];
+        NSUInteger index = [[queued objectForKey: identifier] unsignedIntegerValue];
+        [queue insertObject: item atIndex: index];
+        [queued setObject: [NSNumber numberWithUnsignedInteger: index + 1] forKey: identifier];
     }
 }
 

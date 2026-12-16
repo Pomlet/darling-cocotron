@@ -269,6 +269,27 @@ static void test_reload_after_count_change(void)
     expect(old.view.superview == nil || old.view.isHidden, "a stale item's view isn't shown");
 }
 
+// Items hidden by an earlier reload wait behind the ones a reload puts back, so each path keeps its item
+static void test_reload_keeps_items(void)
+{
+    Source *source;
+    NSCollectionView *view = makeView(NSMakeSize(300, 300), flow(), 10, &source);
+    source->count = 3;
+    [view reloadData];
+    [view layoutSubtreeIfNeeded];
+    NSMutableArray *before = [NSMutableArray array];
+    for (NSInteger i = 0; i < 3; i++)
+        [before addObject: [view itemAtIndexPath: [NSIndexPath indexPathForItem: i inSection: 0]]];
+    for (int reload = 0; reload < 2; reload++) {
+        [view reloadData];
+        [view layoutSubtreeIfNeeded];
+        for (NSInteger i = 0; i < 3; i++) {
+            NSCollectionViewItem *item = [view itemAtIndexPath: [NSIndexPath indexPathForItem: i inSection: 0]];
+            expect(item == [before objectAtIndex: i], "reload %d: item %ld keeps its item", reload, (long) i);
+        }
+    }
+}
+
 static void test_reload_invalidates_everything(void)
 {
     RecordingFlow *layout = [[[RecordingFlow alloc] init] autorelease];
@@ -303,6 +324,7 @@ int main(void)
     test_index_path_queries();
     test_document_view_size();
     test_reload_after_count_change();
+    test_reload_keeps_items();
     test_reload_invalidates_everything();
     test_default_background();
     [keep release];
