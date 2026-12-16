@@ -48,6 +48,13 @@ CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE SOFTWARE. */
 
 static int untitled_document_number = 0;
 
+// Sends a -document:didSave:contextInfo:-style callback, if the delegate implements it.
+static void sendDidSave(id delegate, SEL selector, NSDocument *document, BOOL didSave, void *context) {
+    if ([delegate respondsToSelector: selector])
+        ((void (*)(id, SEL, id, BOOL, void *)) [delegate methodForSelector: selector])(delegate, selector, document,
+                                                                                         didSave, context);
+}
+
 + (NSArray *) readableTypes {
     NSArray *knownDocTypes =
             [[NSBundle mainBundle] infoDictionary][@"CFBundleDocumentTypes"];
@@ -761,14 +768,29 @@ static int untitled_document_number = 0;
     [savePanel setAllowedFileTypes: writableTypes];
 #endif
 
+    // A subclass that declines to prepare the panel cancels the save, which the delegate is told of like any other
+    // outcome (test: tests/appkit-document-save-panel-declined.m).
     if ([self prepareSavePanel: savePanel] == NO) {
-        // subclass was unable to prepare the save panel successfully
-        // so bail
+        sendDidSave(delegate, selector, self, NO, context);
         return;
     }
 
-    NSInteger saveResult = [savePanel runModal];
-    if (saveResult) {
+    // Like macOS, run the panel as a sheet on the document's window and return at once: the outcome reaches the
+    // delegate later, from the sheet's completion. Without a window the panel runs application-modally.
+    [savePanel beginSheetModalForWindow: [self windowForSheet] completionHandler: ^(NSModalResponse result) {
+        [self _savePanel: savePanel endedWithResult: result operation: operation delegate: delegate
+            didSaveSelector: selector contextInfo: context];
+    }];
+}
+
+- (void) _savePanel: (NSSavePanel *) savePanel
+       endedWithResult: (NSModalResponse) saveResult
+             operation: (NSSaveOperationType) operation
+              delegate: delegate
+       didSaveSelector: (SEL) selector
+           contextInfo: (void *) context
+{
+    if (saveResult == NSModalResponseOK) {
         NSString *savePath = [savePanel filename];
         NSString *extension = [savePath pathExtension];
         NSString *fileType = [[NSDocumentController sharedDocumentController]
@@ -803,14 +825,7 @@ static int untitled_document_number = 0;
         }
     } else {
         // User cancelled the save panel...
-        if ([delegate respondsToSelector: selector]) {
-            // Tell delegate that file couldn't be saved.
-            void (*delegateMethod)(id, SEL, id, BOOL, void *);
-            delegateMethod =
-                    (void (*)(id, SEL, id, BOOL,
-                              void *)) [delegate methodForSelector: selector];
-            delegateMethod(delegate, selector, self, NO, context);
-        }
+        sendDidSave(delegate, selector, self, NO, context);
     }
 }
 
