@@ -1981,6 +1981,17 @@ NSRect _NSAlignRectToPixelGrid(NSRect rect, NSAlignmentOptions options) {
     return rect;
 }
 
+// An opaque view's backing store on macOS has no alpha channel (CALayer's opaque property), so what the
+// view draws covers what lies beneath it, such as an OpenGL drawable below the window, even where it
+// drew translucently: such pixels show as if drawn over black.
+static void makeDrawingOpaque(CGContextRef context, NSRect rect) {
+    CGContextSaveGState(context);
+    CGContextSetBlendMode(context, kCGBlendModeDestinationOver);
+    CGContextSetGrayFillColor(context, 0, 1);
+    CGContextFillRect(context, rect);
+    CGContextRestoreGState(context);
+}
+
 // No list means nothing is known beyond the rect being displayed. Clipping to no rects
 // leaves the clip alone, so an empty list clips to an empty rect.
 static void clipToRectsBeingDrawn(CGContextRef port, const NSRect *rects, NSInteger count) {
@@ -4543,6 +4554,8 @@ static void displaySubviewsInRect(NSView *self, NSRect rect) {
                 // draw over it.
                 if ([NSOpenGLContext _viewShowsDrawableBelowWindow: self])
                     CGContextClearRect(graphicsPort, rect);
+                else if ([self isOpaque] && !(_layer != nil && [self wantsUpdateLayer]))
+                    makeDrawingOpaque(graphicsPort, rect);
                 if (NSShowAllViews) {
                     [[self _borderColorForNSShowAllViews] set];
                     NSFrameRect(rect);
