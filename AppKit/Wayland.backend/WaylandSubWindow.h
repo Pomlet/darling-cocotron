@@ -45,6 +45,8 @@ struct wl_egl_window;
 - (void) placeAboveSurface: (struct wl_proxy *) surface;
 - (void) placeBelowSurface: (struct wl_proxy *) surface;
 - (BOOL) isBelowParent;
+// Where the content is shown, in the parent surface's coordinates; empty while it has no subsurface.
+- (CGRect) presentedRect;
 // Stacks the Metal layers' surfaces above `below`; returns the topmost surface.
 - (struct wl_proxy *) stackMetalSurfacesAbove: (struct wl_proxy *) below;
 - (void) detachMetalSubsurfaces;

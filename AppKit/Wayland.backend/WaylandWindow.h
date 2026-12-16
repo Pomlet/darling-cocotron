@@ -64,6 +64,8 @@ typedef enum {
     NSString *_title;
     CGPoint _lastMotionPos;
     BOOL _isOpaque;
+    // The buffer rects of the subwindows below the window at its last present (NSValue of CGRect).
+    NSArray *_presentedHoles;
     BOOL _hasShadow;
 
     struct wl_proxy *_surface;

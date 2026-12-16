@@ -248,10 +248,12 @@ bool WaylandCheckOpcodes(void) {
             {&wp_viewport_interface, false, WP_VIEWPORT_SET_SOURCE, "set_source"},
             {&wl_compositor_interface, false, WP_COMPOSITOR_CREATE_REGION, "create_region"},
             {&wl_region_interface, false, WP_REGION_DESTROY, "destroy"},
+            {&wl_region_interface, false, WP_REGION_ADD, "add"},
             {&wl_subcompositor_interface, false, WP_SUBCOMPOSITOR_GET_SUBSURFACE, "get_subsurface"},
             {&wl_subsurface_interface, false, WP_SUBSURFACE_DESTROY, "destroy"},
             {&wl_subsurface_interface, false, WP_SUBSURFACE_SET_POSITION, "set_position"},
             {&wl_surface_interface, false, WP_SURFACE_SET_INPUT_REGION, "set_input_region"},
+            {&wl_surface_interface, false, WP_SURFACE_SET_OPAQUE_REGION, "set_opaque_region"},
 
             {&org_kde_kwin_appmenu_manager_interface, false, WP_APPMENU_MANAGER_CREATE, "create"},
             {&org_kde_kwin_appmenu_manager_interface, false, WP_APPMENU_MANAGER_RELEASE, "release"},

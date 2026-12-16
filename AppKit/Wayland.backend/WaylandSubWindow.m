@@ -86,6 +86,15 @@ static BOOL validFrame(CGRect frame) {
     args[0].o = (struct wl_object *) region;
     WaylandMarshal(_surface, WP_SURFACE_SET_INPUT_REGION, NULL, 0, args);
     request(region, WP_REGION_DESTROY, WL_MARSHAL_FLAG_DESTROY);
+    // OpenGL surfaces are opaque (kCGLCPSurfaceOpacity 1) whatever alpha the context leaves in them;
+    // the whole surface is declared opaque, so the compositor shows it without blending.
+    args[0].o = NULL;
+    region = WaylandCreateObject(display->_compositor, WP_COMPOSITOR_CREATE_REGION, &wl_region_interface, args, 0, nil);
+    union wl_argument everything[] = {{.i = 0}, {.i = 0}, {.i = INT32_MAX}, {.i = INT32_MAX}};
+    WaylandMarshal(region, WP_REGION_ADD, NULL, 0, everything);
+    args[0].o = (struct wl_object *) region;
+    WaylandMarshal(_surface, WP_SURFACE_SET_OPAQUE_REGION, NULL, 0, args);
+    request(region, WP_REGION_DESTROY, WL_MARSHAL_FLAG_DESTROY);
     _eglWindow = WL.wl_egl_window_create((struct wl_surface *) _surface, 1, 1);
     if (!_eglWindow) { [self release]; return nil; }
     _drawablePixelSize = CGSizeMake(1, 1);
@@ -216,6 +225,7 @@ static BOOL validFrame(CGRect frame) {
     WaylandMarshal(_subsurface, WP_SUBSURFACE_PLACE_BELOW, NULL, 0, args);
 }
 - (BOOL) isBelowParent { return _belowParent; }
+- (CGRect) presentedRect { return _subsurface ? _presentedRect : CGRectZero; }
 // The parent's next frame goes into a buffer with an alpha channel (see -[WaylandWindow hasSubwindowBelow]).
 - (BOOL) placeBelowParent {
     _belowParent = YES;

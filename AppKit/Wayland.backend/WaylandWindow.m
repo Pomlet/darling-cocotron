@@ -104,6 +104,7 @@ static void sendRequest(struct wl_proxy *proxy, uint32_t opcode, uint32_t flags)
     [self invalidate];
     [self destroySurface];
     [_subwindows release];
+    [_presentedHoles release];
     [_display release];
     [_deviceDictionary release];
     [_surfaceOutputs release];
@@ -368,6 +369,53 @@ static void sendRequest(struct wl_proxy *proxy, uint32_t opcode, uint32_t flags)
             return YES;
     return NO;
 }
+// The buffer rects, in pixels, where subwindows below the window show through it.
+- (NSArray *) holesForWidth: (size_t) width height: (size_t) height {
+    NSSize logical = [self logicalSurfaceSize];
+    if (logical.width <= 0 || logical.height <= 0)
+        return [NSArray array];
+    CGFloat sx = width / logical.width, sy = height / logical.height;
+    NSMutableArray *holes = [NSMutableArray array];
+    for (NSValue *value in _subwindows) {
+        WaylandSubWindow *child = [value pointerValue];
+        CGRect rect = [child presentedRect];
+        if (![child isBelowParent] || CGRectIsEmpty(rect))
+            continue;
+        CGRect pixels = CGRectMake(floor(CGRectGetMinX(rect) * sx), floor(CGRectGetMinY(rect) * sy), 0, 0);
+        pixels.size.width = ceil(CGRectGetMaxX(rect) * sx) - pixels.origin.x;
+        pixels.size.height = ceil(CGRectGetMaxY(rect) * sy) - pixels.origin.y;
+        [holes addObject: [NSValue valueWithBytes: &pixels objCType: @encode(CGRect)]];
+    }
+    return holes;
+}
+
+// Sets the alpha of the pixels of a buffer row from `from` to `to` to opaque, but where a hole covers the row.
+static void makeRowOpaque(uint8_t *row, size_t y, size_t from, size_t to, NSArray *holes) {
+    size_t x = from;
+    while (x < to) {
+        size_t end = to;
+        BOOL inHole = NO;
+        for (NSValue *value in holes) {
+            CGRect hole;
+            [value getValue: &hole];
+            if (y < CGRectGetMinY(hole) || y >= CGRectGetMaxY(hole))
+                continue;
+            size_t left = (size_t) MAX(CGRectGetMinX(hole), 0), right = (size_t) MAX(CGRectGetMaxX(hole), 0);
+            if (x >= left && x < right) {
+                inHole = YES;
+                end = MIN(right, to);
+                break;
+            }
+            if (left > x)
+                end = MIN(end, left);
+        }
+        if (!inHole)
+            for (size_t i = x; i < end; i++)
+                row[i * 4 + 3] = 0xff;
+        x = end;
+    }
+}
+
 - (void) updateSubwindows {
     for (NSValue *value in _subwindows)
         [(WaylandSubWindow *) [value pointerValue] updateGeometry];
@@ -1851,6 +1899,21 @@ static int32_t WaylandToplevelLimit(CGFloat limit, CGFloat decoration) {
         }
     }
 
+    // An opaque window shows nothing behind it, as on macOS, where the window server ignores the alpha of
+    // an opaque window: only where a subwindow below shows through do its pixels keep their alpha. When
+    // the holes move, every pixel's alpha has to be set again.
+    NSArray *holes = _isOpaque && format == WP_SHM_FORMAT_ARGB8888 ? [self holesForWidth: width height: height] : nil;
+    if (holes != nil && ![holes isEqual: _presentedHoles]) {
+        for (int i = 0; i < 2; i++) {
+            struct WaylandBuffer *each = &_buffers[i];
+            each->stale = YES;
+            each->staleLeft = each->staleTop = 0;
+            each->staleRight = (int32_t) width, each->staleBottom = (int32_t) height;
+        }
+    }
+    [_presentedHoles release];
+    _presentedHoles = [holes retain];
+
     // A buffer filled whole, or a surface that never had one, is damaged whole.
     BOOL whole = _presentedSurface != _surface;
     if (buffer->stale && buffer->staleLeft <= 0 && buffer->staleTop <= 0 && buffer->staleRight >= (int32_t) width &&
@@ -1870,9 +1933,12 @@ static int32_t WaylandToplevelLimit(CGFloat limit, CGFloat decoration) {
         size_t toX = MIN((size_t) MAX(buffer->staleRight, 0), width);
         size_t fromY = MIN((size_t) MAX(buffer->staleTop, 0), height);
         size_t toY = MIN((size_t) MAX(buffer->staleBottom, 0), height);
-        for (size_t row = fromY; fromX < toX && row < toY; row++)
+        for (size_t row = fromY; fromX < toX && row < toY; row++) {
             memcpy((uint8_t *) buffer->data + row * width * 4 + fromX * 4,
                    pixels + row * sourceStride + fromX * 4, (toX - fromX) * 4);
+            if (holes != nil)
+                makeRowOpaque((uint8_t *) buffer->data + row * width * 4, row, fromX, toX, holes);
+        }
         buffer->stale = NO;
     }
 
