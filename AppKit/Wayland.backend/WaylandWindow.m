@@ -490,7 +490,7 @@ static void makeRowOpaque(uint8_t *row, size_t y, size_t from, size_t to, NSArra
     if ([NSApp _mayTakeInputFocus] || [_display mappingForActivation])
         return NO;
     NSWindow *window = _delegate;
-    if ([window isSheet] || window == [NSApp modalWindow])
+    if ([window _isPresentedAsSheet] || window == [NSApp modalWindow])
         return NO;
     return YES;
 }
@@ -1130,7 +1130,7 @@ static void makeRowOpaque(uint8_t *row, size_t y, size_t from, size_t to, NSArra
     // appears as a bare rectangle at a place of the compositor's choosing, which looks like a glitch. It is
     // presented as what the compositor can show well: a dialog related to its window (see
     // -updateLevelParent) with the compositor's frame.
-    if ([_delegate respondsToSelector: @selector(isSheet)] && [(NSWindow *) _delegate isSheet])
+    if ([_delegate respondsToSelector: @selector(_isPresentedAsSheet)] && [(NSWindow *) _delegate _isPresentedAsSheet])
         return YES;
     if ([_delegate respondsToSelector: @selector(_hasTitlebarForStyleMask:)])
         return [(NSWindow *) _delegate _hasTitlebarForStyleMask: _styleMask];
@@ -1333,7 +1333,7 @@ static void makeRowOpaque(uint8_t *row, size_t y, size_t from, size_t to, NSArra
     NSWindow *window = _delegate;
     if (window == nil)
         return NO;
-    return ([window respondsToSelector: @selector(isSheet)] && [window isSheet]) ||
+    return ([window respondsToSelector: @selector(_isPresentedAsSheet)] && [window _isPresentedAsSheet]) ||
            window == [NSApp modalWindow];
 }
 

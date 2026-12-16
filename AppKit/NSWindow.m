@@ -274,12 +274,6 @@ NSInteger NSBitsPerPixelFromDepth(NSWindowDepth depth) {
 
 @end
 
-// Modal delegate that hands the return code of a sheet to a completion handler.
-@interface NSWindowSheetCompletion : NSObject {
-    void (^_handler)(NSInteger returnCode);
-}
-@end
-
 @interface NSView (NSWindowBackingProperties)
 - (void) _backingPropertiesDidChange;
 - (void) _updateLayerContextFrames;
@@ -287,32 +281,6 @@ NSInteger NSBitsPerPixelFromDepth(NSWindowDepth depth) {
 
 @interface NSOpenGLContext (FullScreenUpdate)
 + (void) _updateContextsAttachedToWindow: (NSWindow *) window;
-@end
-
-@implementation NSWindowSheetCompletion
-
-- initWithHandler: (void (^)(NSInteger returnCode)) handler {
-    if ((self = [super init]))
-        _handler = [handler copy];
-    return self;
-}
-
-- (void) dealloc {
-    [_handler release];
-    [super dealloc];
-}
-
-- (void) sheetDidEnd: (NSWindow *) sheet
-          returnCode: (NSInteger) returnCode
-         contextInfo: (void *) contextInfo
-{
-    if (_handler != nil)
-        _handler(returnCode);
-    // NSSheetContext doesn't retain its delegate, so this balances the alloc
-    // in -beginSheet:completionHandler:.
-    [self release];
-}
-
 @end
 
 // The dragging information handed to destinations by an in-process drag
@@ -1285,8 +1253,18 @@ static NSString *menuBarStylePreference(void) {
     return (NS_EXTRA(NSWindow, self)->_sheetContext && [NS_EXTRA(NSWindow, self)->_sheetContext modalSession] != nil);
 }
 
+// A window that has ever run as a sheet stays one
+// (https://developer.apple.com/documentation/appkit/nswindow/issheet).
 - (BOOL) isSheet {
+    return NS_EXTRA(NSWindow, self)->_hasRunAsSheet || [self _isPresentedAsSheet];
+}
+
+- (BOOL) _isPresentedAsSheet {
     return (NS_EXTRA(NSWindow, self)->_styleMask & NSDocModalWindowMask) ? YES : NO;
+}
+
+- (void) _setHasRunAsSheet {
+    NS_EXTRA(NSWindow, self)->_hasRunAsSheet = YES;
 }
 
 - (BOOL) acceptsMouseMovedEvents {
@@ -2521,7 +2499,7 @@ static NSString *menuBarStylePreference(void) {
         .isPanel = [self isKindOfClass: [NSPanel class]],
         .isMenu = [self isKindOfClass: [NSMenuWindow class]] || [self isKindOfClass: [NSPopUpWindow class]],
         .isTooltip = [self isKindOfClass: [NSToolTipWindow class]],
-        .isModal = [self isSheet] || [NSApp modalWindow] == self,
+        .isModal = [self _isPresentedAsSheet] || [NSApp modalWindow] == self,
         .ignoresMouse = [self ignoresMouseEvents],
         .level = [self level],
     };
@@ -3829,6 +3807,15 @@ static NSRect constrainRectToScreen(NSRect rect, NSScreen *screen) {
                                                event coreGraphicsEvent]];
             return;
         }
+
+        // An attached sheet is document-modal: the window takes no input until it ends, and a click on it
+        // brings the sheet back to the front as the key window.
+        NSWindow *sheet = [NS_EXTRA(NSWindow, self)->_sheetContext sheet];
+        if (sheet != self && [event type] != NSAppKitDefined) {
+            if ([event type] == NSLeftMouseDown || [event type] == NSRightMouseDown)
+                [sheet makeKeyWindow];
+            return;
+        }
     }
 
     NSArray *recognizers = [self _gestureRecognizersForEvent: event];
@@ -4911,20 +4898,28 @@ static const NSTimeInterval FullScreenConfirmationTimeout = 3.0;
 {
     NSWindow *sheet = [sheetContext sheet];
 
-    [self postNotificationName: NSWindowWillBeginSheetNotification];
-
     // Restored when the sheet ends, so the window can be shown again on its own.
     [sheetContext saveWindowState];
+    [sheet _setHasRunAsSheet];
     if ([sheet styleMask] != NSDocModalWindowMask)
         [sheet setStyleMask: NSDocModalWindowMask];
 
     [NS_EXTRA(NSWindow, self)->_sheetContext autorelease];
     NS_EXTRA(NSWindow, self)->_sheetContext = [sheetContext retain];
 
+    // The sheet is attached before observers hear of it, so one that closes the window or ends the
+    // sheet ends it like any attached sheet; presenting stops there.
+    [[self retain] autorelease];
+    [self postNotificationName: NSWindowWillBeginSheetNotification];
+    if (NS_EXTRA(NSWindow, self)->_sheetContext != sheetContext)
+        return;
+
     [(NSThemeFrame *) [sheet _backgroundView]
             setWindowBorderType: NSWindowSheetBorderType];
 
     [self _setSheetOrigin];
+    if (NS_EXTRA(NSWindow, self)->_sheetContext != sheetContext)
+        return;
     NSRect sheetFrame = [sheet frame];
 
     NSArray *sheetAppearance = [sheet _willChangeViewAppearanceForVisible: YES];
@@ -4953,11 +4948,15 @@ static const NSTimeInterval FullScreenConfirmationTimeout = 3.0;
     if (sheet == self || [sheet sheetParent] != nil)
         [NSException raise: NSInvalidArgumentException format: @"%@ is already a sheet", sheet];
 
-    if (NS_EXTRA(NSWindow, self)->_sheetContext == nil) {
+    // Sheets attach in the order they were begun, also one begun from the completion handler of the sheet before.
+    if (NS_EXTRA(NSWindow, self)->_sheetContext == nil &&
+        [NS_EXTRA(NSWindow, self)->_pendingSheetContexts count] == 0) {
         [self _attachSheetContextOrderFrontAndAnimate: context];
         return;
     }
 
+    // A waiting sheet is not on screen until the sheets before it end, also when it was ordered in before.
+    [sheet orderOut: nil];
     if (NS_EXTRA(NSWindow, self)->_pendingSheetContexts == nil)
         NS_EXTRA(NSWindow, self)->_pendingSheetContexts = [[NSMutableArray alloc] init];
     [NS_EXTRA(NSWindow, self)->_pendingSheetContexts addObject: context];
@@ -5885,12 +5884,14 @@ static inline NSRect scaleWindowRect(NSRect rect, CGFloat scale) {
 - (void) beginSheet: (NSWindow *) sheet
         completionHandler: (void (^)(NSInteger returnCode)) handler
 {
-    [NSApp beginSheet: sheet
-            modalForWindow: self
-             modalDelegate: [[NSWindowSheetCompletion alloc]
-                                    initWithHandler: handler]
-            didEndSelector: @selector(sheetDidEnd:returnCode:contextInfo:)
-               contextInfo: NULL];
+    // Always a sheet on the window; only the NSApplication method follows NSRunAllSheetsAsModalPanel.
+    NSSheetContext *context = [NSSheetContext sheetContextWithSheet: sheet
+                                                      modalDelegate: nil
+                                                     didEndSelector: NULL
+                                                        contextInfo: NULL
+                                                              frame: [sheet frame]];
+    [context setCompletionHandler: handler];
+    [self _beginSheetContext: context];
 }
 
 - (void) endSheet: (NSWindow *) sheet {

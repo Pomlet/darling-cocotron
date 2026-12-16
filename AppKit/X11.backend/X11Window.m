@@ -576,7 +576,7 @@ static NSData *makeWindowIcon(X11Display *display) {
         presentation = (DarlingWindowPresentation) [delegate _windowPresentation];
     BOOL canBecomeKey = [delegate canBecomeKeyWindow];
 
-    _isModal = [delegate isSheet] || [NSApp modalWindow] == delegate;
+    _isModal = [delegate _isPresentedAsSheet] || [NSApp modalWindow] == delegate;
     // A file panel is a dialog even while it runs modeless, but only a modal one blocks its parent
     // (Pomlet 4ec558dcc).
     BOOL isFilePanel = [delegate isKindOfClass: NSClassFromString(@"NSSavePanel")];

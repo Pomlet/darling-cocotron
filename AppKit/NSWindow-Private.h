@@ -77,6 +77,9 @@ CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE SOFTWARE. */
         (NSSheetContext *) sheetContext;
 - (void) _setSheetContext: (NSSheetContext *) sheetContext;
 - (NSSheetContext *) _sheetContext;
+// Whether the window is on screen as a sheet now; -isSheet also stays YES after the sheet ends.
+- (BOOL) _isPresentedAsSheet;
+- (void) _setHasRunAsSheet;
 - (void) _detachSheetContextAnimateAndOrderOut;
 - (void) _beginSheetContext: (NSSheetContext *) context;
 - (void) _presentNextSheet;

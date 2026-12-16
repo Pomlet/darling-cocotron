@@ -1869,7 +1869,7 @@ static void installViewDump(void) {
 // "borderless window left over" and "miniaturized window" cases.
 static BOOL windowCountsAsApplicationWindow(NSWindow *window) {
     // Anything may post NSWindowWillCloseNotification; only windows count.
-    if (![window isKindOfClass: [NSWindow class]] || [window isKindOfClass: [NSPanel class]] || [window isSheet] ||
+    if (![window isKindOfClass: [NSWindow class]] || [window isKindOfClass: [NSPanel class]] || [window _isPresentedAsSheet] ||
         [window isKindOfClass: [NSToolTipWindow class]] ||
         [window isKindOfClass: NSClassFromString(@"NSMenuBarWindow")] ||
         [window isKindOfClass: NSClassFromString(@"NSWindowDragImageWindow")])
@@ -2675,36 +2675,35 @@ static BOOL isModalWindowOrItsSheet(NSWindow *window, NSWindow *modalWindow) {
         NSPoint origin = [sheet frame].origin;
         origin.x += windowCenter.x - sheetCenter.x;
         origin.y += windowCenter.y - sheetCenter.y;
+        [context saveWindowState];
+        [sheet _setHasRunAsSheet];
         [sheet setFrameOrigin: origin];
         [sheet _setSheetContext: context];
         [sheet setLevel: NSModalPanelWindowLevel];
         NSModalSession session = [self beginModalSessionForWindow: sheet];
         [context setModalSession: session];
 
-        while ([NSApp runModalSession: session] == NSRunContinuesResponse) {
+        NSModalResponse response;
+        while ((response = [NSApp runModalSession: session]) == NSRunContinuesResponse) {
             [[NSRunLoop currentRunLoop] runMode: NSModalPanelRunLoopMode
                                      beforeDate: [NSDate distantFuture]];
         }
         [self endModalSession: session];
+
+        // The panel ends like a sheet: off screen, in its own window state, then the delegate learns the response.
+        [sheet orderOut: nil];
+        [sheet _setSheetContext: nil];
+        [context restoreWindowState];
+        [context completeWithResponse: response];
     } else {
         [window _beginSheetContext: context];
     }
 }
 
 - (void) endSheet: (NSWindow *) sheet returnCode: (NSModalResponse) returnCode {
-    if ([[NSUserDefaults standardUserDefaults]
-                boolForKey: @"NSRunAllSheetsAsModalPanel"]) {
-        NSSheetContext *context = [sheet _sheetContext];
-        NSModalSession session = [context modalSession];
-        [session stopModalWithCode: NSRunStoppedResponse];
-
-        IMP function = [[context modalDelegate]
-                methodForSelector: [context didEndSelector]];
-        if (function != NULL) {
-            ((void(*)(id, SEL, id, NSModalResponse, void *))function)([context modalDelegate], [context didEndSelector], sheet,
-                     returnCode, [context contextInfo]);
-        }
-        [sheet _setSheetContext: nil];
+    NSModalSession session = [[sheet _sheetContext] modalSession];
+    if (session != nil) {
+        [session stopModalWithCode: returnCode];
     } else {
         NSInteger count = [_windows count];
 
