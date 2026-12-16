@@ -120,7 +120,11 @@ static void pressKey(NSWindow *panel, NSString *chars, NSString *plain, NSUInteg
                                      timestamp: 0 windowNumber: [panel windowNumber] context: nil
                                     characters: chars charactersIgnoringModifiers: plain
                                      isARepeat: NO keyCode: 0];
-    [panel sendEvent: event];
+    // Key equivalents reach the key window through the application, before any first responder.
+    if (flags & NSCommandKeyMask)
+        [NSApp sendEvent: event];
+    else
+        [panel sendEvent: event];
     spin(0.2);
 }
 

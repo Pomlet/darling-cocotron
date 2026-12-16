@@ -4865,27 +4865,26 @@ static const NSTimeInterval FullScreenConfirmationTimeout = 3.0;
     return NS_EXTRA(NSWindow, self)->_draggedTypes;
 }
 
+// A sheet hangs from the top of the content area, below the title bar, an in-window menu and the
+// toolbar, centred on the window, unless the delegate moves it
+// (https://developer.apple.com/documentation/appkit/nswindowdelegate/window(_:willpositionsheet:using:)).
+// The rect is in window coordinates; the sheet's top edge goes to its minimum y and its centre to its
+// middle.
 - (void) _setSheetOrigin {
     NSWindow *sheet = [NS_EXTRA(NSWindow, self)->_sheetContext sheet];
-    NSRect sheetFrame = [sheet frame];
     NSRect frame = [self frame];
+    NSView *content = [self contentView];
+    NSRect rect = NSMakeRect(0, NSHeight(frame), NSWidth(frame), 0);
 
-    NSPoint origin;
-    origin.y = frame.origin.y + (frame.size.height - sheetFrame.size.height);
-    origin.x = frame.origin.x +
-               floor((frame.size.width - sheetFrame.size.width) / 2);
+    if (content != nil)
+        rect.origin.y = NSMaxY([content convertRect: [content bounds] toView: nil]);
 
-    if ([self toolbar] != nil) {
-        if (NS_EXTRA(NSWindow, self)->_menuView != nil)
-            origin.y -= [NS_EXTRA(NSWindow, self)->_menuView frame].size.height;
+    if ([_delegate respondsToSelector: @selector(window:willPositionSheet:usingRect:)])
+        rect = [_delegate window: self willPositionSheet: sheet usingRect: rect];
 
-        origin.y -= [[[self toolbar] _view] frame].size.height;
-
-        // Depending on the final border types used on the toolbar and the
-        // sheets, the sheet placement sometimes looks better with a little
-        // "adjustment"....
-        origin.y++;
-    }
+    NSSize size = [sheet frame].size;
+    NSPoint origin = NSMakePoint(frame.origin.x + floor(NSMidX(rect) - size.width / 2),
+                                 frame.origin.y + NSMinY(rect) - size.height);
 
     [sheet setFrameOrigin: origin];
 }
