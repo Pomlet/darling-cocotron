@@ -96,7 +96,13 @@ CGColorRef CGColorCreateCopyWithAlpha(CGColorRef self, CGFloat a) {
     return (CGColorRef)O2ColorCreateCopyWithAlpha((O2ColorRef)self, a);
 }
 
+// QUIRK: a NULL color is equal to NULL and unequal to any color, and its alpha is 0, instead of crashing.
+// Not documented. Evidence: inference (tier 5); React Native's border drawing (RCTBorderColorsAreEqual,
+// RCTGetBorderImage) compares and reads the alpha of the colors of unset borders, which are NULL, and runs on
+// macOS. Unconfirmed by black-box observation. Test: tests/coregraphics-color-null.c
 bool CGColorEqualToColor(CGColorRef self, CGColorRef other) {
+    if (self == NULL || other == NULL)
+        return self == other;
     return O2ColorEqualToColor((O2ColorRef)self, (O2ColorRef)other);
 }
 
@@ -113,6 +119,9 @@ const CGFloat *CGColorGetComponents(CGColorRef self) {
 }
 
 CGFloat CGColorGetAlpha(CGColorRef self) {
+    // QUIRK: see CGColorEqualToColor
+    if (self == NULL)
+        return 0;
     return O2ColorGetAlpha((O2ColorRef)self);
 }
 
