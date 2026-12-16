@@ -14,7 +14,9 @@
 //   frame-subclass   a window whose frame view class (+frameViewClassForStyleMask:) starts the drag
 //                    itself from -mouseDown:, for a press where the content view finds nothing (moves)
 //   background       movableByWindowBackground, pressed on a transparent view (moves)
-// The program prints "READY" once the windows are shown, then "frame <name> <x> <y>" (Cocoa screen
+// The program prints "content-top <points>", how far below the top of the "titlebar" window its content
+// view starts (below an in-window menu strip, where one is shown; the title bar area is the top of the
+// content), "READY" once the windows are shown, then "frame <name> <x> <y>" (Cocoa screen
 // coordinates) whenever a window's origin changes, and "final <name> <x> <y>" before it exits after
 // <seconds> (the first argument, default 20).
 #import <AppKit/AppKit.h>
@@ -142,6 +144,8 @@ int main(int argc, char **argv) {
         for (NSWindow *w in [windows allValues])
             [w orderFront: nil];
         [NSApp activateIgnoringOtherApps: YES];
+        NSWindow *titlebar = windows[@"titlebar"];
+        printf("content-top %.0f\n", NSHeight([titlebar frame]) - NSMaxY([[titlebar contentView] frame]));
         printf("READY\n");
         fflush(stdout);
 

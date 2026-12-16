@@ -30,7 +30,9 @@ origin() { # print "x y" of the top left corner of the content of the window wit
     id=$(xdotool search --name "^$1\$" | head -1)
     [ -n "$id" ] || return 1
     eval "$(xdotool getwindowgeometry --shell "$id")"
-    echo $X $Y
+    set -- $(awk '$1 == "CONTENT" { print $2, $3; exit }' "$out")
+    # Whatever the window shows above its content is at the top
+    echo $((X + WIDTH - $1)) $((Y + HEIGHT - $2))
 }
 offset() { # offset <AT|GAP> <window> <item>: "x y" in the window, as the test printed it
     awk -v k="$1" -v w="$2" -v i="$3" '$1 == k && $2 == w && $3 == i { print $4, $5; exit }' "$out"
@@ -55,8 +57,9 @@ for spec in "on-item AT 2 item=2 op=on" "in-gap GAP 1 item=1 op=before"; do
     set -- $from; sx=$1 sy=$2
     set -- $to; tx=$1 ty=$2
     start=$(wc -l < "$out")
-    xdotool mousemove $sx $sy
-    sleep 0.3
+    # The first click on a window that is not key only activates it; the press below must not make it a double click
+    xdotool mousemove $sx $sy click 1
+    sleep 1
     xdotool mousedown 1
     sleep 0.3
     for i in 1 2 3 4 5 6 7 8 9 10; do
@@ -75,8 +78,10 @@ done
 
 # A drop from another X client
 start=$(wc -l < "$out")
-at=$(offset AT cv-target 5)
-XDND_TARGET=cv-target XDND_AT="${at/ /,}" XDND_URIS="file://$host_file"$'\r\n' "$work/driver" > "$work/driver.out" 2>&1
+# The driver takes the point from the top left corner of the X window
+set -- $(offset AT cv-target 5) $(origin cv-target)
+eval "$(xdotool getwindowgeometry --shell "$(xdotool search --name '^cv-target$' | head -1)")"
+XDND_TARGET=cv-target XDND_AT="$1,$(($2 + $4 - Y))" XDND_URIS="file://$host_file"$'\r\n' "$work/driver" > "$work/driver.out" 2>&1
 check "host: driver" "$(cat "$work/driver.out")" "OK"
 sleep 1
 lines=$(tail -n +$((start + 1)) "$out")

@@ -36,7 +36,7 @@ for spec in "plain none 17 16" "option alt 1 1"; do
     set -- $from; sx=$1 sy=$2
     set -- $to; tx=$1 ty=$2
     start=$(wc -l < "$out")
-    xdotool mousemove $sx $sy
+    xdotool mousemove $sx $sy click 1; sleep 0.5
     sleep 0.3
     xdotool mousedown 1
     sleep 0.3

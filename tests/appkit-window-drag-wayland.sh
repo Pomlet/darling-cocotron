@@ -50,7 +50,7 @@ sleep 0.5
 
 DX=80 DY=60
 status=0
-for spec in "perform-drag 150 100 yes" "not-movable 150 100 no" "titlebar 150 10 yes" \
+for spec in "perform-drag 150 100 yes" "not-movable 150 100 no" "titlebar 150 $(($(sed -n 's/^content-top //p' "$out") + 10)) yes" \
             "below-titlebar 150 60 no" "frame-subclass 150 40 yes" "background 150 100 yes"; do
     set -- $spec
     name=$1 px=$2 py=$3 moves=$4

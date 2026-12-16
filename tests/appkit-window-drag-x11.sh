@@ -21,7 +21,7 @@ sleep 2
 DX=80 DY=60
 status=0
 # name, press point in the window (from its top left corner), whether it should move
-for spec in "perform-drag 150 100 yes" "not-movable 150 100 no" "titlebar 150 10 yes" \
+for spec in "perform-drag 150 100 yes" "not-movable 150 100 no" "titlebar 150 $(($(sed -n 's/^content-top //p' "$out") + 10)) yes" \
             "below-titlebar 150 60 no" "frame-subclass 150 40 yes" "background 150 100 yes"; do
     set -- $spec
     name=$1 px=$2 py=$3 moves=$4
@@ -31,7 +31,7 @@ for spec in "perform-drag 150 100 yes" "not-movable 150 100 no" "titlebar 150 10
     x0=$X y0=$Y
     cocoa0=$(grep "^frame $name " "$out" | tail -1)
     x=$((x0 + px)) y=$((y0 + py))
-    xdotool mousemove $x $y
+    xdotool mousemove $x $y click 1; sleep 0.5
     sleep 0.3
     xdotool mousedown 1
     sleep 0.3
