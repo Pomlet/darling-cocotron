@@ -18,8 +18,10 @@ static int failures;
 @implementation AppSpecificView
 @end
 
-// Stands in for NSCustomView in an archive; the constraint it owns has the view itself as item.
-@interface CustomViewStandIn : NSObject <NSCoding>
+// Stands in for NSCustomView in an archive; the constraint it owns has the view itself as item. It is a
+// view because a constraint only relates views and layout guides; its own -encodeWithCoder: writes just
+// the custom view keys.
+@interface CustomViewStandIn : NSView
 @property(copy) NSString *viewClassName;
 @property BOOL withLayoutState;
 @end
@@ -38,7 +40,7 @@ static int failures;
             toItem:nil attribute:NSLayoutAttributeNotAnAttribute multiplier:1 constant:460];
     [coder encodeObject:@[width] forKey:@"NSViewConstraints"];
 }
-- (id)initWithCoder:(NSCoder *)coder { return [super init]; }
+- (id)initWithCoder:(NSCoder *)coder { return [super initWithFrame:NSZeroRect]; }
 @end
 
 static id decodeCustomView(NSString *className, BOOL withLayoutState) {
