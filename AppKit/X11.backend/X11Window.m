@@ -781,26 +781,31 @@ static NSData *makeWindowIcon(X11Display *display) {
                           force: NO];
 }
 
+// Only the client writes _NET_WM_STATE of a withdrawn window (EWMH); the window manager reads it at the next map.
+- (void) writeWithdrawnState: (BOOL) fullscreen {
+    long states[4];
+    int states_cnt = 0;
+    if (_skipTaskbar) {
+        states[states_cnt++] = (long) XInternAtom(_display, "_NET_WM_STATE_SKIP_TASKBAR", False);
+        states[states_cnt++] = (long) XInternAtom(_display, "_NET_WM_STATE_SKIP_PAGER", False);
+    }
+    if (_isModal) {
+        states[states_cnt++] =
+                (long) XInternAtom(_display, "_NET_WM_STATE_MODAL", False);
+    }
+    if (fullscreen) {
+        states[states_cnt++] = (long) XInternAtom(
+                _display, "_NET_WM_STATE_FULLSCREEN", False);
+    }
+    XChangeProperty(_display, _window,
+                    XInternAtom(_display, "_NET_WM_STATE", False), XA_ATOM,
+                    32, PropModeReplace, (const unsigned char *) states,
+                    states_cnt);
+}
+
 - (void) requestFullscreen: (BOOL) fullscreen force: (BOOL) force {
     if (!_mapped) {
-        long states[4];
-        int states_cnt = 0;
-        if (_skipTaskbar) {
-            states[states_cnt++] = (long) XInternAtom(_display, "_NET_WM_STATE_SKIP_TASKBAR", False);
-            states[states_cnt++] = (long) XInternAtom(_display, "_NET_WM_STATE_SKIP_PAGER", False);
-        }
-        if (_isModal) {
-            states[states_cnt++] =
-                    (long) XInternAtom(_display, "_NET_WM_STATE_MODAL", False);
-        }
-        if (fullscreen) {
-            states[states_cnt++] = (long) XInternAtom(
-                    _display, "_NET_WM_STATE_FULLSCREEN", False);
-        }
-        XChangeProperty(_display, _window,
-                        XInternAtom(_display, "_NET_WM_STATE", False), XA_ATOM,
-                        32, PropModeReplace, (const unsigned char *) states,
-                        states_cnt);
+        [self writeWithdrawnState: fullscreen];
     } else if (force || fullscreen != _fullscreenRequested) {
         X11FullscreenRequest(_display, _window, fullscreen);
     }
@@ -1557,8 +1562,10 @@ static const int X11ChromelessCornerRadius = 5;
     _miniaturizedKnown = NO;
     if (_menuWindow)
         [(X11Display *) [NSDisplay currentDisplay] menuWindowUnmapped: self];
-    // The window manager drops the fullscreen state of a withdrawn window.
+    // The window manager drops the fullscreen state of a withdrawn window. A state request sent just
+    // before the unmap, such as the modal state a sheet drops when it ends, can be dropped with it.
     _fullscreenRequested = NO;
+    [self writeWithdrawnState: NO];
     _fullscreenReported = NO;
     // A focus request still waiting for MapNotify is void once the window is
     // ordered out; otherwise a later non-key orderFront would take focus.
@@ -2098,8 +2105,10 @@ static BOOL X11WindowManagerSupports(Display *display, const char *name) {
 
 NSString *const X11WindowBackingDidFlushNotification = @"X11WindowBackingDidFlush";
 
+// A window in the parent chain, such as a window manager's frame, can be destroyed
+// while it is queried; X reports that as BadWindow or, for XGetGeometry, BadDrawable.
 static int ignoreBadWindow(Display *display, XErrorEvent *errorEvent) {
-    if (errorEvent->error_code == BadWindow)
+    if (errorEvent->error_code == BadWindow || errorEvent->error_code == BadDrawable)
         return 0;
     char buf[512];
     XGetErrorText(display, errorEvent->error_code, buf, 512);
@@ -2121,8 +2130,11 @@ static int ignoreBadWindow(Display *display, XErrorEvent *errorEvent) {
         // no parent (QueryTree reports None), which ends the walk; the depth is
         // bounded as well so that a parent cycle cannot hold the ConfigureNotify
         // path. A reparenting window manager makes the chain deeper.
+        // A window that vanished mid-walk leaves the position unknown: keep the old
+        // frame, the next ConfigureNotify brings the new one.
         for (int depth = 0; window && depth < 64; depth++) {
-            XGetGeometry(_display, window, &root, &x, &y, &w, &h, &b, &d);
+            if (!XGetGeometry(_display, window, &root, &x, &y, &w, &h, &b, &d))
+                return;
 
             // first iteration: save our own w, h
             if (window == _window)
@@ -2131,7 +2143,7 @@ static int ignoreBadWindow(Display *display, XErrorEvent *errorEvent) {
             rect.origin.y += y;
 
             if (!XQueryTree(_display, window, &root, &parent, &children, &nchild))
-                break;
+                return;
             if (children)
                 XFree(children);
             if (parent == window)
