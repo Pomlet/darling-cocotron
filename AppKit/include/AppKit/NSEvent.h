@@ -70,6 +70,10 @@ typedef NS_ENUM(NSUInteger, NSEventType) {
 
     NSEventTypeScrollWheel = 22,
 
+    NSEventTypeTabletPoint = 23,
+
+    NSEventTypeTabletProximity = 24,
+
     NSEventTypeOtherMouseDown = 25,
 
     NSEventTypeOtherMouseUp = 26,
@@ -91,6 +95,7 @@ typedef NS_ENUM(NSUInteger, NSEventType) {
 
     // A touch screen; see NSTouch.h.
     NSEventTypeDirectTouch = 37,
+    NSEventTypeChangeMode = 38,
 };
 
 // Names used before the modern spellings; plain constants, so Swift does not see them.
@@ -113,6 +118,8 @@ enum {
     NSPeriodic = 16,
     NSCursorUpdate = 17,
     NSScrollWheel = 22,
+    NSTabletPoint = 23,
+    NSTabletProximity = 24,
     NSOtherMouseDown = 25,
     NSOtherMouseUp = 26,
     NSOtherMouseDragged = 27,
@@ -141,6 +148,9 @@ typedef NS_OPTIONS(unsigned long long, NSEventMask) {
     NSEventMaskScrollWheel = 1ULL << NSEventTypeScrollWheel,
     NSEventMaskApplicationDefined = 1ULL << NSEventTypeApplicationDefined,
     NSEventMaskAppKitDefined = 1ULL << NSEventTypeAppKitDefined,
+    NSEventMaskSystemDefined = 1ULL << NSEventTypeSystemDefined,
+    NSEventMaskTabletPoint = 1ULL << NSEventTypeTabletPoint,
+    NSEventMaskTabletProximity = 1ULL << NSEventTypeTabletProximity,
     NSEventMaskOtherMouseDown = 1ULL << NSEventTypeOtherMouseDown,
     NSEventMaskOtherMouseUp = 1ULL << NSEventTypeOtherMouseUp,
     NSEventMaskOtherMouseDragged = 1ULL << NSEventTypeOtherMouseDragged,
@@ -153,6 +163,7 @@ typedef NS_OPTIONS(unsigned long long, NSEventMask) {
     NSEventMaskSmartMagnify = 1ULL << NSEventTypeSmartMagnify,
     NSEventMaskPressure = 1ULL << NSEventTypePressure,
     NSEventMaskDirectTouch = 1ULL << NSEventTypeDirectTouch,
+    NSEventMaskChangeMode = 1ULL << NSEventTypeChangeMode,
     NSEventMaskAny = NSUIntegerMax,
 };
 
@@ -174,6 +185,9 @@ static const NSEventMask NSCursorUpdateMask = NSEventMaskCursorUpdate;
 static const NSEventMask NSScrollWheelMask = NSEventMaskScrollWheel;
 static const NSEventMask NSApplicationDefinedMask = NSEventMaskApplicationDefined;
 static const NSEventMask NSAppKitDefinedMask = NSEventMaskAppKitDefined;
+static const NSEventMask NSSystemDefinedMask = NSEventMaskSystemDefined;
+static const NSEventMask NSTabletPointMask = NSEventMaskTabletPoint;
+static const NSEventMask NSTabletProximityMask = NSEventMaskTabletProximity;
 static const NSEventMask NSOtherMouseDownMask = NSEventMaskOtherMouseDown;
 static const NSEventMask NSOtherMouseUpMask = NSEventMaskOtherMouseUp;
 static const NSEventMask NSOtherMouseDraggedMask = NSEventMaskOtherMouseDragged;
