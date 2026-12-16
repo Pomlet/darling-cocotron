@@ -1126,6 +1126,38 @@ boolean_t CGDisplayIsCaptured(CGDirectDisplayID display) {
     }
 }
 
+// A captured display's drawing context is a bitmap of the current mode's pixel size that nothing shows,
+// like its framebuffer below. CoreGraphics owns it; it stays valid while the mode is unchanged.
+CGContextRef CGDisplayGetDrawingContext(CGDirectDisplayID display) {
+    if (!CGDisplayIsCaptured(display))
+        return NULL;
+
+    CGDisplayModeRef mode = CGDisplayCopyDisplayMode(display);
+    size_t width = CGDisplayModeGetPixelWidth(mode), height = CGDisplayModeGetPixelHeight(mode);
+    CGDisplayModeRelease(mode);
+    if (width == 0 || height == 0)
+        return NULL;
+
+    static NSMutableDictionary *contexts;
+    @synchronized(gDisplayStateLock) {
+        if (contexts == nil)
+            contexts = [NSMutableDictionary new];
+        CGContextRef context = (CGContextRef) [contexts objectForKey: @(display)];
+        if (context != NULL && CGBitmapContextGetWidth(context) == width && CGBitmapContextGetHeight(context) == height)
+            return context;
+
+        CGColorSpaceRef space = CGColorSpaceCreateDeviceRGB();
+        context = CGBitmapContextCreate(NULL, width, height, 8, 0, space,
+                                        kCGImageAlphaPremultipliedFirst | kCGBitmapByteOrder32Little);
+        CGColorSpaceRelease(space);
+        if (context == NULL)
+            return NULL;
+        // A caller may still draw into the previous mode's context.
+        [contexts setObject: (id) context forKey: @(display)];
+        return context;
+    }
+}
+
 #pragma mark - Framebuffer access and palettes
 
 // Displays here are windows or X screens, composited by the window system:

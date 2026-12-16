@@ -7,6 +7,7 @@
 #import <CoreGraphics/CoreGraphicsExport.h>
 #import <CoreGraphics/CGColorSpace.h>
 #import <CoreGraphics/CGImage.h>
+#import <CoreGraphics/CGContext.h>
 #import <mach/boolean.h>
 
 typedef uint32_t CGDirectDisplayID;
@@ -109,6 +110,7 @@ CGDisplayCurrentMode(CGDirectDisplayID display);
 COREGRAPHICS_EXPORT void CGDisplayModeRelease(CGDisplayModeRef mode);
 COREGRAPHICS_EXPORT CGDisplayModeRef CGDisplayModeRetain(CGDisplayModeRef mode);
 COREGRAPHICS_EXPORT boolean_t CGDisplayIsCaptured(CGDirectDisplayID display);
+COREGRAPHICS_EXPORT CGContextRef CGDisplayGetDrawingContext(CGDirectDisplayID display);
 COREGRAPHICS_EXPORT double CGDisplayModeGetRefreshRate(CGDisplayModeRef mode);
 COREGRAPHICS_EXPORT CGError CGDisplaySwitchToMode(CGDirectDisplayID display,
                                                   CFDictionaryRef mode);
