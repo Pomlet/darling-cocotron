@@ -441,6 +441,115 @@ O2Rect O2PathGetBoundingBox(O2PathRef self) {
     return result;
 }
 
+typedef struct {
+    O2Rect box;
+    BOOL started;
+    O2Point current, subpathStart;
+} O2PathTightBounds;
+
+static void tightBoundsInclude(O2PathTightBounds *bounds, O2Point point) {
+    if (!bounds->started) {
+        bounds->box = O2RectMake(point.x, point.y, 0, 0);
+        bounds->started = YES;
+        return;
+    }
+    O2Float minX = MIN(O2RectGetMinX(bounds->box), point.x), maxX = MAX(O2RectGetMaxX(bounds->box), point.x);
+    O2Float minY = MIN(O2RectGetMinY(bounds->box), point.y), maxY = MAX(O2RectGetMaxY(bounds->box), point.y);
+    bounds->box = O2RectMake(minX, minY, maxX - minX, maxY - minY);
+}
+
+static O2Point cubicPoint(const O2Point p[4], O2Float t) {
+    O2Float u = 1 - t, a = u * u * u, b = 3 * u * u * t, c = 3 * u * t * t, d = t * t * t;
+    return O2PointMake(a * p[0].x + b * p[1].x + c * p[2].x + d * p[3].x,
+                       a * p[0].y + b * p[1].y + c * p[2].y + d * p[3].y);
+}
+
+// Roots in (0, 1) of a t^2 + b t + c, the derivative of one coordinate of a curve.
+static int derivativeRoots(O2Float a, O2Float b, O2Float c, O2Float roots[2]) {
+    int count = 0;
+    O2Float candidates[2];
+    int candidateCount = 0;
+
+    if (fabs(a) < 1e-12) {
+        if (fabs(b) > 1e-12)
+            candidates[candidateCount++] = -c / b;
+    } else {
+        O2Float discriminant = b * b - 4 * a * c;
+        if (discriminant >= 0) {
+            O2Float root = sqrt(discriminant);
+            candidates[candidateCount++] = (-b + root) / (2 * a);
+            candidates[candidateCount++] = (-b - root) / (2 * a);
+        }
+    }
+    for (int i = 0; i < candidateCount; i++)
+        if (candidates[i] > 0 && candidates[i] < 1)
+            roots[count++] = candidates[i];
+    return count;
+}
+
+static void tightBoundsIncludeCubic(O2PathTightBounds *bounds, const O2Point p[4]) {
+    O2Float roots[2];
+    for (int axis = 0; axis < 2; axis++) {
+        O2Float p0 = axis ? p[0].y : p[0].x, p1 = axis ? p[1].y : p[1].x;
+        O2Float p2 = axis ? p[2].y : p[2].x, p3 = axis ? p[3].y : p[3].x;
+        int count = derivativeRoots(-p0 + 3 * p1 - 3 * p2 + p3, 2 * (p0 - 2 * p1 + p2), p1 - p0, roots);
+        for (int i = 0; i < count; i++)
+            tightBoundsInclude(bounds, cubicPoint(p, roots[i]));
+    }
+    tightBoundsInclude(bounds, p[3]);
+}
+
+static void tightBoundsApplier(void *info, const O2PathElement *element) {
+    O2PathTightBounds *bounds = info;
+
+    switch (element->type) {
+    case kO2PathElementMoveToPoint:
+        tightBoundsInclude(bounds, element->points[0]);
+        bounds->current = bounds->subpathStart = element->points[0];
+        break;
+
+    case kO2PathElementAddLineToPoint:
+        tightBoundsInclude(bounds, element->points[0]);
+        bounds->current = element->points[0];
+        break;
+
+    case kO2PathElementAddQuadCurveToPoint: {
+        // A quadratic is the cubic with control points two thirds of the way to its control point.
+        O2Point q = element->points[0], end = element->points[1];
+        O2Point cubic[4] = {
+            bounds->current,
+            O2PointMake(bounds->current.x + 2 * (q.x - bounds->current.x) / 3, bounds->current.y + 2 * (q.y - bounds->current.y) / 3),
+            O2PointMake(end.x + 2 * (q.x - end.x) / 3, end.y + 2 * (q.y - end.y) / 3),
+            end,
+        };
+        tightBoundsIncludeCubic(bounds, cubic);
+        bounds->current = end;
+        break;
+    }
+
+    case kO2PathElementAddCurveToPoint: {
+        O2Point cubic[4] = {bounds->current, element->points[0], element->points[1], element->points[2]};
+        tightBoundsIncludeCubic(bounds, cubic);
+        bounds->current = element->points[2];
+        break;
+    }
+
+    case kO2PathElementCloseSubpath:
+        bounds->current = bounds->subpathStart;
+        break;
+    }
+}
+
+// The box of the points on the path itself, without the control points of its curves.
+O2Rect O2PathGetPathBoundingBox(O2PathRef self) {
+    if (self->_numberOfPoints == 0)
+        return O2RectZero;
+
+    O2PathTightBounds bounds = {O2RectZero, NO, O2PointZero, O2PointZero};
+    O2PathApply(self, &bounds, tightBoundsApplier);
+    return bounds.box;
+}
+
 void O2PathApply(O2PathRef self, void *info, O2PathApplierFunction function) {
     size_t i, pointIndex = 0;
     O2PathElement element;
