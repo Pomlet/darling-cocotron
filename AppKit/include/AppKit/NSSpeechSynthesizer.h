@@ -30,6 +30,7 @@ APPKIT_EXPORT NSVoiceGenderName const NSVoiceGenderMale;
 typedef NSString *NSVoiceAttributeKey NS_STRING_ENUM;
 
 APPKIT_EXPORT NSVoiceAttributeKey const NSVoiceName;
+APPKIT_EXPORT NSVoiceAttributeKey const NSVoiceIdentifier;
 APPKIT_EXPORT NSVoiceAttributeKey const NSVoiceGender;
 APPKIT_EXPORT NSVoiceAttributeKey const NSVoiceDemoText;
 APPKIT_EXPORT NSVoiceAttributeKey const NSVoiceLocaleIdentifier;
@@ -39,19 +40,72 @@ typedef NSString *NSSpeechPropertyKey NS_STRING_ENUM;
 APPKIT_EXPORT NSSpeechPropertyKey const NSSpeechRateProperty;
 APPKIT_EXPORT NSSpeechPropertyKey const NSSpeechPitchBaseProperty;
 APPKIT_EXPORT NSSpeechPropertyKey const NSSpeechVolumeProperty;
+APPKIT_EXPORT NSSpeechPropertyKey const NSSpeechCharacterModeProperty;
+APPKIT_EXPORT NSSpeechPropertyKey const NSSpeechStatusProperty;
+APPKIT_EXPORT NSString *const NSSpeechStatusOutputPaused;
+APPKIT_EXPORT NSString *const NSSpeechModeLiteral;
+APPKIT_EXPORT NSString *const NSSpeechModeNormal;
 
-@class NSArray, NSDictionary;
+typedef NSString *NSSpeechSynthesizerVoiceName NS_STRING_ENUM;
 
+typedef NS_ENUM(NSUInteger, NSSpeechBoundary) {
+    NSSpeechImmediateBoundary = 0,
+    NSSpeechWordBoundary,
+    NSSpeechSentenceBoundary
+};
+
+@class NSArray, NSDictionary, NSError, NSURL;
+@protocol NSSpeechSynthesizerDelegate;
+
+// Legacy ABI instance size: Apple's 8 bytes, one private pointer (see AppKitIvarLayout.h).
 @interface NSSpeechSynthesizer : NSObject {
-    NS_LEGACY_IVAR_PAD(_NSSpeechSynthesizerReserved, 4)
+    NS_EXTRA_IVARS_BEGIN(NSSpeechSynthesizer)
+        NSSpeechSynthesizerVoiceName _voice;
+        id _delegate;
+        float _rate;
+        float _volume;
+        BOOL _speaking;
+        BOOL _paused;
+        BOOL _usesFeedbackWindow;
+        NSUInteger _generation;
+    NS_EXTRA_IVARS_END(NSSpeechSynthesizer)
 }
-+ (NSArray<NSString *> *) availableVoices;
-+ (NSString *) defaultVoice;
-+ (NSDictionary<NSVoiceAttributeKey, id> *) attributesForVoice: (NSString *) voice;
+
++ (NSArray<NSSpeechSynthesizerVoiceName> *) availableVoices;
++ (NSSpeechSynthesizerVoiceName) defaultVoice;
++ (NSDictionary<NSVoiceAttributeKey, id> *) attributesForVoice: (NSSpeechSynthesizerVoiceName) voice;
++ (BOOL) isAnyApplicationSpeaking;
+
+- (instancetype) initWithVoice: (NSSpeechSynthesizerVoiceName) voice;
+
+@property(assign) id<NSSpeechSynthesizerDelegate> delegate;
+@property(readonly, getter=isSpeaking) BOOL speaking;
+@property float rate;
+@property float volume;
+@property BOOL usesFeedbackWindow;
+
+- (NSSpeechSynthesizerVoiceName) voice;
+- (BOOL) setVoice: (NSSpeechSynthesizerVoiceName) voice;
+
+- (BOOL) startSpeakingString: (NSString *) string;
+- (BOOL) startSpeakingString: (NSString *) string toURL: (NSURL *) url;
+- (void) stopSpeaking;
+- (void) stopSpeakingAtBoundary: (NSSpeechBoundary) boundary;
+- (void) pauseSpeakingAtBoundary: (NSSpeechBoundary) boundary;
+- (void) continueSpeaking;
+
+- (void) addSpeechDictionary: (NSDictionary<NSString *, id> *) speechDictionary;
+- (NSString *) phonemesFromText: (NSString *) text;
+- (id) objectForProperty: (NSSpeechPropertyKey) property error: (NSError **) error;
+- (BOOL) setObject: (id) object forProperty: (NSSpeechPropertyKey) property error: (NSError **) error;
 @end
 
 @protocol NSSpeechSynthesizerDelegate <NSObject>
-
-// TODO
-
+@optional
+- (void) speechSynthesizer: (NSSpeechSynthesizer *) sender didFinishSpeaking: (BOOL) finishedSpeaking;
+- (void) speechSynthesizer: (NSSpeechSynthesizer *) sender willSpeakWord: (NSRange) characterRange ofString: (NSString *) string;
+- (void) speechSynthesizer: (NSSpeechSynthesizer *) sender willSpeakPhoneme: (short) phonemeOpcode;
+- (void) speechSynthesizer: (NSSpeechSynthesizer *) sender didEncounterErrorAtIndex: (NSUInteger) characterIndex
+                  ofString: (NSString *) string message: (NSString *) message;
+- (void) speechSynthesizer: (NSSpeechSynthesizer *) sender didEncounterSyncMessage: (NSString *) message;
 @end
