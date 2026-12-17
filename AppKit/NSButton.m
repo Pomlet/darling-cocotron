@@ -347,7 +347,7 @@ static BOOL overrides(Class class, Class base, SEL selector) {
 }
 
 - (void) getPeriodicDelay: (float *) delay interval: (float *) interval {
-    NSUnimplementedMethod();
+    [_cell getPeriodicDelay: delay interval: interval];
 }
 
 - (void) setTransparent: (BOOL) value {
@@ -519,12 +519,13 @@ static BOOL overrides(Class class, Class base, SEL selector) {
     [self setNeedsDisplay: YES];
 }
 
+// macOS has no mnemonics, so the string is the title as NSTextField takes it
 - (void) setTitleWithMnemonic: (NSString *) value {
-    NSUnimplementedMethod();
+    [self setTitle: value];
 }
 
 - (void) setPeriodicDelay: (float) delay interval: (float) interval {
-    NSUnimplementedMethod();
+    [_cell setPeriodicDelay: delay interval: interval];
 }
 
 - (void) highlight: (BOOL) value {
