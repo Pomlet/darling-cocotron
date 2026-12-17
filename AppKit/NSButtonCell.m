@@ -1765,21 +1765,19 @@ static BOOL overridesRect(NSButtonCell *cell, SEL selector)
         break;
 
     case NSImageBelow:
-        imageOrigin.y = frame.origin.y;
-        titleRect.origin.y += imageSize.height;
-        imageOrigin.y = MAX(frame.origin.y, imageOrigin.y);
-        titleRect.origin.y =
-                MIN(frame.origin.y + frame.size.height - titleRect.size.height,
-                    titleRect.origin.y);
-        break;
-
     case NSImageAbove:
-        imageOrigin.y = frame.origin.y + (frame.size.height - imageSize.height);
-        titleRect.origin.y -= imageSize.height;
-        imageOrigin.y =
-                MIN(frame.origin.y + frame.size.height - imageSize.height,
-                    imageOrigin.y);
-        titleRect.origin.y = MAX(frame.origin.y, titleRect.origin.y);
+        // Above and below are on screen, so in a flipped control view the image above has the smaller y.
+        if ((imagePosition == NSImageAbove) == [controlView isFlipped]) {
+            imageOrigin.y = frame.origin.y;
+            titleRect.origin.y += imageSize.height;
+            titleRect.origin.y =
+                    MIN(frame.origin.y + frame.size.height - titleRect.size.height,
+                        titleRect.origin.y);
+        } else {
+            imageOrigin.y = frame.origin.y + (frame.size.height - imageSize.height);
+            titleRect.origin.y -= imageSize.height;
+            titleRect.origin.y = MAX(frame.origin.y, titleRect.origin.y);
+        }
         break;
 
     case NSImageOverlaps:
