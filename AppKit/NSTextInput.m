@@ -113,6 +113,11 @@ BOOL DarlingInterpretKeyEvent(id client, NSEvent *event, BOOL textInputContextRu
     return NO;
 }
 
+// Defined with the backend input method support below.
+@interface NSTextInputContext (CompositionSelection)
+- (void) setCompositionSelection: (NSRange) range;
+@end
+
 @implementation NSTextInputContext
 
 + (NSTextInputContext *) currentInputContext {
@@ -171,10 +176,11 @@ static BOOL hidesCursorAccessories;
     [self notifyDisplayOfCandidateRectChange];
 }
 
-// Without an input method, the only marked text is the client's own.
+// Tells the input method, not the client, to drop its composition: clients
+// call this from their own -unmarkText. The backends cannot reset an input
+// method yet, so only the context's composition state is dropped.
 - (void) discardMarkedText {
-    if ([_client respondsToSelector: @selector(unmarkText)])
-        [_client unmarkText];
+    [self setCompositionSelection: NSMakeRange(0, 0)];
 }
 
 - (BOOL) handleEvent: (NSEvent *) event {
