@@ -152,6 +152,34 @@ void _NSAccessibilityLegacySetAttributeValue(id element, NSString *attribute, id
         [element setAccessibilityValue: value];
 }
 
+id _NSAccessibilityFocusedUIElement(id element) {
+    id focused = nil;
+
+    // Focus runs from the application through its key window to that window's first
+    // responder.
+    if ([element isKindOfClass: [NSApplication class]])
+        focused = [element keyWindow];
+    else if ([element isKindOfClass: [NSWindow class]]) {
+        NSResponder *responder = [element firstResponder];
+
+        if (responder != element && [responder isKindOfClass: [NSView class]])
+            focused = responder;
+    }
+    if (focused != nil && focused != element)
+        return [focused accessibilityFocusedUIElement];
+    return NSAccessibilityUnignoredAncestor(element);
+}
+
+id _NSAccessibilityHitTest(id element, NSPoint point) {
+    for (id child in [[element accessibilityChildren] reverseObjectEnumerator]) {
+        if ([child respondsToSelector: @selector(accessibilityFrame)] &&
+            [child respondsToSelector: @selector(accessibilityHitTest:)] &&
+            NSPointInRect(point, [child accessibilityFrame]))
+            return [child accessibilityHitTest: point];
+    }
+    return NSAccessibilityUnignoredAncestor(element);
+}
+
 // The children of a view: its shown subviews, each ignored one replaced by its own
 // unignored children.
 static NSArray *viewChildren(NSView *view) {

@@ -39,6 +39,10 @@ __attribute__((visibility("hidden"))) NSString *_NSAccessibilityDefaultDocument(
 // subclass overriding either kind is seen by both.
 __attribute__((visibility("hidden"))) NSArray *_NSAccessibilityLegacyAttributeNames(void);
 __attribute__((visibility("hidden"))) id _NSAccessibilityLegacyAttributeValue(id element, NSString *attribute);
+// The deepest unignored element under the element that has the keyboard focus, or that
+// contains a point in screen coordinates.
+__attribute__((visibility("hidden"))) id _NSAccessibilityFocusedUIElement(id element);
+__attribute__((visibility("hidden"))) id _NSAccessibilityHitTest(id element, NSPoint point);
 __attribute__((visibility("hidden"))) void _NSAccessibilityLegacySetAttributeValue(id element, NSString *attribute, id value);
 
 // Keys for properties without an attribute constant of their own.
@@ -232,6 +236,12 @@ __attribute__((visibility("hidden"))) void _NSAccessibilityLegacySetAttributeVal
     ACCESSIBILITY_STORED_OBJECT(NSString *, accessibilityPlaceholderValue,                          \
                                 setAccessibilityPlaceholderValue:,                                  \
                                 NSAccessibilityPlaceholderValueAttribute)                           \
+    - (id) accessibilityFocusedUIElement {                                                          \
+        return _NSAccessibilityFocusedUIElement(self);                                              \
+    }                                                                                               \
+    - (id) accessibilityHitTest: (NSPoint) point {                                                  \
+        return _NSAccessibilityHitTest(self, point);                                                \
+    }                                                                                               \
     - (NSString *) accessibilityDocument {                                                          \
         id value;                                                                                   \
         if (_NSAccessibilityStoredValue(self, NSAccessibilityDocumentAttribute, &value))            \

@@ -68,6 +68,10 @@
 @property(getter = isAccessibilityRequired) BOOL accessibilityRequired;
 @property(getter = isAccessibilityExpanded) BOOL accessibilityExpanded;
 @property(copy) NSArray *accessibilityChildren;
+// The deepest unignored descendant with the keyboard focus, and the one that contains a
+// point in screen coordinates.
+@property(readonly, assign) id accessibilityFocusedUIElement;
+- (id) accessibilityHitTest: (NSPoint) point;
 @property(copy) NSArray *accessibilitySelectedChildren;
 @property(copy) NSArray *accessibilityVisibleChildren;
 @property(copy) NSArray *accessibilityContents;
