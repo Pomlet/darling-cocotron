@@ -177,8 +177,9 @@ static void evaluate(void *info, CGFloat const *input, CGFloat *output) {
     CGFunctionRef function = CGFunctionCreate(
             self, 1, NULL, _numberOfComponents, NULL, &callbacks);
     CGColorSpaceRef colorSpace = [_colorSpace CGColorSpace];
-    CGShadingRef shading = CGShadingCreateAxial(colorSpace, startingPoint,
-                                                endingPoint, function, NO, NO);
+    CGShadingRef shading = CGShadingCreateAxial(colorSpace, startingPoint, endingPoint, function,
+                                                (options & NSGradientDrawsBeforeStartingLocation) != 0,
+                                                (options & NSGradientDrawsAfterEndingLocation) != 0);
 
     CGContextDrawShading(context, shading);
 
@@ -192,7 +193,18 @@ static void evaluate(void *info, CGFloat const *input, CGFloat *output) {
                  radius: (CGFloat) endRadius
                 options: (NSGradientDrawingOptions) options
 {
-    NSUnimplementedMethod();
+    CGContextRef context = [[NSGraphicsContext currentContext] graphicsPort];
+    CGFunctionCallbacks callbacks = {0, evaluate, NULL};
+    CGFunctionRef function = CGFunctionCreate(self, 1, NULL, _numberOfComponents, NULL, &callbacks);
+    CGShadingRef shading = CGShadingCreateRadial([_colorSpace CGColorSpace], startCenter, startRadius, endCenter,
+                                                 endRadius, function,
+                                                 (options & NSGradientDrawsBeforeStartingLocation) != 0,
+                                                 (options & NSGradientDrawsAfterEndingLocation) != 0);
+
+    CGContextDrawShading(context, shading);
+
+    CGFunctionRelease(function);
+    CGShadingRelease(shading);
 }
 
 - (void) drawInRect: (NSRect) rect angle: (CGFloat) angle {
@@ -252,14 +264,31 @@ static void evaluate(void *info, CGFloat const *input, CGFloat *output) {
     [NSGraphicsContext restoreGraphicsState];
 }
 
+// From a point at the centre of rect to the smallest circle covering rect around the centre moved by relative
+// (-1 to 1 across each half of rect)
+- (void) _drawRadialInRect: (NSRect) rect relativeCenterPosition: (NSPoint) relative {
+    NSPoint start = NSMakePoint(NSMidX(rect), NSMidY(rect));
+    NSPoint end = NSMakePoint(start.x + relative.x * NSWidth(rect) / 2, start.y + relative.y * NSHeight(rect) / 2);
+    CGFloat dx = MAX(fabs(end.x - NSMinX(rect)), fabs(end.x - NSMaxX(rect)));
+    CGFloat dy = MAX(fabs(end.y - NSMinY(rect)), fabs(end.y - NSMaxY(rect)));
+
+    [self drawFromCenter: start radius: 0 toCenter: end radius: hypot(dx, dy) options: 0];
+}
+
 - (void) drawInRect: (NSRect) rect relativeCenterPosition: (NSPoint) center {
-    NSUnimplementedMethod();
+    [NSGraphicsContext saveGraphicsState];
+    NSRectClip(rect);
+    [self _drawRadialInRect: rect relativeCenterPosition: center];
+    [NSGraphicsContext restoreGraphicsState];
 }
 
 - (void) drawInBezierPath: (NSBezierPath *) path
         relativeCenterPosition: (NSPoint) center
 {
-    NSUnimplementedMethod();
+    [NSGraphicsContext saveGraphicsState];
+    [path addClip];
+    [self _drawRadialInRect: [path bounds] relativeCenterPosition: center];
+    [NSGraphicsContext restoreGraphicsState];
 }
 
 - (NSColorSpace *) colorSpace {
