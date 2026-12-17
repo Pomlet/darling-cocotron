@@ -24,6 +24,19 @@
 
 @interface NSPressGestureRecognizer : NSGestureRecognizer <NSCoding> {
     NS_LEGACY_IVAR_PAD(_NSPressGestureRecognizerReserved, 36)
+    NS_EXTRA_IVARS_BEGIN(NSPressGestureRecognizer)
+        NSTimeInterval _minimumPressDuration;
+        CGFloat _allowableMovement;
+        NSUInteger _buttonMask;
+        NSInteger _requiredTouches;
+        BOOL _tracking;
+        NSInteger _trackingButton;
+        NSPoint _trackingPoint;
+        NSTimeInterval _trackingTime;
+    NS_EXTRA_IVARS_END(NSPressGestureRecognizer)
 }
-
+@property NSTimeInterval minimumPressDuration;
+@property CGFloat allowableMovement;
+@property NSUInteger buttonMask;
+@property NSInteger numberOfTouchesRequired;
 @end
