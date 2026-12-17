@@ -160,6 +160,7 @@ CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE SOFTWARE. */
     [[NSNotificationCenter defaultCenter] removeObserver: self];
     [_backgroundColor release];
     [_docView release];
+    [_documentCursor release];
     NS_EXTRA_FREE(NSClipView, self);
     [super dealloc];
 }
@@ -220,7 +221,13 @@ CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE SOFTWARE. */
     value = [value retain];
     [_documentCursor release];
     _documentCursor = value;
-    NSUnimplementedMethod();
+    [_window invalidateCursorRectsForView: self];
+}
+
+// Rebuilt by the window on every frame, bounds or cursor change, so the rect follows scrolling and resizing
+- (void) resetCursorRects {
+    if (_documentCursor != nil)
+        [self addCursorRect: [self visibleRect] cursor: _documentCursor];
 }
 
 - (void) setDocumentView: (NSView *) view {

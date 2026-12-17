@@ -574,11 +574,13 @@ static NSMutableArray *_cursorStack = nil;
 }
 
 - (void) mouseEntered: (NSEvent *) event {
-    NSUnimplementedMethod();
+    if ([self isSetOnMouseEntered])
+        [self set];
 }
 
 - (void) mouseExited: (NSEvent *) event {
-    NSUnimplementedMethod();
+    if ([self isSetOnMouseExited])
+        [self set];
 }
 
 - (void) pop {
