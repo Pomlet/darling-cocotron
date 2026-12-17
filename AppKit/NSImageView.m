@@ -164,6 +164,19 @@ static char contentTintColorKey;
     return [_cell isEditable];
 }
 
+// QUIRK: a click on an image view the user cannot edit goes up the responder chain, so a container such as a
+// collection view or table row under the image sees it; the image view neither tracks it nor sends its action.
+// Not documented. Evidence: inference (tier 5): image views fill collection view items and table cells, and clicks
+// on them select those items in common applications and Apple's Exhibition sample.
+// Test: appkit-imageview-click-forwarding (quirk).
+- (void) mouseDown: (NSEvent *) event {
+    if (![self isEditable]) {
+        [[self nextResponder] mouseDown: event];
+        return;
+    }
+    [super mouseDown: event];
+}
+
 - (void) setAllowsCutCopyPaste: (BOOL) allow {
     if (allow != NO)
         NSUnimplementedMethod();
