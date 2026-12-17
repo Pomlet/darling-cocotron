@@ -17,6 +17,7 @@ COPYRIGHT HOLDERS BE LIABLE FOR ANY CLAIM, DAMAGES OR OTHER LIABILITY, WHETHER
 IN AN ACTION OF CONTRACT, TORT OR OTHERWISE, ARISING FROM, OUT OF OR IN
 CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE SOFTWARE. */
 
+#import <Onyx2D/O2Context.h>
 #import <Onyx2D/O2Exceptions.h>
 #import <Onyx2D/O2MutablePath.h>
 #import <Onyx2D/O2Path.h>
@@ -556,7 +557,7 @@ O2PathRef O2PathCreateCopyByStrokingPath(O2PathRef self,
 {
 #ifdef FREETYPE_PRESENT
     if (self == nil || !isfinite(width) || width <= 0 ||
-        !isfinite(miterLimit) || miterLimit < 1 || miterLimit >= 32768 ||
+        isnan(miterLimit) ||
         cap < 0 || cap > 2 || join < 0 || join > 2)
         return nil;
     if (transform != NULL &&
@@ -576,7 +577,10 @@ O2PathRef O2PathCreateCopyByStrokingPath(O2PathRef self,
             return nil;
         extent = fmax(extent, fmax(fabs(x), fabs(y)));
     }
-    extent += radius * miterLimit;
+    // A miter is never shorter than the line width, so limits below one bevel every join. Limits beyond 16.16 fixed
+    // point only change joins sharper than a hundredth of a degree. Other joins ignore the limit.
+    miterLimit = fmin(fmax(miterLimit, 1), 32767);
+    extent += radius * (join == kO2LineJoinMiter ? miterLimit : 1);
     if (!isfinite(extent))
         return nil;
     // FreeType arithmetic assumes signed32 bits, even when FT_Long is wider. Large paths, such as ones in EMUs, scale

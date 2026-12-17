@@ -59,6 +59,15 @@ int main(void) {
     }
     copy = stroke(corner, kCGLineCapButt, kCGLineJoinMiter, 1);
     CHECK(copy && !inside(copy, 11.2, -1.2)); CGPathRelease(copy);
+    // The limit bounds the ratio of miter length to line width, which is never below one: smaller limits bevel.
+    copy = stroke(corner, kCGLineCapButt, kCGLineJoinMiter, 0);
+    CHECK(copy && !inside(copy, 11.2, -1.2) && inside(copy, 10, -1)); CGPathRelease(copy);
+    copy = stroke(corner, kCGLineCapButt, kCGLineJoinMiter, INFINITY);
+    CHECK(copy && inside(copy, 11.5, -1.5)); CGPathRelease(copy);
+    copy = stroke(corner, kCGLineCapButt, kCGLineJoinRound, 0);
+    CHECK(copy && inside(copy, 11.2, -1.2) && !inside(copy, 11.5, -1.5)); CGPathRelease(copy);
+    copy = stroke(corner, kCGLineCapButt, kCGLineJoinRound, 1e9);
+    CHECK(copy && inside(copy, 11.2, -1.2) && !inside(copy, 11.5, -1.5)); CGPathRelease(copy);
     CGPathRelease(corner);
     CGMutablePathRef rectangle = CGPathCreateMutable();
     CGPathAddRect(rectangle, NULL, CGRectMake(0, 0, 10, 10));
@@ -139,7 +148,7 @@ int main(void) {
     CHECK(CGPathCreateCopyByStrokingPath(line, NULL, 0, 0, 0, 10) == NULL);
     CHECK(CGPathCreateCopyByStrokingPath(line, NULL, NAN, 0, 0, 10) == NULL);
     CHECK(stroke(line, -1, 0, 10) == NULL && stroke(line, 0, 3, 10) == NULL);
-    CHECK(stroke(line, 0, 0, .5) == NULL && stroke(line, 0, 0, nextafter(32768, 0)) == NULL);
+    CHECK(stroke(line, 0, 0, NAN) == NULL);
     CHECK(CGPathCreateCopyByStrokingPath(line, NULL, .000001, 0, 0, 10) == NULL);
     transform.a = DBL_MAX;
     CHECK(CGPathCreateCopyByStrokingPath(line, &transform, 4, 0, 0, 10) == NULL);
