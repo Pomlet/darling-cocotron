@@ -4440,7 +4440,18 @@ static void displayViewsAbove(NSView *view, NSRect rect) {
         displayViewsAbove(opaque, rect);
 }
 
+// The views whose display is in progress on this thread. Displaying one of them again from its own drawing, as
+// -displayIfNeeded or -display called from -updateLayer or -drawRect: does, draws nothing: the view counts as
+// clean while it draws, so that what it marks for display while drawing is drawn by the next display pass.
+// Test: tests/appkit/DisplayDuringDraw.m.
+static __thread CFMutableSetRef viewsBeingDisplayed;
+
 - (void) displayRectIgnoringOpacity: (NSRect) rect {
+    if (viewsBeingDisplayed == NULL)
+        viewsBeingDisplayed = CFSetCreateMutable(NULL, 0, NULL);
+    if (CFSetContainsValue(viewsBeingDisplayed, self))
+        return;
+
     NSObject *previousPass = maskDisplayPass;
     NSView *previousExpected = maskDisplayExpectedReceiver;
     BOOL ownsPass = previousPass == nil || previousExpected != self;
@@ -4448,9 +4459,11 @@ static void displayViewsAbove(NSView *view, NSRect rect) {
     maskDisplayExpectedReceiver = nil;
     if (ownsPass)
         maskDisplayPass = [[NSObject alloc] init];
+    CFSetAddValue(viewsBeingDisplayed, self);
     @try {
         [self _displayRectIgnoringOpacityInMaskPass: rect];
     } @finally {
+        CFSetRemoveValue(viewsBeingDisplayed, self);
         if (ownsPass)
             [maskDisplayPass release];
         maskDisplayPass = previousPass;
