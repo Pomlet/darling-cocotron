@@ -18,6 +18,7 @@ IN AN ACTION OF CONTRACT, TORT OR OTHERWISE, ARISING FROM, OUT OF OR IN
 CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE SOFTWARE. */
 
 #import <AppKit/NSButtonCell.h>
+#import <AppKit/NSComboBox.h>
 #import <AppKit/NSComboBoxCell.h>
 #import <AppKit/NSComboBoxWindow.h>
 #import <AppKit/NSGraphicsStyle.h>
@@ -195,8 +196,45 @@ CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE SOFTWARE. */
     _numberOfVisibleItems = value;
 }
 
+// With usesDataSource the items come from an NSComboBoxCellDataSource, or from the NSComboBoxDataSource of the combo
+// box showing the cell, which -[NSComboBox setDataSource:] hands to its cell.
+- (NSInteger) _dataSourceItemCount {
+    NSComboBox *box = (NSComboBox *) [self controlView];
+
+    if ([_dataSource respondsToSelector: @selector(numberOfItemsInComboBoxCell:)])
+        return [_dataSource numberOfItemsInComboBoxCell: self];
+    if ([box isKindOfClass: [NSComboBox class]] && [_dataSource respondsToSelector: @selector(numberOfItemsInComboBox:)])
+        return [_dataSource numberOfItemsInComboBox: box];
+    return 0;
+}
+
+- (id) _dataSourceItemAtIndex: (NSInteger) index {
+    NSComboBox *box = (NSComboBox *) [self controlView];
+
+    if ([_dataSource respondsToSelector: @selector(comboBoxCell:objectValueForItemAtIndex:)])
+        return [_dataSource comboBoxCell: self objectValueForItemAtIndex: index];
+    if ([box isKindOfClass: [NSComboBox class]] &&
+        [_dataSource respondsToSelector: @selector(comboBox:objectValueForItemAtIndex:)])
+        return [_dataSource comboBox: box objectValueForItemAtIndex: index];
+    return nil;
+}
+
+// The items the pop-up list shows
+- (NSArray *) _listItems {
+    if (!_usesDataSource)
+        return _objectValues;
+
+    NSInteger count = [self _dataSourceItemCount];
+    NSMutableArray *items = [NSMutableArray arrayWithCapacity: count];
+    for (NSInteger i = 0; i < count; i++) {
+        id item = [self _dataSourceItemAtIndex: i];
+        [items addObject: item ? item : @""];
+    }
+    return items;
+}
+
 - (NSInteger) numberOfItems {
-    return [_objectValues count];
+    return _usesDataSource ? [self _dataSourceItemCount] : [_objectValues count];
 }
 
 - (NSArray *) objectValues {
@@ -242,7 +280,7 @@ CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE SOFTWARE. */
 }
 
 - (NSInteger) indexOfSelectedItem {
-    NSInteger index = [_objectValues indexOfObject: [self objectValue]];
+    NSInteger index = [[self _listItems] indexOfObject: [self objectValue]];
     return (index != NSNotFound) ? index : -1;
 }
 
@@ -258,10 +296,12 @@ CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE SOFTWARE. */
 }
 
 - (void) selectItemAtIndex: (NSInteger) index {
-    if (index < 0 || index >= [_objectValues count])
+    NSArray *items = [self _listItems];
+
+    if (index < 0 || index >= [items count])
         return;
 
-    [self setObjectValue: [_objectValues objectAtIndex: index]];
+    [self setObjectValue: [items objectAtIndex: index]];
 }
 
 - (void) selectItemWithObjectValue: value {
@@ -286,30 +326,36 @@ CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE SOFTWARE. */
     NSUnimplementedMethod();
 }
 
+// The pop-up list asks for its items each time it opens, so only the cell needs redrawing.
 - (void) noteNumberOfItemsChanged {
-    NSUnimplementedMethod();
+    [(NSControl *) [self controlView] updateCell: self];
 }
 
 - (void) reloadData {
-    NSUnimplementedMethod();
+    [(NSControl *) [self controlView] updateCell: self];
 }
 
 - (NSString *) completedString: (NSString *) string {
-    NSInteger i, count = [_objectValues count];
+    NSArray *items = [self _listItems];
+    NSInteger i, count = [items count];
 
-    if (_usesDataSource == YES) // not supported yet, well...
-        if ([_dataSource respondsToSelector: @selector(comboBoxCell:
-                                                     completedString:)] == YES)
+    if (_usesDataSource) {
+        NSComboBox *box = (NSComboBox *) [self controlView];
+
+        if ([_dataSource respondsToSelector: @selector(comboBoxCell:completedString:)])
             return [_dataSource comboBoxCell: self completedString: string];
+        if ([box isKindOfClass: [NSComboBox class]] && [_dataSource respondsToSelector: @selector(comboBox:completedString:)])
+            return [_dataSource comboBox: box completedString: string];
+    }
 
     for (i = 0; i < count; ++i) {
         NSString *stringValue;
 
         //        NSLog(@"checking %@",  [_objectValues objectAtIndex:i]);
-        if ([[_objectValues objectAtIndex: i] isKindOfClass: [NSString class]])
-            stringValue = [_objectValues objectAtIndex: i];
+        if ([[items objectAtIndex: i] isKindOfClass: [NSString class]])
+            stringValue = [items objectAtIndex: i];
         else
-            stringValue = [[_objectValues objectAtIndex: i] stringValue];
+            stringValue = [[items objectAtIndex: i] stringValue];
 
         if ([stringValue hasPrefix: string])
             return stringValue;
@@ -365,10 +411,10 @@ CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE SOFTWARE. */
     NSSize size = [self _frameSizeForListAndDrawing];
     NSPoint check = [controlView convertPoint: [event locationInWindow]
                                      fromView: nil];
-    NSUInteger selectedIndex =
-            [_objectValues indexOfObject: [self objectValue]];
+    NSArray *items = [self _listItems];
+    NSUInteger selectedIndex = [items indexOfObject: [self objectValue]];
 
-    if ([_objectValues count] == 0)
+    if ([items count] == 0)
         return NO;
 
     if ([self isEditable] && !NSMouseInRect(check, [self buttonRectForBounds: cellFrame],
@@ -382,7 +428,7 @@ CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE SOFTWARE. */
 
     window = [[NSComboBoxWindow alloc] initWithFrame: (NSRect){origin, size}];
 
-    [window setObjectArray: _objectValues];
+    [window setObjectArray: items];
     [window setSelectedIndex: selectedIndex];
     if ([self font] != nil)
         [window setFont: [self font]];
@@ -395,8 +441,8 @@ CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE SOFTWARE. */
     [window close]; // release when closed=YES
     _buttonPressed = NO;
 
-    if (selectedIndex != NSNotFound && selectedIndex < [_objectValues count]) {
-        id object = [_objectValues objectAtIndex: selectedIndex];
+    if (selectedIndex != NSNotFound && selectedIndex < [items count]) {
+        id object = [items objectAtIndex: selectedIndex];
         [self setObjectValue: object];
         [nc postNotificationName: NSComboBoxSelectionDidChangeNotification object: controlView];
 
