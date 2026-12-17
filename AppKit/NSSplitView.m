@@ -466,6 +466,60 @@ static const char preferredLengthKey;
 // 46 and 45 points with the thick divider, 50 and 49 with the thin one.
 // Test: appkit-split-view-proportional.m (test_quirk_rounding,
 // test_quirk_hidden_subviews)
+// The delegate may keep subviews at their size while the frame-based split view resizes; the others share the rest in
+// proportion to their lengths. Returns the length of every visible arranged subview, or nil when the delegate keeps
+// none, all, or more than fits (then every subview resizes, as the documentation allows to avoid an invalid layout).
+// Test: appkit-split-view-delegate-sizing.m
+- (NSArray *) _lengthsKeepingSubviewsForTotal: (CGFloat) total {
+    id delegate = NS_EXTRA(NSSplitView, self)->_delegate;
+
+    if (![delegate respondsToSelector: @selector(splitView:shouldAdjustSizeOfSubview:)])
+        return nil;
+
+    BOOL vertical = [self isVertical];
+    NSMutableArray *visible = [NSMutableArray array];
+    NSMutableIndexSet *kept = [NSMutableIndexSet indexSet];
+    CGFloat keptLength = 0, flexibleLength = 0;
+
+    for (NSView *subview in [self _arrangedList]) {
+        if ([self isSubviewCollapsed: subview])
+            continue;
+        CGFloat length = MAX(0, vertical ? NSWidth([subview frame]) : NSHeight([subview frame]));
+
+        if (![delegate splitView: self shouldAdjustSizeOfSubview: subview]) {
+            [kept addIndex: [visible count]];
+            keptLength += length;
+        } else
+            flexibleLength += length;
+        [visible addObject: subview];
+    }
+    if ([kept count] == 0 || [kept count] == [visible count] || keptLength > total)
+        return nil;
+
+    NSMutableArray *lengths = [NSMutableArray array];
+    NSUInteger i, flexibleCount = [visible count] - [kept count], flexibleIndex = 0;
+    CGFloat space = total - keptLength, sum = 0, end = 0;
+
+    for (i = 0; i < [visible count]; i++) {
+        NSView *subview = [visible objectAtIndex: i];
+        CGFloat length = MAX(0, vertical ? NSWidth([subview frame]) : NSHeight([subview frame]));
+
+        if (![kept containsIndex: i]) {
+            CGFloat newEnd;
+
+            ++flexibleIndex;
+            sum += flexibleLength > 0 ? length : 1;
+            newEnd = flexibleIndex == flexibleCount
+                             ? space
+                             : floor(sum * space / (flexibleLength > 0 ? flexibleLength : flexibleCount) + 0.5);
+            length = MAX(0, newEnd - end);
+            end = newEnd;
+        }
+        [lengths addObject: [NSNumber numberWithDouble: length]];
+    }
+    return lengths;
+}
+
 - (void) _adjustSubviewLengths {
     BOOL vertical = [self isVertical];
     NSArray *arranged = [self _arrangedList];
@@ -488,6 +542,8 @@ static const char preferredLengthKey;
 
     CGFloat space = MAX(0, (vertical ? NSWidth(bounds) : NSHeight(bounds)) - thickness * (count - 1));
     NSArray *held = total > 0 ? [self _lengthsByHoldingPriorityForTotal: space] : nil;
+    if (held == nil && total > 0 && [self translatesAutoresizingMaskIntoConstraints])
+        held = [self _lengthsKeepingSubviewsForTotal: space];
     NSUInteger visibleIndex = 0;
     NSUInteger sharing = visibleCount > 2 ? visibleCount - 2 : visibleCount;
     CGFloat sum = 0, end = 0, position = start;
@@ -907,13 +963,35 @@ static const char arrangedConstraintsKey;
     }
 }
 
+// Where the mouse grabs a divider: the drawn rectangle, or what the delegate makes of it
+- (NSRect) _effectiveRectOfDividerAtIndex: (NSUInteger) index {
+    id delegate = NS_EXTRA(NSSplitView, self)->_delegate;
+    NSRect drawn = [self dividerRectAtIndex: index];
+
+    if ([delegate respondsToSelector: @selector(splitView:effectiveRect:forDrawnRect:ofDividerAtIndex:)])
+        return [delegate splitView: self effectiveRect: drawn forDrawnRect: drawn ofDividerAtIndex: index];
+    return drawn;
+}
+
+// A delegate may add a second place to grab the divider, such as a handle in a subview
+- (NSRect) _additionalEffectiveRectOfDividerAtIndex: (NSUInteger) index {
+    id delegate = NS_EXTRA(NSSplitView, self)->_delegate;
+
+    if ([delegate respondsToSelector: @selector(splitView:additionalEffectiveRectOfDividerAtIndex:)])
+        return [delegate splitView: self additionalEffectiveRectOfDividerAtIndex: index];
+    return NSZeroRect;
+}
+
 - (NSUInteger) dividerIndexAtPoint: (NSPoint) point {
     int i, count = [[self _arrangedList] count];
 
     for (i = 0; i < count - 1; i++) {
-        NSRect rect = [self dividerRectAtIndex: i];
+        if (NSMouseInRect(point, [self _effectiveRectOfDividerAtIndex: i], [self isFlipped]))
+            return i;
 
-        if (NSMouseInRect(point, rect, [self isFlipped]))
+        NSRect additional = [self _additionalEffectiveRectOfDividerAtIndex: i];
+
+        if (!NSIsEmptyRect(additional) && NSMouseInRect(point, additional, [self isFlipped]))
             return i;
     }
 
@@ -981,7 +1059,11 @@ static CGFloat constrainTo(CGFloat value, CGFloat min, CGFloat max) {
         cursor = [NSCursor resizeUpDownCursor];
 
     for (i = 0; i < count - 1; i++) {
-        NSRect rect = [self dividerRectAtIndex: i];
+        NSRect rect = [self _effectiveRectOfDividerAtIndex: i];
+        NSRect additional = [self _additionalEffectiveRectOfDividerAtIndex: i];
+
+        if (!NSIsEmptyRect(additional))
+            [self addCursorRect: additional cursor: cursor];
 
         // FIX
         // The cursor is activated one pixel past NSMaxY(rect) if we don't do
