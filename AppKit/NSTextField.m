@@ -618,13 +618,13 @@ NS_EXTRA_DEALLOC(NSTextField)
 
     NSFormatter *formatter = [[self selectedCell] formatter];
     BOOL acceptsString = YES;
+    id objectValue = [text string];
     if (formatter) {
         // Ask the formatter if the string is valid
         // If it's not, then we'll present an error and refuse the end of the
         // editing
 
         NSString *string = [text string];
-        id objectValue;
         NSError *error = nil;
         if ([formatter isKindOfClass: [NSNumberFormatter class]]) {
             NSNumberFormatter *numberFormatter =
@@ -660,6 +660,9 @@ NS_EXTRA_DEALLOC(NSTextField)
             [self presentError: error];
         }
     }
+    // The delegate may still reject the value, which keeps the field editing
+    if (acceptsString && [_delegate respondsToSelector: @selector(control:isValidObject:)])
+        acceptsString = [_delegate control: self isValidObject: objectValue];
     return acceptsString;
 }
 
