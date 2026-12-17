@@ -118,6 +118,8 @@ typedef enum {
 + (null_unspecified NSFont *) fontWithDescriptor: (null_unspecified NSFontDescriptor *) descriptor
                            size: (CGFloat) size
                   textTransform: (null_unspecified NSAffineTransform *) transform;
++ (nullable NSFont *) fontWithDescriptor: (NSFontDescriptor *) descriptor
+                           textTransform: (nullable NSAffineTransform *) transform;
 
 + (null_unspecified NSArray *) preferredFontNames;
 + (NSFont *) preferredFontForTextStyle: (NSFontTextStyle) style

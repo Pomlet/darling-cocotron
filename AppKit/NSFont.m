@@ -616,8 +616,16 @@ static CGFloat sizeOrDefault(CGFloat size, CGFloat defaultSize) {
                            size: (CGFloat) size
                   textTransform: (NSAffineTransform *) transform
 {
-    NSUnimplementedMethod();
-    return 0;
+    // Fonts carry a size, not a full matrix (see +fontWithName:matrix:), so a transform takes the place of size and
+    // contributes its scale
+    if (transform != nil)
+        size = [transform transformStruct].m11;
+
+    return [self fontWithDescriptor: descriptor size: size];
+}
+
++ (NSFont *) fontWithDescriptor: (NSFontDescriptor *) descriptor textTransform: (NSAffineTransform *) transform {
+    return [self fontWithDescriptor: descriptor size: 0 textTransform: transform];
 }
 
 - copyWithZone: (NSZone *) zone {
@@ -863,8 +871,11 @@ static const CGFloat NSFontDefaultScreenIntegerAdvancementsLimit = 16;
 }
 
 - (NSRect) boundingRectForGlyph: (NSGlyph) glyph {
-    NSUnimplementedMethod();
-    return NSMakeRect(0, 0, 0, 0);
+    CGGlyph cgGlyph = glyph;
+    CGRect rect = CGRectZero;
+
+    CTFontGetBoundingRectsForGlyphs(NS_EXTRA(NSFont, self)->_ctFont, kCTFontOrientationDefault, &cgGlyph, &rect, 1);
+    return rect;
 }
 
 - (NSMultibyteGlyphPacking) glyphPacking {
@@ -875,9 +886,13 @@ static const CGFloat NSFontDefaultScreenIntegerAdvancementsLimit = 16;
     return CTFontGetGlyphCount(NS_EXTRA(NSFont, self)->_ctFont);
 }
 
+// -1 when the font has no glyph of that name; glyph 0 is .notdef
 - (NSGlyph) glyphWithName: (NSString *) name {
-    NSUnimplementedMethod();
-    return 0;
+    CGGlyph glyph = name == nil ? 0 : CTFontGetGlyphWithName(NS_EXTRA(NSFont, self)->_ctFont, (CFStringRef) name);
+
+    if (glyph == 0 && ![name isEqualToString: @".notdef"])
+        return (NSGlyph) -1;
+    return glyph;
 }
 
 - (BOOL) glyphIsEncoded: (NSGlyph) glyph {
@@ -1062,7 +1077,8 @@ static const CGFloat NSFontDefaultScreenIntegerAdvancementsLimit = 16;
                 forGlyphs: (const NSGlyph *) glyphs
                     count: (NSUInteger) count
 {
-    NSUnimplementedMethod();
+    for (NSUInteger i = 0; i < count; i++)
+        rects[i] = [self boundingRectForGlyph: glyphs[i]];
 }
 
 - (NSUInteger) getGlyphs: (NSGlyph *) glyphs

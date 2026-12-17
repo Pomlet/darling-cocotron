@@ -220,8 +220,13 @@ CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE SOFTWARE. */
     return 0;
 }
 
+// As NSFont: -1 when the font has no glyph of that name; glyph 0 is .notdef
 - (NSUInteger) glyphWithName: (NSString *) name {
-    return name == nil ? 0 : CTFontGetGlyphWithName((CTFontRef) self, (CFStringRef) name);
+    CGGlyph glyph = name == nil ? 0 : CTFontGetGlyphWithName((CTFontRef) self, (CFStringRef) name);
+
+    if (glyph == 0 && ![name isEqualToString: @".notdef"])
+        return (NSUInteger) -1;
+    return glyph;
 }
 
 - (BOOL) glyphIsEncoded: (NSUInteger) glyph {
