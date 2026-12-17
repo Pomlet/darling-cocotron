@@ -200,6 +200,13 @@ NS_EXTRA_SYNTHESIZE_RETAIN(NSMenu, appearance, _appearance, NSAppearance *, appe
     // Only a window system that keeps the menu on screen knows where the window is.
     if (screen != nil && ![[NSDisplay currentDisplay] keepsPopUpWindowsOnScreen]) {
         NSRect visible = [screen visibleFrame];
+        // The delegate may confine the menu to a smaller area; a zero rectangle leaves the screen's
+        if ([[self delegate] respondsToSelector: @selector(confinementRectForMenu:onScreen:)]) {
+            NSRect confinement = [[self delegate] confinementRectForMenu: self onScreen: screen];
+
+            if (!NSEqualRects(confinement, NSZeroRect))
+                visible = confinement;
+        }
 
         if (NSMaxX(frame) > NSMaxX(visible))
             frame.origin.x = NSMaxX(visible) - frame.size.width;
