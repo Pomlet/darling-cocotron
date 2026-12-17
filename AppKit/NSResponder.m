@@ -54,6 +54,7 @@ CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE SOFTWARE. */
     if (NS_EXTRA_ALLOCATED(NSResponder, self)) {
         [NS_EXTRA(NSResponder, self)->_touchBar release];
         [NS_EXTRA(NSResponder, self)->_userActivity release];
+        [NS_EXTRA(NSResponder, self)->_responderMenu release];
     }
     [super dealloc];
 }
@@ -79,8 +80,9 @@ CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE SOFTWARE. */
 }
 
 - (NSMenu *) menu {
-    NSInvalidAbstractInvocation();
-    return nil;
+    if (!NS_EXTRA_ALLOCATED(NSResponder, self))
+        return nil;
+    return NS_EXTRA(NSResponder, self)->_responderMenu;
 }
 
 - (NSUndoManager *) undoManager {
@@ -92,7 +94,9 @@ CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE SOFTWARE. */
 }
 
 - (void) setMenu: (NSMenu *) menu {
-    NSInvalidAbstractInvocation();
+    menu = [menu retain];
+    [NS_EXTRA(NSResponder, self)->_responderMenu release];
+    NS_EXTRA(NSResponder, self)->_responderMenu = menu;
 }
 
 - validRequestorForSendType: (NSString *) sendType

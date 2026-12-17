@@ -35,6 +35,7 @@ NS_ASSUME_NONNULL_BEGIN
     NS_EXTRA_IVARS_BEGIN(NSResponder)
         NSTouchBar *_touchBar;
         NSUserActivity *_userActivity;
+        NSMenu *_responderMenu;
     NS_SIDE_IVARS_END(NSResponder)
 }
 
