@@ -218,8 +218,18 @@ void CTRunDraw(CTRunRef run, CGContextRef context, CFRange range)
             CGContextSetRGBFillColor(context, 0, 0, 0, 1);
     }
 
-    CTFontDrawGlyphs(font, CTRunGetGlyphsPtr(run) + range.location,
-                     positions, (size_t)range.length, context);
+    // Glyphs of line separators take part in layout but are not drawn.
+    const CGGlyph *glyphs = CTRunGetGlyphsPtr(run) + range.location;
+    CFDataRef hiddenData = CFDictionaryGetValue(KTCoreTextObjectDictionary(run), KTRunHiddenGlyphsKey);
+    const UInt8 *hidden = hiddenData ? CFDataGetBytePtr(hiddenData) + range.location : NULL;
+    CFIndex start = 0;
+    for (CFIndex index = 0; index <= range.length; ++index) {
+        if (index < range.length && (hidden == NULL || !hidden[index]))
+            continue;
+        if (index > start)
+            CTFontDrawGlyphs(font, glyphs + start, positions + start, (size_t)(index - start), context);
+        start = index + 1;
+    }
     if (useRunColor)
         CGContextRestoreGState(context);
     free(positions);

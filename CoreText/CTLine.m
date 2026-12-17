@@ -72,6 +72,35 @@ const CFStringRef KTRunWidthKey = CFSTR("KTRunWidth");
 const CFStringRef KTRunAscentKey = CFSTR("KTRunAscent");
 const CFStringRef KTRunDescentKey = CFSTR("KTRunDescent");
 const CFStringRef KTRunLeadingKey = CFSTR("KTRunLeading");
+const CFStringRef KTRunHiddenGlyphsKey = CFSTR("KTRunHiddenGlyphs");
+
+// Line and paragraph separators end a line; they keep their glyph and advance but leave no mark.
+static bool isLineSeparator(UniChar character)
+{
+    return (character >= 0x0A && character <= 0x0D) || character == 0x85 ||
+           character == 0x2028 || character == 0x2029;
+}
+
+// Records which glyphs of the run stand for line separators; characters[i] is the source of glyph i.
+static void setHiddenGlyphs(CFMutableDictionaryRef run, const UniChar *characters, CFIndex glyphCount)
+{
+    UInt8 *hidden = NULL;
+    for (CFIndex index = 0; index < glyphCount; ++index) {
+        if (!isLineSeparator(characters[index]))
+            continue;
+        if (hidden == NULL && (hidden = calloc((size_t)glyphCount, 1)) == NULL)
+            return;
+        hidden[index] = 1;
+    }
+    if (hidden == NULL)
+        return;
+    CFDataRef data = CFDataCreate(kCFAllocatorDefault, hidden, glyphCount);
+    free(hidden);
+    if (data == NULL)
+        return;
+    CFDictionarySetValue(run, KTRunHiddenGlyphsKey, data);
+    CFRelease(data);
+}
 
 CFIndex KTCoreTextDictionaryGetIndex(CFDictionaryRef dictionary,
                                     CFStringRef key)
@@ -212,6 +241,7 @@ static CFDictionaryRef createRun(CFAttributedStringRef attributedString,
     KTCoreTextDictionarySetIndex(run, KTRunRangeLocationKey, range.location);
     KTCoreTextDictionarySetIndex(run, KTRunRangeLengthKey, range.length);
     KTCoreTextDictionarySetIndex(run, KTRunGlyphCountKey, range.length);
+    setHiddenGlyphs(run, characters, range.length);
     KTCoreTextDictionarySetFloat(run, KTRunWidthKey, runWidth);
     KTCoreTextDictionarySetFloat(run, KTRunAscentKey, CTFontGetAscent(font));
     KTCoreTextDictionarySetFloat(run, KTRunDescentKey, CTFontGetDescent(font));
@@ -235,11 +265,12 @@ static CTFontRef fontForAttributes(CFDictionaryRef attributes)
     return font;
 }
 
-static bool rangeNeedsClusterRuns(CFAttributedStringRef attributedString,
-                                  CFRange range, CTFontRef font)
+// The length of the leading part of range that the font maps one character to one glyph; the rest starts with a
+// composed character sequence or a character the font has no glyph for.
+static CFIndex simpleRunLength(CFAttributedStringRef attributedString, CFRange range, CTFontRef font)
 {
     if (font == NULL || range.length <= 0)
-        return false;
+        return range.length;
 
     size_t count = (size_t)range.length;
     UniChar *characters = calloc(count, sizeof(*characters));
@@ -247,25 +278,22 @@ static bool rangeNeedsClusterRuns(CFAttributedStringRef attributedString,
     if (characters == NULL || glyphs == NULL) {
         free(characters);
         free(glyphs);
-        return false;
+        return range.length;
     }
 
     CFStringRef string = CFAttributedStringGetString(attributedString);
     CFStringGetCharacters(string, range, characters);
     CTFontGetGlyphsForCharacters(font, characters, glyphs, range.length);
-    bool needed = false;
-    for (CFIndex index = 0; index < range.length; ++index) {
-        CFIndex characterIndex = range.location + index;
-        CFRange cluster = CFStringGetRangeOfComposedCharactersAtIndex(
-                string, characterIndex);
-        if (glyphs[index] == 0 || cluster.length > 1) {
-            needed = true;
+    CFIndex length = 0;
+    while (length < range.length) {
+        CFRange cluster = CFStringGetRangeOfComposedCharactersAtIndex(string, range.location + length);
+        if (glyphs[length] == 0 || cluster.length > 1)
             break;
-        }
+        ++length;
     }
     free(characters);
     free(glyphs);
-    return needed;
+    return length;
 }
 
 static CFDictionaryRef createClusterRun(
@@ -326,11 +354,13 @@ static CFDictionaryRef createClusterRun(
     for (CFIndex index = 0; index < characterCount; ++index) {
         glyphs[glyphCount] = mappedGlyphs[index];
         indices[glyphCount] = sourceRange.location;
+        // Compacted to one character per glyph for setHiddenGlyphs.
+        UniChar character = characters[index];
         if (characters[index] >= 0xD800 && characters[index] <= 0xDBFF &&
             index + 1 < characterCount && characters[index + 1] >= 0xDC00 &&
             characters[index + 1] <= 0xDFFF)
             ++index;
-        ++glyphCount;
+        characters[glyphCount++] = character;
     }
 
     CTFontGetAdvancesForGlyphs(selectedFont, kCTFontOrientationDefault,
@@ -377,6 +407,7 @@ static CFDictionaryRef createClusterRun(
     KTCoreTextDictionarySetIndex(run, KTRunRangeLengthKey,
                                  sourceRange.length);
     KTCoreTextDictionarySetIndex(run, KTRunGlyphCountKey, glyphCount);
+    setHiddenGlyphs(run, characters, glyphCount);
     KTCoreTextDictionarySetFloat(run, KTRunWidthKey, runWidth);
     KTCoreTextDictionarySetFloat(run, KTRunAscentKey,
                                  CTFontGetAscent(selectedFont));
@@ -493,28 +524,24 @@ CTLineRef KTCoreTextCreateLineWithRange(CFAttributedStringRef attrString, CFRang
         CFDictionaryRef attributes = CFAttributedStringGetAttributes(
                 copy, range.location, NULL);
         CTFontRef font = fontForAttributes(attributes);
-        if (rangeNeedsClusterRuns(copy, range, font)) {
-            CFStringRef string = CFAttributedStringGetString(copy);
-            CFIndex rangeEnd = range.location + range.length;
-            CFIndex clusterCursor = range.location;
-            while (clusterCursor < rangeEnd) {
-                CFRange cluster = CFStringGetRangeOfComposedCharactersAtIndex(
-                        string, clusterCursor);
-                cluster = clippedStringRange(cluster, clusterCursor, rangeEnd);
-                if (cluster.length <= 0)
-                    goto failed;
-                if (!appendRun(runs, createClusterRun(copy, attributes, cluster,
-                                                  font, &width),
-                          &ascent, &descent, &leading))
-                    goto failed;
-                clusterCursor = cluster.location + cluster.length;
-            }
-        } else {
-            if (!appendRun(runs, createRun(copy, range, &width), &ascent,
-                      &descent, &leading))
+        // Text the font covers stays in one run, so kerning applies across it; other clusters get a run each.
+        CFIndex simple = simpleRunLength(copy, range, font);
+        if (simple > 0) {
+            if (!appendRun(runs, createRun(copy, CFRangeMake(range.location, simple), &width), &ascent,
+                           &descent, &leading))
                 goto failed;
+            cursor = range.location + simple;
+            continue;
         }
-        cursor = range.location + range.length;
+
+        CFRange cluster = CFStringGetRangeOfComposedCharactersAtIndex(CFAttributedStringGetString(copy), cursor);
+        cluster = clippedStringRange(cluster, cursor, range.location + range.length);
+        if (cluster.length <= 0)
+            goto failed;
+        if (!appendRun(runs, createClusterRun(copy, attributes, cluster, font, &width), &ascent, &descent,
+                       &leading))
+            goto failed;
+        cursor = cluster.location + cluster.length;
     }
 
     CTLineRef result = createLineObject(copy, stringRange, runs, width, ascent,

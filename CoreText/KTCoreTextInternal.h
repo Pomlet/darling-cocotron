@@ -29,6 +29,8 @@ extern const CFStringRef KTRunWidthKey;
 extern const CFStringRef KTRunAscentKey;
 extern const CFStringRef KTRunDescentKey;
 extern const CFStringRef KTRunLeadingKey;
+// One byte per glyph, nonzero for glyphs that are laid out but not drawn; absent when every glyph is drawn.
+extern const CFStringRef KTRunHiddenGlyphsKey;
 
 // The pair kerning adjustment in points between two glyphs of a font, to be added to the advance of the first.
 CGFloat KTFontGetPairKerning(CTFontRef font, CGGlyph first, CGGlyph second);
