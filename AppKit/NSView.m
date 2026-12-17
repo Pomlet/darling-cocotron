@@ -5923,6 +5923,8 @@ static id anchorForView(NSView *view, Class anchorClass, NSLayoutAttribute attri
         return NS_EXTRA(NSView, self)->_appearance;
     if (_superview != nil)
         return [_superview effectiveAppearance];
+    if (_window != nil)
+        return [_window effectiveAppearance];
     return [NSAppearance currentAppearance];
 }
 
