@@ -97,7 +97,7 @@ typedef NS_ENUM(NSUInteger, NSTabViewBorderType) {
 - (void) setDelegate: (null_unspecified id) delegate;
 
 - (NSInteger) numberOfTabViewItems;
-- (NSArray<__kindof NSTabViewItem *> *) tabViewItems;
+@property(readonly, copy) NSArray<__kindof NSTabViewItem *> *tabViewItems;
 - (NSTabViewItem *) tabViewItemAtIndex: (NSInteger) index;
 - (nullable NSTabViewItem *) tabViewItemAtPoint: (NSPoint) point;
 - (NSInteger) indexOfTabViewItem: (NSTabViewItem *) item;

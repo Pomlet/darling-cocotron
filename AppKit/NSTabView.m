@@ -107,6 +107,7 @@ static NSTabViewType NSTabViewTypeForPositionAndBorder(NSTabViewType current, NS
 - initWithCoder: (NSCoder *) coder {
     // The class version is asked before the superclass part is decoded.
     NSInteger version = [coder allowsKeyedCoding] ? 0 : [coder versionForClassName: @"NSTabView"];
+    NSArray *archivedItems = nil;
 
     [super initWithCoder: coder];
 
@@ -114,8 +115,9 @@ static NSTabViewType NSTabViewTypeForPositionAndBorder(NSTabViewType current, NS
         NSKeyedUnarchiver *keyed = (NSKeyedUnarchiver *) coder;
         unsigned flags = [keyed decodeIntForKey: @"NSTvFlags"];
 
-        _items = [[NSMutableArray alloc]
-                initWithArray: [keyed decodeObjectForKey: @"NSTabViewItems"]];
+        archivedItems = [keyed decodeObjectForKey: @"NSTabViewItems"];
+        _items = [[NSMutableArray alloc] init];
+        // Set first, so that adding the archived items does not select one of them.
         _selectedItem = [keyed decodeObjectForKey: @"NSSelectedTabViewItem"];
         _allowsTruncatedLabels =
                 [keyed decodeBoolForKey: @"NSAllowTruncatedLabels"];
@@ -160,6 +162,14 @@ static NSTabViewType NSTabViewTypeForPositionAndBorder(NSTabViewType current, NS
     // The archive carries the tab view type only; the position and the border type follow from it.
     _position = NSTabViewDefaultPosition(_type);
     NS_EXTRA(NSTabView, self)->_borderType = NSTabViewDefaultBorderType(_type);
+
+    // QUIRK: the items of a keyed archive are added with -addTabViewItem:, so a subclass that
+    // overrides it sees them. Not documented. Evidence: inference (tier 5); tab view subclasses
+    // that start observing each item in -addTabViewItem: and stop in -removeTabViewItem:
+    // remove the items of their nib on macOS without a key-value observing exception.
+    // Test: tests/appkit-tabview-archived-items-added.m
+    for (NSTabViewItem *item in archivedItems)
+        [self addTabViewItem: item];
 
     return self;
 }
@@ -408,7 +418,8 @@ static const CGFloat NSTabViewBoxBottomInset = 10;
 }
 
 - (NSArray *) tabViewItems {
-    return _items;
+    // A copy, as the property is declared copy: callers may remove items while enumerating it.
+    return [[_items copy] autorelease];
 }
 
 - (NSTabViewItem *) tabViewItemAtIndex: (NSInteger) index {
