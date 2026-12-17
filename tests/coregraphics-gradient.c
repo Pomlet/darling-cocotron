@@ -187,6 +187,13 @@ int main(void)
     checkPixel(pixels, 95, 0, 0, 0, 0, "radial outside the end radius is transparent");
     free(pixels);
 
+    // An end circle off the start point still paints from the start point itself, without extend.
+    context = makeContext(&pixels);
+    CGContextDrawRadialGradient(context, two, CGPointMake(50, 5), 0, CGPointMake(80, 5), 200, 0);
+    CGContextRelease(context);
+    checkPixel(pixels, 50, 255, 0, 0, 255, "off-centre radial is red at its start point");
+    free(pixels);
+
     // The colour-array constructor converts CGColors.
     CGColorSpaceRef rgb = CGColorSpaceCreateDeviceRGB();
     CGColorRef red = CGColorCreate(rgb, redBlue);

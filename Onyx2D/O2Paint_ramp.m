@@ -261,11 +261,12 @@ O2argb32f O2PaintColorRamp(O2Paint_ramp *self, O2Float gradient, O2Float rho,
                         // the first and the last stop, which doesn't look good)
     O2Float gmax = gradient + rho * 0.5f;
 
-    if (gmin < 0.0f && !self->_extendStart) {
+    // Outside the shading's extent only where the sample itself is, not where the filter around it reaches
+    if (gradient < 0.0f && !self->_extendStart) {
         *skip = 1;
         return c;
     }
-    if (gmax > 1.0f && !self->_extendEnd) {
+    if (gradient > 1.0f && !self->_extendEnd) {
         *skip = 1;
         return c;
     }
