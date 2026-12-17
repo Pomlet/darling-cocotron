@@ -332,7 +332,16 @@ static CGFloat sizeOrDefault(CGFloat size, CGFloat defaultSize) {
                   fallbackName: @"San Francisco"];
 }
 
+// The fonts +setUserFont: and +setUserFixedPitchFont: chose for this process. They are not saved: the defaults keys
+// macOS keeps them under are not documented.
+static NSFont *userFont, *userFixedPitchFont;
+
 + (NSFont *) userFontOfSize: (CGFloat) size {
+    @synchronized ([NSFont class]) {
+        if (userFont != nil)
+            return [NSFont fontWithName: [userFont fontName] size: sizeOrDefault(size, [userFont pointSize])];
+    }
+
     return [NSFont fontWithName: [O2Font postscriptNameForDisplayName:
                                                  @"San Francisco"]
                            size: sizeOrDefault(size, 12.0)];
@@ -344,17 +353,30 @@ static CGFloat sizeOrDefault(CGFloat size, CGFloat defaultSize) {
 // (tier 2), probe mac-probes/aqua-metric-followups.m of the research notes.
 // Test: appkit-font-default-sizes.m (test_quirk_user_fonts)
 + (NSFont *) userFixedPitchFontOfSize: (CGFloat) size {
+    @synchronized ([NSFont class]) {
+        if (userFixedPitchFont != nil)
+            return [NSFont fontWithName: [userFixedPitchFont fontName]
+                                   size: sizeOrDefault(size, [userFixedPitchFont pointSize])];
+    }
+
     return [NSFont
             fontWithName: [O2Font postscriptNameForDisplayName: @"Courier New"]
                     size: sizeOrDefault(size, 10.0)];
 }
 
+// nil goes back to the default font (https://developer.apple.com/documentation/appkit/nsfont/setuser(_:))
 + (void) setUserFont: (NSFont *) value {
-    NSUnimplementedMethod();
+    @synchronized ([NSFont class]) {
+        [userFont release];
+        userFont = [value retain];
+    }
 }
 
 + (void) setUserFixedPitchFont: (NSFont *) value {
-    NSUnimplementedMethod();
+    @synchronized ([NSFont class]) {
+        [userFixedPitchFont release];
+        userFixedPitchFont = [value retain];
+    }
 }
 
 + (NSArray *) preferredFontNames {
