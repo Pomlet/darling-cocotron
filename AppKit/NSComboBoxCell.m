@@ -62,8 +62,16 @@ CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE SOFTWARE. */
     return self;
 }
 
+// The keys -initWithCoder: reads; NSTextFieldCell raises for unkeyed archives
 - (void) encodeWithCoder: (NSCoder *) coder {
-    NSUnimplementedMethod();
+    [super encodeWithCoder: coder];
+
+    [coder encodeConditionalObject: _dataSource forKey: @"NSDataSource"];
+    [coder encodeObject: _objectValues forKey: @"NSPopUpListData"];
+    [coder encodeInt: _numberOfVisibleItems forKey: @"NSVisibleItemCount"];
+    [coder encodeBool: _usesDataSource forKey: @"NSUsesDataSource"];
+    [coder encodeBool: _hasVerticalScroller forKey: @"NSHasVerticalScroller"];
+    [coder encodeBool: _completes forKey: @"NSCompletes"];
 }
 
 - initWithCoder: (NSCoder *) coder {
