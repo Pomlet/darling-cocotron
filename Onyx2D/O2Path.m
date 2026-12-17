@@ -579,10 +579,11 @@ O2PathRef O2PathCreateCopyByStrokingPath(O2PathRef self,
     extent += radius * miterLimit;
     if (!isfinite(extent))
         return nil;
-    // FreeType arithmetic assumes signed32 bits, even when FT_Long is wider.
-    while (scale > 64 && extent * scale > 0x4000000)
+    // FreeType arithmetic assumes signed32 bits, even when FT_Long is wider. Large paths, such as ones in EMUs, scale
+    // below one FreeType unit per point; rounding stays small relative to the path.
+    while (extent * scale > 0x4000000)
         scale /= 2;
-    if (extent * scale > 0x4000000 || radius * scale < 1)
+    if (radius * scale < 1)
         return nil;
     long long miter = llround(miterLimit * 65536);
     if (miter > INT32_MAX)

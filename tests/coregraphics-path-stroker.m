@@ -128,6 +128,11 @@ int main(void) {
         copy = stroke(point, kCGLineCapRound, kCGLineJoinBevel, 10);
         CHECK(copy && inside(copy, 0, 5)); CGPathRelease(copy); CGPathRelease(point);
     }
+    CGMutablePathRef large = CGPathCreateMutable();
+    CGPathAddRect(large, NULL, CGRectMake(0, 0, 12192000, 6858000));
+    copy = CGPathCreateCopyByStrokingPath(large, NULL, 494270, kCGLineCapButt, kCGLineJoinMiter, 1);
+    CHECK(copy && inside(copy, 100000, 3000000) && inside(copy, 6000000, -200000) && !inside(copy, 6000000, 3000000));
+    CGPathRelease(copy); CGPathRelease(large);
     point = CGPathCreateMutable();
     CGPathMoveToPoint(point, NULL, NAN, 0);
     CHECK(stroke(point, 0, 0, 10) == NULL); CGPathRelease(point);
@@ -139,7 +144,8 @@ int main(void) {
     transform.a = DBL_MAX;
     CHECK(CGPathCreateCopyByStrokingPath(line, &transform, 4, 0, 0, 10) == NULL);
     CGPathAddLineToPoint(line, NULL, 2000000, 0);
-    CHECK(stroke(line, 0, 0, 10) == NULL);
+    copy = stroke(line, 0, 0, 10);
+    CHECK(copy && inside(copy, 1000000, 1) && !inside(copy, 1000000, 3)); CGPathRelease(copy);
     CGPathRelease(line); CGPathRelease(snapshot);
     [pool drain]; puts("stroked contours, caps, joins, curves, transforms and limits passed");
     return 0;
