@@ -2828,6 +2828,11 @@ static NSRect constrainRectToScreen(NSRect rect, NSScreen *screen) {
 }
 
 - (BOOL) makeFirstResponder: (NSResponder *) responder {
+    // nil makes the window itself the first responder
+    if (responder == nil) {
+        responder = self;
+    }
+
     if (_firstResponder == responder) {
         return YES;
     }
