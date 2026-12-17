@@ -445,6 +445,38 @@ static NSMutableArray *_cursorStack = nil;
     return nil;
 }
 
++ (NSCursor *) columnResizeCursor {
+    return [self columnResizeCursorInDirections: NSHorizontalDirectionsAll];
+}
+
++ (NSCursor *) rowResizeCursor {
+    return [self rowResizeCursorInDirections: NSVerticalDirectionsAll];
+}
+
+// GUESS (not in the public documentation, not observed): a single direction is that direction's arrow cursor, both are
+// the two-way arrow, and an empty set, which the documentation does not cover, is also the two-way arrow.
++ (NSCursor *) columnResizeCursorInDirections: (NSHorizontalDirections) directions {
+    switch (directions & NSHorizontalDirectionsAll) {
+    case NSHorizontalDirectionsLeft:
+        return [self resizeLeftCursor];
+    case NSHorizontalDirectionsRight:
+        return [self resizeRightCursor];
+    default:
+        return [self resizeLeftRightCursor];
+    }
+}
+
++ (NSCursor *) rowResizeCursorInDirections: (NSVerticalDirections) directions {
+    switch (directions & NSVerticalDirectionsAll) {
+    case NSVerticalDirectionsUp:
+        return [self resizeUpCursor];
+    case NSVerticalDirectionsDown:
+        return [self resizeDownCursor];
+    default:
+        return [self resizeUpDownCursor];
+    }
+}
+
 + (NSCursor *) dragCopyCursor {
     static NSCursor *shared = nil;
 

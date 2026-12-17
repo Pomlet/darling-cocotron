@@ -47,6 +47,20 @@ typedef NS_OPTIONS(NSUInteger, NSCursorFrameResizeDirections) {
     NSCursorFrameResizeDirectionsAll = NSCursorFrameResizeDirectionsInward | NSCursorFrameResizeDirectionsOutward,
 };
 
+// macOS 15: the directions a column or row divider can move in. Values from the generated bindings of the public
+// header (objc2-app-kit 0.3.2, src/generated/NSDirection.rs).
+typedef NS_OPTIONS(NSUInteger, NSHorizontalDirections) {
+    NSHorizontalDirectionsLeft = 1 << 0,
+    NSHorizontalDirectionsRight = 1 << 1,
+    NSHorizontalDirectionsAll = NSHorizontalDirectionsLeft | NSHorizontalDirectionsRight,
+};
+
+typedef NS_OPTIONS(NSUInteger, NSVerticalDirections) {
+    NSVerticalDirectionsUp = 1 << 0,
+    NSVerticalDirectionsDown = 1 << 1,
+    NSVerticalDirectionsAll = NSVerticalDirectionsUp | NSVerticalDirectionsDown,
+};
+
 @interface NSCursor : NSObject <NSCoding> {
     NS_LEGACY_IVAR_PAD(_NSCursorReserved, 12)
     NS_EXTRA_IVARS_BEGIN(NSCursor)
@@ -82,6 +96,12 @@ typedef NS_OPTIONS(NSUInteger, NSCursorFrameResizeDirections) {
 // The cursor for resizing a frame from an edge or corner; directions must not be empty.
 + (NSCursor *) frameResizeCursorFromPosition: (NSCursorFrameResizePosition) position
                                  inDirections: (NSCursorFrameResizeDirections) directions;
+
+// The cursor for moving a column (vertical divider) or row (horizontal divider) in the given directions.
+@property(class, readonly, retain, nonnull) NSCursor *columnResizeCursor;
+@property(class, readonly, retain, nonnull) NSCursor *rowResizeCursor;
++ (NSCursor *) columnResizeCursorInDirections: (NSHorizontalDirections) directions;
++ (NSCursor *) rowResizeCursorInDirections: (NSVerticalDirections) directions;
 
 @property(class, readonly, retain, nonnull) NSCursor *dragCopyCursor;
 @property(class, readonly, retain, nonnull) NSCursor *dragLinkCursor;
