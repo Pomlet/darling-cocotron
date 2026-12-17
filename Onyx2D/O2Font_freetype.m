@@ -297,25 +297,71 @@ static NSMutableDictionary *standardFamilyCache = nil;
 // the file name and an NSNumber. The fonts only change when fonts are registered, which drops it.
 static NSMutableDictionary *fontFileCache = nil;
 
-O2FontRegistrationResult O2FontRegisterFontFile(NSString *path) {
-    static NSMutableSet *registered = nil;
+// The guest paths O2FontRegisterFontFile registered.
+static NSMutableSet *registeredFontFiles = nil;
 
+static void forgetResolvedFonts(void) {
+    [standardFamilyCache removeAllObjects];
+    [fontFileCache removeAllObjects];
+    [namedFontCache removeAllObjects];
+    [coverageFontCache removeAllObjects];
+}
+
+O2FontRegistrationResult O2FontRegisterFontFile(NSString *path) {
     if (path == nil || ![[NSFileManager defaultManager] fileExistsAtPath: path])
         return O2FontRegistrationNotFound;
     path = [path stringByStandardizingPath];
     @synchronized([O2Font_freetype class]) {
-        if (registered == nil)
-            registered = [[NSMutableSet alloc] init];
-        if ([registered containsObject: path])
+        if (registeredFontFiles == nil)
+            registeredFontFiles = [[NSMutableSet alloc] init];
+        if ([registeredFontFiles containsObject: path])
             return O2FontRegistrationAlreadyRegistered;
         FcConfig *config = O2FontSharedFontConfig();
         if (config == NULL || !addFontFile(config, path))
             return O2FontRegistrationUnrecognized;
-        [registered addObject: path];
-        [standardFamilyCache removeAllObjects];
-        [fontFileCache removeAllObjects];
-        [namedFontCache removeAllObjects];
-        [coverageFontCache removeAllObjects];
+        [registeredFontFiles addObject: path];
+        forgetResolvedFonts();
+    }
+    return O2FontRegistrationSucceeded;
+}
+
+// Drops the application fonts of config that come from the file at hostPath, or from the
+// files below it when it is a directory. fontconfig has no call to remove one application
+// font, so the faces are taken out of its application font set.
+static void removeAppFonts(FcConfig *config, NSString *hostPath) {
+    FcFontSet *set = FcConfigGetFonts(config, FcSetApplication);
+    if (set == NULL)
+        return;
+
+    NSString *directory = [hostPath stringByAppendingString: @"/"];
+    int kept = 0;
+    for (int i = 0; i < set->nfont; i++) {
+        FcChar8 *file = NULL;
+        BOOL matches = NO;
+        if (FcPatternGetString(set->fonts[i], FC_FILE, 0, &file) == FcResultMatch) {
+            NSString *name = [NSString stringWithUTF8String: (const char *) file];
+            matches = [name isEqualToString: hostPath] || [name hasPrefix: directory];
+        }
+        if (matches)
+            FcPatternDestroy(set->fonts[i]);
+        else
+            set->fonts[kept++] = set->fonts[i];
+    }
+    set->nfont = kept;
+}
+
+O2FontRegistrationResult O2FontUnregisterFontFile(NSString *path) {
+    if (path == nil)
+        return O2FontRegistrationNotRegistered;
+    path = [path stringByStandardizingPath];
+    @synchronized([O2Font_freetype class]) {
+        if (![registeredFontFiles containsObject: path])
+            return O2FontRegistrationNotRegistered;
+        FcConfig *config = O2FontSharedFontConfig();
+        if (config != NULL)
+            removeAppFonts(config, hostPathFromGuestPath(path));
+        [registeredFontFiles removeObject: path];
+        forgetResolvedFonts();
     }
     return O2FontRegistrationSucceeded;
 }

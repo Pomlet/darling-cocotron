@@ -86,11 +86,14 @@ typedef enum {
     O2FontRegistrationNotFound,
     O2FontRegistrationUnrecognized,
     O2FontRegistrationAlreadyRegistered,
+    O2FontRegistrationNotRegistered,
 } O2FontRegistrationResult;
 
 // Adds a font file (or a directory of them) at a guest path to the fonts that
 // names resolve to in this process.
 O2FontRegistrationResult O2FontRegisterFontFile(NSString *path);
+// Removes the fonts O2FontRegisterFontFile added for the same path.
+O2FontRegistrationResult O2FontUnregisterFontFile(NSString *path);
 
 /* Lists the installed faces whose properties equal all of the non-nil
  * arguments; no substitution takes place. Each element is a dictionary

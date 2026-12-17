@@ -1,6 +1,6 @@
 // Copyright (C) 2026 Lubos Dolezel
 //
-// CTFontManagerRegisterFontsForURL and ATSApplicationFontsPath.
+// CTFontManagerRegisterFontsForURL, CTFontManagerUnregisterFontsForURL and ATSApplicationFontsPath.
 // Usage: coretext-font-manager-register-url FIXTURE_DIRECTORY SCRATCH_DIRECTORY
 // FIXTURE_DIRECTORY holds DarlingVerticalTest.ttf (generate-vertical-font.py), a font no system
 // has installed. Error codes: black-box observation on macOS 26.7.3.
@@ -102,6 +102,19 @@ int main(int argc, char **argv) {
         error = NULL;
         expect(!registerPath(font, &error), "registering twice fails");
         expectError(error, kCTFontManagerErrorAlreadyRegistered, "twice: already-registered");
+
+        error = NULL;
+        expect(CTFontManagerUnregisterFontsForURL((CFURLRef) [NSURL fileURLWithPath: font],
+                                                  kCTFontManagerScopeProcess, &error), "a registered font unregisters");
+        expect(error == NULL, "unregistering leaves the error NULL");
+        expect(!fontResolves(), "an unregistered font is no longer found");
+        error = NULL;
+        expect(!CTFontManagerUnregisterFontsForURL((CFURLRef) [NSURL fileURLWithPath: font],
+                                                   kCTFontManagerScopeProcess, &error), "unregistering twice fails");
+        expectError(error, kCTFontManagerErrorNotRegistered, "twice: not-registered");
+        error = NULL;
+        expect(registerPath(font, &error), "an unregistered font registers again");
+        expect(fontResolves(), "the re-registered font is found");
 
         expect(!CTFontManagerRegisterFontsForURL((CFURLRef) [NSURL URLWithString: @"http://example.invalid/a.ttf"],
                                                  kCTFontManagerScopeProcess, NULL), "NULL error is allowed");

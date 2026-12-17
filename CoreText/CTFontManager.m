@@ -52,6 +52,16 @@ CFArrayRef CTFontManagerCopyAvailablePostScriptNames(void)
     return (CFArrayRef) [sorted copy];
 }
 
+// An error of kCTFontManagerErrorDomain whose kCTFontManagerErrorFontURLsKey lists url.
+static CFErrorRef createFontURLError(CFIndex code, NSURL *url)
+{
+    NSDictionary *userInfo = url == nil ? nil
+        : [NSDictionary dictionaryWithObject: [NSArray arrayWithObject: url]
+                                      forKey: (NSString *) kCTFontManagerErrorFontURLsKey];
+    return CFErrorCreate(kCFAllocatorDefault, kCTFontManagerErrorDomain, code,
+                         (CFDictionaryRef) userInfo);
+}
+
 // The registration lasts for the process whatever the scope asked for.
 bool CTFontManagerRegisterFontsForURL(CFURLRef fontURL, CTFontManagerScope scope, CFErrorRef * error)
 {
@@ -71,12 +81,25 @@ bool CTFontManagerRegisterFontsForURL(CFURLRef fontURL, CTFontManagerScope scope
             code = kCTFontManagerErrorUnrecognizedFormat;
         else if (result == O2FontRegistrationAlreadyRegistered)
             code = kCTFontManagerErrorAlreadyRegistered;
-        NSDictionary *userInfo = url == nil ? nil
-            : [NSDictionary dictionaryWithObject: [NSArray arrayWithObject: url]
-                                          forKey: (NSString *) kCTFontManagerErrorFontURLsKey];
-        *error = CFErrorCreate(kCFAllocatorDefault, kCTFontManagerErrorDomain, code,
-                               (CFDictionaryRef) userInfo);
+        *error = createFontURLError(code, url);
     }
+    return false;
+}
+
+bool CTFontManagerUnregisterFontsForURL(CFURLRef fontURL, CTFontManagerScope scope, CFErrorRef * error)
+{
+    NSURL *url = (NSURL *) fontURL;
+    O2FontRegistrationResult result = O2FontRegistrationNotRegistered;
+
+    if (url != nil && [url isFileURL])
+        result = O2FontUnregisterFontFile([url path]);
+    if (result == O2FontRegistrationSucceeded) {
+        if (error != NULL)
+            *error = NULL;
+        return true;
+    }
+    if (error != NULL)
+        *error = createFontURLError(kCTFontManagerErrorNotRegistered, url);
     return false;
 }
 
