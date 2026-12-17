@@ -588,6 +588,7 @@ APPKIT_EXPORT const NSViewFullScreenModeOptionKey NSFullScreenModeAllScreens;
 // private,move
 - (null_unspecified NSArray *) _draggedTypes;
 - (void) _setWindow: (null_unspecified NSWindow *) window;
+- (void) _detachFromDeallocatingWindow;
 - (void) _collectTrackingAreasForWindowInto: (null_unspecified NSMutableArray *) collector;
 
 @end

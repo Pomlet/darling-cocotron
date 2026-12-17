@@ -1031,7 +1031,7 @@ static NSString *menuBarStylePreference(void) {
     [_miniwindowImage release];
     [NS_EXTRA(NSWindow, self)->_appearance release];
     objc_storeWeak(&NS_EXTRA(NSWindow, self)->_appearanceSource, nil);
-    [_backgroundView _setWindow: nil];
+    [_backgroundView _detachFromDeallocatingWindow];
     [_backgroundView release];
     // Invalidating the platform window below reaches -platformWindowDidInvalidateCGContext:.
     _backgroundView = nil;

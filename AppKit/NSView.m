@@ -2358,6 +2358,20 @@ static void postFrameChange(NSView *self) {
 // out once, by the outermost call, and reported around it.
 static int setWindowDepth;
 
+// QUIRK: views that a deallocating window detaches get viewWillMoveToWindow: with nil but no
+// viewDidMoveToWindow. The documentation of viewWillMoveToWindow: names window deallocation as a
+// case it covers and says nothing of viewDidMoveToWindow there. Evidence: inference (tier 5);
+// views that register for the notifications of their window in viewDidMoveToWindow, without
+// checking that window for nil, run on macOS without being registered for all windows.
+// Test: tests/appkit-window-dealloc-detaches-views.m
+static int deallocDetachDepth;
+
+- (void) _detachFromDeallocatingWindow {
+    deallocDetachDepth++;
+    [self _setWindow: nil];
+    deallocDetachDepth--;
+}
+
 - (void) _setWindow: (NSWindow *) window {
     if (_window != window) {
         NSArray *appearance = nil;
@@ -2404,7 +2418,8 @@ static int setWindowDepth;
         if (windowRecalulatesKeyViewLoop)
             [_window recalculateKeyViewLoop];
 
-        [self viewDidMoveToWindow];
+        if (deallocDetachDepth == 0)
+            [self viewDidMoveToWindow];
 
         setWindowDepth--;
         [NSViewController _didPerformAppearanceTransitions: appearance];
