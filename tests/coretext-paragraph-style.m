@@ -54,22 +54,20 @@ int main(void) {
     CHECK(!CTParagraphStyleGetValueForSpecifier(style, 0, 0, buffer) && buffer[1] == 0x5a);
     CHECK(!CTParagraphStyleGetValueForSpecifier(style, 99, sizeof(buffer), buffer));
     for (size_t i = 0; i < sizeof(buffer); ++i) CHECK(buffer[i] == 0);
-    for (unsigned spec = 14; spec <= 16; ++spec) {
-        CGFloat number = 99;
-        CHECK(!CTParagraphStyleGetValueForSpecifier(style, spec, sizeof(number), &number) && number == 99);
-        CTParagraphStyleSetting unsupported = {spec, sizeof(number), &number};
-        CHECK(CTParagraphStyleCreate(&unsupported, 1) == NULL);
-    }
+    CGFloat spacing[3] = {0, 99, 99};
+    for (unsigned spec = 14; spec <= 16; ++spec)
+        CHECK(CTParagraphStyleGetValueForSpecifier(style, spec, sizeof(CGFloat), &spacing[spec - 14]));
+    CHECK(spacing[0] == CGFLOAT_MAX && spacing[1] == 0 && spacing[2] == 0);
     CFRelease(style);
-    for (unsigned spec = 1; spec <= 12; ++spec) {
-        if (spec == 4 || spec == 6) continue;
+    for (unsigned spec = 1; spec <= 16; ++spec) {
+        if (spec == 4 || spec == 6 || spec == 13) continue;
         CGFloat number = spec + 0.25, result = 0;
         CTParagraphStyleSetting setting = {spec, sizeof(number), &number};
         style = CTParagraphStyleCreate(&setting, 1);
         CHECK(style && CTParagraphStyleGetValueForSpecifier(style, spec, sizeof(result), &result) && result == number);
         CFRelease(style);
     }
-    const unsigned nonnegative[] = {1, 2, 8, 9, 10, 11};
+    const unsigned nonnegative[] = {1, 2, 8, 9, 10, 11, 14, 15};
     for (size_t i = 0; i < sizeof(nonnegative) / sizeof(*nonnegative); ++i) {
         CGFloat negative = -1;
         CTParagraphStyleSetting setting = {nonnegative[i], sizeof(negative), &negative};

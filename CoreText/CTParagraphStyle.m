@@ -54,8 +54,7 @@ static size_t valueSize(CTParagraphStyleSpecifier spec) {
 }
 
 static bool supported(CTParagraphStyleSpecifier spec) {
-    return spec <= kCTParagraphStyleSpecifierBaseWritingDirection ||
-           spec == kCTParagraphStyleSpecifierLineBoundsOptions;
+    return spec < kCTParagraphStyleSpecifierCount;
 }
 
 static CFArrayRef defaultTabs(void) {
@@ -77,6 +76,8 @@ CTParagraphStyleRef CTParagraphStyleCreate(const CTParagraphStyleSetting *settin
     bool seen[kCTParagraphStyleSpecifierCount] = {0};
     values[kCTParagraphStyleSpecifierAlignment].alignment = kCTTextAlignmentNatural;
     values[kCTParagraphStyleSpecifierBaseWritingDirection].direction = kCTWritingDirectionNatural;
+    // The documentation names no default maximum; a maximum of zero would collapse every line, so it is unlimited.
+    values[kCTParagraphStyleSpecifierMaximumLineSpacing].number = CGFLOAT_MAX;
     CFArrayRef tabs = NULL;
     for (size_t index = 0; index < settingCount; ++index) {
         CTParagraphStyleSpecifier spec = settings[index].spec;
@@ -115,6 +116,8 @@ CTParagraphStyleRef CTParagraphStyleCreate(const CTParagraphStyleSetting *settin
                      spec == kCTParagraphStyleSpecifierMaximumLineHeight ||
                      spec == kCTParagraphStyleSpecifierMinimumLineHeight ||
                      spec == kCTParagraphStyleSpecifierLineSpacing ||
+                     spec == kCTParagraphStyleSpecifierMaximumLineSpacing ||
+                     spec == kCTParagraphStyleSpecifierMinimumLineSpacing ||
                      spec == kCTParagraphStyleSpecifierParagraphSpacing) && values[spec].number < 0) goto invalid;
             }
         }
