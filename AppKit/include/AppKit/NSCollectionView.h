@@ -233,4 +233,19 @@ NS_ASSUME_NONNULL_END
              acceptDrop: (id<NSDraggingInfo>) draggingInfo
               indexPath: (NSIndexPath *) indexPath
           dropOperation: (NSCollectionViewDropOperation) dropOperation;
+
+- (void) collectionView: (NSCollectionView *) collectionView
+                willDisplayItem: (NSCollectionViewItem *) item
+    forRepresentedObjectAtIndexPath: (NSIndexPath *) indexPath;
+- (void) collectionView: (NSCollectionView *) collectionView
+    willDisplaySupplementaryView: (NSView *) view
+                  forElementKind: (NSCollectionViewSupplementaryElementKind) elementKind
+                     atIndexPath: (NSIndexPath *) indexPath;
+- (void) collectionView: (NSCollectionView *) collectionView
+               didEndDisplayingItem: (NSCollectionViewItem *) item
+    forRepresentedObjectAtIndexPath: (NSIndexPath *) indexPath;
+- (void) collectionView: (NSCollectionView *) collectionView
+    didEndDisplayingSupplementaryView: (NSView *) view
+                     forElementOfKind: (NSCollectionViewSupplementaryElementKind) elementKind
+                          atIndexPath: (NSIndexPath *) indexPath;
 @end

@@ -350,8 +350,13 @@ static NSInteger compareZIndex(id first, id second, void *context)
 // Test: appkit-collection-view-layout.m test_reload_keeps_items
 - (void) _enqueueItems: (NSDictionary *) items {
     NSMutableDictionary *queued = [NSMutableDictionary dictionary];
+    BOOL tells = [_delegate respondsToSelector:
+            @selector(collectionView:didEndDisplayingItem:forRepresentedObjectAtIndexPath:)];
     for (NSIndexPath *path in [[items allKeys] sortedArrayUsingSelector: @selector(compare:)]) {
         NSCollectionViewItem *item = [items objectForKey: path];
+        if (tells)
+            [_delegate collectionView: self didEndDisplayingItem: item forRepresentedObjectAtIndexPath: path];
+
         NSString *identifier = [_itemIdentifiers objectForKey: [NSValue valueWithNonretainedObject: item]];
         if (identifier == nil) {
             // Not made by makeItemWithIdentifier:forIndexPath:, so nothing will ask for it again
@@ -376,8 +381,16 @@ static NSInteger compareZIndex(id first, id second, void *context)
 // Supplementary views made by makeSupplementaryViewOfKind:withIdentifier:forIndexPath: are hidden and queued for reuse
 // like items; the others leave the view
 - (void) _enqueueSupplementaryViews: (NSDictionary *) views {
+    BOOL tells = [_delegate respondsToSelector:
+            @selector(collectionView:didEndDisplayingSupplementaryView:forElementOfKind:atIndexPath:)];
     for (NSArray *key in views) {
         NSView *view = [views objectForKey: key];
+        if (tells)
+            [_delegate collectionView: self
+                    didEndDisplayingSupplementaryView: view
+                                     forElementOfKind: [key objectAtIndex: 0]
+                                          atIndexPath: [key objectAtIndex: 1]];
+
         NSArray *reuseKey = [_itemIdentifiers objectForKey: [NSValue valueWithNonretainedObject: view]];
         if (![reuseKey isKindOfClass: [NSArray class]]) {
             [view removeFromSuperview];
@@ -494,6 +507,7 @@ static NSInteger compareZIndex(id first, id second, void *context)
     NSMutableDictionary *shown = [NSMutableDictionary dictionary];
     NSMutableDictionary *zIndexes = [NSMutableDictionary dictionary];
     BOOL ordered = NO;
+    BOOL tells = [_delegate respondsToSelector: @selector(collectionView:willDisplayItem:forRepresentedObjectAtIndexPath:)];
     for (NSCollectionViewLayoutAttributes *attributes in elements) {
         if (attributes.representedElementCategory != NSCollectionElementCategoryItem)
             continue;
@@ -501,7 +515,8 @@ static NSInteger compareZIndex(id first, id second, void *context)
         if (path == nil || [shown objectForKey: path] != nil)
             continue;
         NSCollectionViewItem *item = [previous objectForKey: path];
-        if (item != nil)
+        BOOL appears = item == nil;
+        if (!appears)
             [previous removeObjectForKey: path];
         else {
             item = [_dataSource collectionView: self itemForRepresentedObjectAtIndexPath: path];
@@ -520,6 +535,9 @@ static NSInteger compareZIndex(id first, id second, void *context)
         [view setHidden: attributes.hidden];
         if ([item respondsToSelector: @selector(applyLayoutAttributes:)])
             [item applyLayoutAttributes: attributes];
+        // The delegate hears of an item each time it comes into view, before it is drawn there
+        if (appears && tells)
+            [_delegate collectionView: self willDisplayItem: item forRepresentedObjectAtIndexPath: path];
         [zIndexes setObject: [NSNumber numberWithInteger: attributes.zIndex]
                      forKey: [NSValue valueWithNonretainedObject: view]];
         if (attributes.zIndex != 0)
@@ -548,6 +566,8 @@ static NSInteger compareZIndex(id first, id second, void *context)
     [self _enqueueSupplementaryViews: leaving];
 
     BOOL asks = [_dataSource respondsToSelector: @selector(collectionView:viewForSupplementaryElementOfKind:atIndexPath:)];
+    BOOL tells = [_delegate respondsToSelector:
+            @selector(collectionView:willDisplaySupplementaryView:forElementKind:atIndexPath:)];
     NSMutableDictionary *shown = [NSMutableDictionary dictionary];
     BOOL ordered = NO;
     for (NSCollectionViewLayoutAttributes *attributes in elements) {
@@ -561,7 +581,8 @@ static NSInteger compareZIndex(id first, id second, void *context)
         if ([shown objectForKey: key] != nil)
             continue;
         NSView *view = [previous objectForKey: key];
-        if (view != nil)
+        BOOL appears = view == nil;
+        if (!appears)
             [previous removeObjectForKey: key];
         else if (asks)
             view = [_dataSource collectionView: self viewForSupplementaryElementOfKind: kind atIndexPath: path];
@@ -576,6 +597,8 @@ static NSInteger compareZIndex(id first, id second, void *context)
         [view setHidden: attributes.hidden];
         if ([view respondsToSelector: @selector(applyLayoutAttributes:)])
             [(id<NSCollectionViewElement>) view applyLayoutAttributes: attributes];
+        if (appears && tells)
+            [_delegate collectionView: self willDisplaySupplementaryView: view forElementKind: kind atIndexPath: path];
         [zIndexes setObject: [NSNumber numberWithInteger: attributes.zIndex]
                      forKey: [NSValue valueWithNonretainedObject: view]];
         if (attributes.zIndex != 0)
