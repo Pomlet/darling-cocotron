@@ -412,12 +412,25 @@ static NSPoint constrainOrigin(NSPoint point, NSSize size, NSRect docFrame) {
     if (deltax != 0.f || deltay != 0.f) {
         bounds.origin.y -= deltay;
         bounds.origin.x -= deltax;
-        [self scrollToPoint: bounds.origin];
+        [self _scrollToPointAdjustingDocumentView: bounds.origin];
         // Return YES only if some scrolling really happened
         return NSEqualPoints(bounds.origin, _bounds.origin) == NO;
     } else {
         return NO;
     }
+}
+
+// Scrolling the user or autoscroll asks for lets the document view adjust where it ends up
+// (-[NSView adjustScroll:]); -scrollToPoint: itself does not.
+- (void) _scrollToPointAdjustingDocumentView: (NSPoint) point {
+    NSView *documentView = [self documentView];
+
+    if (documentView != nil) {
+        NSRect visible = [self convertRect: (NSRect){point, [self bounds].size} toView: documentView];
+        visible = [documentView adjustScroll: visible];
+        point = [self convertRect: visible fromView: documentView].origin;
+    }
+    [self scrollToPoint: point];
 }
 
 - (void) scrollToPoint: (NSPoint) point {

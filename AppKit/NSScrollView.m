@@ -31,6 +31,10 @@ CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE SOFTWARE. */
 #import <AppKit/NSWindow.h>
 #import <Foundation/NSKeyedArchiver.h>
 
+@interface NSClipView (AdjustedScrolling)
+- (void) _scrollToPointAdjustingDocumentView: (NSPoint) point;
+@end
+
 NSString *const NSScrollViewDidEndLiveScrollNotification =
         @"NSScrollViewDidEndLiveScrollNotification";
 NSString *const NSScrollViewWillStartLiveScrollNotification =
@@ -1350,7 +1354,7 @@ static const CGFloat NSScrollViewLinesPerWheelNotch = 3;
     if (NSMaxX(visible) > NSMaxX(bounds))
         visible.origin.x = NSMaxX(bounds) - visible.size.width;
 
-    [documentView scrollRectToVisible: visible];
+    [documentView scrollRectToVisible: [documentView adjustScroll: visible]];
 }
 
 - (void) _verticalScroll: (NSScroller *) scroller {
@@ -1396,7 +1400,7 @@ static const CGFloat NSScrollViewLinesPerWheelNotch = 3;
         break;
     }
 
-    [_clipView scrollToPoint: clipRect.origin];
+    [_clipView _scrollToPointAdjustingDocumentView: clipRect.origin];
 }
 
 - (void) _horizontalScroll: (NSScroller *) scroller {
@@ -1434,8 +1438,8 @@ static const CGFloat NSScrollViewLinesPerWheelNotch = 3;
         break;
     }
 
-    headerClipRect.origin.x = clipRect.origin.x;
-    [_clipView scrollToPoint: clipRect.origin];
+    [_clipView _scrollToPointAdjustingDocumentView: clipRect.origin];
+    headerClipRect.origin.x = [_clipView bounds].origin.x;
     [_headerClipView scrollToPoint: headerClipRect.origin];
 }
 

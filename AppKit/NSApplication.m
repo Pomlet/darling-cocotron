@@ -1226,7 +1226,23 @@ static void _propagateAppearanceChangeToView(NSView *view) {
 }
 
 - (NSWindow *) makeWindowsPerform: (SEL) selector inOrder: (BOOL) inOrder {
-    NSUnimplementedMethod();
+    NSMutableArray *windows = [NSMutableArray array];
+
+    if (inOrder) {
+        // On-screen windows front to back, panels included, minimized ones not
+        for (NSNumber *number in [NS_EXTRA(NSApplication, self)->_display orderedWindowNumbers]) {
+            NSWindow *window = [self windowWithWindowNumber: [number integerValue]];
+
+            if ([window isVisible] && ![window isMiniaturized])
+                [windows addObject: window];
+        }
+    } else
+        [windows addObjectsFromArray: [self windows]];
+
+    for (NSWindow *window in windows) {
+        if ([window performSelector: selector] != nil)
+            return window;
+    }
     return nil;
 }
 

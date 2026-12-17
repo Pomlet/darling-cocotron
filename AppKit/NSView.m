@@ -1098,8 +1098,7 @@ static inline void buildTransformsIfNeeded(NSView *self) {
 }
 
 - (NSRect) adjustScroll: (NSRect) toRect {
-    NSUnimplementedMethod();
-    return NSZeroRect;
+    return toRect;
 }
 
 - (NSArray *) subviews {
@@ -3321,15 +3320,15 @@ static char inputContextKey;
 }
 
 - (void) scrollClipView: (NSClipView *) clipView toPoint: (NSPoint) newOrigin {
-    NSUnimplementedMethod();
+    [clipView scrollToPoint: newOrigin];
 }
 
 - (BOOL) mouse: (NSPoint) point inRect: (NSRect) rect {
     return NSMouseInRect(point, rect, [self isFlipped]);
 }
 
+// Only views that show the scroll position, such as NSScrollView, have anything to update.
 - (void) reflectScrolledClipView: (NSClipView *) view {
-    NSUnimplementedMethod();
 }
 
 - (void) allocateGState {
