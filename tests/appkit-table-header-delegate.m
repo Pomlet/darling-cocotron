@@ -27,6 +27,7 @@ static void expect(BOOL condition, NSString *message)
     BOOL refuseReorder;
     CGFloat fitWidth;
     NSDictionary *moveInfo, *resizeInfo;
+    NSMutableArray *dragged;
     NSInteger actions;
 }
 @end
@@ -54,6 +55,10 @@ static void expect(BOOL condition, NSString *message)
 {
     [log addObject:[NSString stringWithFormat:@"fit %ld", (long)column]];
     return fitWidth;
+}
+- (void)tableView:(NSTableView *)t didDragTableColumn:(NSTableColumn *)c
+{
+    [dragged addObject:[c identifier]];
 }
 - (void)tableViewColumnDidMove:(NSNotification *)n { moveInfo = [[n userInfo] retain]; }
 - (void)tableViewColumnDidResize:(NSNotification *)n { resizeInfo = [[n userInfo] retain]; }
@@ -132,6 +137,7 @@ static Source *setup(void)
     }
     Source *source = [[[Source alloc] init] autorelease];
     source->log = [[NSMutableArray array] retain];
+    source->dragged = [[NSMutableArray array] retain];
     source->fitWidth = 150;
     [table setDataSource:source];
     [table setDelegate:source];
@@ -173,6 +179,9 @@ int main(void)
                    [[source->moveInfo objectForKey:@"NSNewColumn"] intValue] == 2,
                @"the move notification reports the old and new index");
         expect(![source->log containsObject:@"click a"], @"a drag is not a click");
+        // From the documentation of tableView:didDragTableColumn:, not observed
+        expect([source->dragged isEqual:@[ @"a" ]],
+               [NSString stringWithFormat:@"didDragTableColumn: once for the dragged column (%@)", source->dragged]);
 
         // Dragged out to the last column and back: neither asked about a position nor moved
         source = setup();

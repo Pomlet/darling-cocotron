@@ -424,6 +424,7 @@ typedef NS_ENUM(NSInteger, NSTableRowActionEdge) {
 - (NSIndexSet *) tableView: (NSTableView *) tableView
         selectionIndexesForProposedSelection: (NSIndexSet *) proposedSelectionIndexes;
 - (void) tableView: (NSTableView *) tableView didClickTableColumn: (NSTableColumn *) tableColumn;
+- (void) tableView: (NSTableView *) tableView didDragTableColumn: (NSTableColumn *) tableColumn;
 - (BOOL) tableView: (NSTableView *) tableView shouldReorderColumn: (NSInteger) columnIndex toColumn: (NSInteger) newColumnIndex;
 - (CGFloat) tableView: (NSTableView *) tableView sizeToFitWidthOfColumn: (NSInteger) column;
 - (NSString *) tableView: (NSTableView *) tableView

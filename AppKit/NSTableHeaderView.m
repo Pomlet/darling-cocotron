@@ -333,6 +333,8 @@ CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE SOFTWARE. */
         } while ([theEvent type] != NSLeftMouseUp);
 
         if (dragged) {
+            NSTableColumn *dragging = [[_tableView tableColumns] objectAtIndex: clickedColumn];
+
             // The column goes where the mouse went up, the delegate being asked once more, with the column's original
             // index and that position; a column dragged back to its place is not asked about. Observed on macOS 26.7.3
             // (a drag across two columns asks only about the last one; out and back asks nothing more).
@@ -343,6 +345,9 @@ CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE SOFTWARE. */
                 [_tableView _moveColumn: clickedColumn toColumn: target notify: NO];
                 [_tableView _noteColumnDidMoveFrom: clickedColumn to: target];
             }
+            // The delegate hears of the drag once the mouse goes up, whether the column moved or not
+            if ([delegate respondsToSelector: @selector(tableView:didDragTableColumn:)])
+                [delegate tableView: _tableView didDragTableColumn: dragging];
             return;
         }
     }
