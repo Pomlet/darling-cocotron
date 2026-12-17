@@ -107,38 +107,13 @@ NS_EXTRA_SYNTHESIZE_RETAIN(NSMenu, appearance, _appearance, NSAppearance *, appe
                 withEvent: (NSEvent *) event
                   forView: (NSView *) view
 {
-    [menu update];
-    if ([[menu itemArray] count] > 0) {
-        NSPoint point = [event locationInWindow];
-        NSWindow *window = [event window];
-        NSMenuWindow *menuWindow = [[NSMenuWindow alloc] initWithMenu: menu];
-        NSMenuView *menuView = [menuWindow menuView];
-        NSMenuItem *item;
+    NSPoint point = [[event window] convertBaseToScreen: [event locationInWindow]];
 
-        // The view whose contextual menu this is gets told when it opens and
-        // when it has closed, before the chosen item's action is sent.
-        [view willOpenMenu: menu withEvent: event];
-
-        [menuWindow setReleasedWhenClosed: YES];
-        [menuWindow setFrameTopLeftPoint: [window convertBaseToScreen: point]];
-        [menuWindow orderFront: nil];
-
-        item = [menuView trackForEvent: event];
-
-        [menuWindow close];
-
-        [view didCloseMenu: menu withEvent: event];
-
-        if (item != nil) {
-            NSMenu *owner = [item menu] != nil ? [item menu] : menu;
-            NSInteger index = [owner indexOfItem: item];
-
-            if (index != NSNotFound)
-                [owner performActionForItemAtIndex: index];
-            else
-                [NSApp sendAction: [item action] to: [item target] from: item];
-        }
-    }
+    // A contextual menu is a pop-up menu at the click: its delegate fills it and hears it open and close as for any
+    // pop-up menu. The view whose contextual menu this is gets told around that.
+    [view willOpenMenu: menu withEvent: event];
+    [menu popUpMenuPositioningItem: nil atLocation: point inView: nil];
+    [view didCloseMenu: menu withEvent: event];
 }
 
 // Shows the menu as a pop-up menu and tracks it until an item is chosen or
