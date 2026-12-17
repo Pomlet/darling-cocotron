@@ -134,6 +134,16 @@ BOOL DarlingInterpretKeyEvent(id client, NSEvent *event, BOOL textInputContextRu
     return _client;
 }
 
+// The only input source is the U.S. layout, so the restriction is only stored.
+NS_EXTRA_SYNTHESIZE_COPY(NSTextInputContext, allowedInputSourceLocales, _allowedInputSourceLocales, NSArray *,
+                         allowedInputSourceLocales, setAllowedInputSourceLocales:)
+
+- (void) dealloc {
+    [NS_EXTRA(NSTextInputContext, self)->_allowedInputSourceLocales release];
+    NS_EXTRA_FREE(NSTextInputContext, self);
+    [super dealloc];
+}
+
 // Private: whether the system may draw its accessories (such as the input
 // source indicator) next to the insertion point. It is YES until changed.
 // Darling draws no cursor accessories, so the setting is only stored.

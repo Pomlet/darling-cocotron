@@ -33,7 +33,10 @@ typedef NSString *NSTextInputSourceIdentifier;
 // commands for its client through the key bindings.
 @interface NSTextInputContext : NSObject {
     id _client;
-    NS_LEGACY_IVAR_PAD(_NSTextInputContextReserved, 40)
+    NS_LEGACY_IVAR_PAD(_NSTextInputContextReserved, 36)
+    NS_EXTRA_IVARS_BEGIN(NSTextInputContext)
+        NSArray *_allowedInputSourceLocales;
+    NS_EXTRA_IVARS_END(NSTextInputContext)
 }
 
 // The context of the key window's first responder, or nil.
@@ -50,6 +53,9 @@ typedef NSString *NSTextInputSourceIdentifier;
 - (NSTextInputSourceIdentifier) selectedKeyboardInputSource;
 - (void) setSelectedKeyboardInputSource: (NSTextInputSourceIdentifier) inputSourceIdentifier;
 - (NSArray *) keyboardInputSources;
+// Locale identifiers of the input sources the user may switch to while this context is
+// active; nil allows all.
+@property(copy) NSArray *allowedInputSourceLocales;
 
 @end
 
