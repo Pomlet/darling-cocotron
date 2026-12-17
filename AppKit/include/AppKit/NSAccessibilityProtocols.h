@@ -83,3 +83,14 @@
 // An element that groups others (the group role); it asks for nothing more.
 @protocol NSAccessibilityGroup <NSAccessibilityElement>
 @end
+
+// Identifies an element that is not loaded yet, such as one in an unloaded part of a document.
+typedef id<NSSecureCoding, NSObject> NSAccessibilityLoadingToken;
+
+// Loads the element (and optionally the range in it) that a loading token identifies.
+@protocol NSAccessibilityElementLoading <NSObject>
+- (id<NSAccessibilityElement>) accessibilityElementWithToken: (NSAccessibilityLoadingToken) token;
+
+@optional
+- (NSRange) accessibilityRangeInTargetElementWithToken: (NSAccessibilityLoadingToken) token;
+@end
