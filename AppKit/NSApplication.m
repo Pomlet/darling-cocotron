@@ -2807,8 +2807,14 @@ static BOOL isModalWindowOrItsSheet(NSWindow *window, NSWindow *modalWindow) {
     [self _updateOcclusionState];
 }
 
+// The other regular applications, through the same cross-process hide as -[NSRunningApplication hide]
 - (void) hideOtherApplications: sender {
-    NSUnimplementedMethod();
+    pid_t me = getpid();
+
+    for (NSRunningApplication *app in [[NSWorkspace sharedWorkspace] runningApplications]) {
+        if ([app processIdentifier] != me && [app activationPolicy] == NSApplicationActivationPolicyRegular)
+            [app hide];
+    }
 }
 
 - (void) unhide: sender {
@@ -2829,7 +2835,14 @@ static BOOL isModalWindowOrItsSheet(NSWindow *window, NSWindow *modalWindow) {
 }
 
 - (void) unhideAllApplications: sender {
-    NSUnimplementedMethod();
+    pid_t me = getpid();
+
+    for (NSRunningApplication *app in [[NSWorkspace sharedWorkspace] runningApplications]) {
+        if ([app processIdentifier] != me && [app isHidden])
+            [app unhide];
+    }
+
+    [self unhide: sender];
 }
 
 - (void) unhideWithoutActivation {
