@@ -433,7 +433,12 @@ static void vflPredicates(VFLParser *p, BOOL allowView, NSMutableData *out) {
             p->position += 2;
         }
         pred.constant = vflValue(p, parens, allowView && parens, &pred.view);
-        if (parens && vflPeek(p) == '@') {
+        // QUIRK: a priority also follows an unparenthesized number or metric
+        // ("-8@500-"), which the published grammar only allows inside
+        // parentheses. Evidence: inference (tier 5); a shipping macOS
+        // application passes this form at launch and runs, so the system
+        // parser accepts it. Test: appkit-vfl-unparenthesized-priority.m
+        if (vflPeek(p) == '@') {
             id unused = nil;
             p->position++;
             pred.priority = vflValue(p, NO, NO, &unused);
