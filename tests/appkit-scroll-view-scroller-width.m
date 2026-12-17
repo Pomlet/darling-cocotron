@@ -116,6 +116,12 @@ static NSTableView *tableIn(NSScrollView *sv) {
     return table;
 }
 
+// The header's height depends on the SDK the program was built with (see tests/appkit-table-header-default-height.m);
+// the frames below were observed with the old SDK's 17 points.
+static CGFloat headerHeight(void) {
+    return NSHeight([[[[NSTableHeaderView alloc] init] autorelease] frame]);
+}
+
 // The header is as wide as the space the vertical scroller leaves.
 static void test_header_width(void) {
     NSControlSize sizes[] = { NSControlSizeRegular, NSControlSizeSmall };
@@ -128,21 +134,22 @@ static void test_header_width(void) {
         NSTableView *table = tableIn(sv);
         [sv tile];
         expectRect(i ? "header clip, small scroller" : "header clip, regular scroller",
-                   [[[table headerView] superview] frame], NSMakeRect(0, 0, widths[i], 17));
+                   [[[table headerView] superview] frame], NSMakeRect(0, 0, widths[i], headerHeight()));
     }
     NSScrollView *sv = [[[NSScrollView alloc] initWithFrame: NSMakeRect(0, 0, 330, 200)] autorelease];
     [sv setScrollerStyle: NSScrollerStyleLegacy];
     NSTableView *table = tableIn(sv);
     [sv tile];
     expectRect("header clip, no vertical scroller", [[[table headerView] superview] frame],
-               NSMakeRect(0, 0, 330, 17));
+               NSMakeRect(0, 0, 330, headerHeight()));
 }
 
 // QUIRK: the corner view is one point wider than the vertical scroller. See
 // -[NSScrollView cornerViewFrame].
 static void test_quirk_corner_view_frame(void) {
     NSControlSize sizes[] = { NSControlSizeRegular, NSControlSizeSmall, NSControlSizeMini };
-    NSRect expected[] = { { { 315, 0 }, { 16, 17 } }, { { 319, 0 }, { 12, 17 } }, { { 319, 0 }, { 12, 17 } } };
+    CGFloat h = headerHeight();
+    NSRect expected[] = { { { 315, 0 }, { 16, h } }, { { 319, 0 }, { 12, h } }, { { 319, 0 }, { 12, h } } };
     for (int i = 0; i < 3; i++) {
         NSScrollView *sv = [[[NSScrollView alloc] initWithFrame: NSMakeRect(0, 0, 330, 200)] autorelease];
         [sv setHasVerticalScroller: YES];
@@ -163,7 +170,7 @@ static void test_quirk_corner_view_frame(void) {
     [sv setScrollerStyle: NSScrollerStyleOverlay];
     [sv setDocumentView: table];
     [sv tile];
-    expectRect("custom corner view, overlay", [corner frame], NSMakeRect(314, 0, 17, 17));
+    expectRect("custom corner view, overlay", [corner frame], NSMakeRect(314, 0, 17, headerHeight()));
     if ([corner superview] != sv) {
         fprintf(stderr, "FAIL custom corner view is not in the scroll view\n");
         failures++;
