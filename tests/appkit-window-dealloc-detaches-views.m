@@ -45,6 +45,9 @@ int main(void) {
             window.releasedWhenClosed = NO;
             window.contentView = content;
             CHECK(content.window == window && nested.window == window, "the views are in the window");
+#if !__has_feature(objc_arc)
+            [window release];
+#endif
         }
         @autoreleasepool {
             [NSApp nextEventMatchingMask: NSEventMaskAny untilDate: [NSDate date] inMode: NSDefaultRunLoopMode dequeue: YES];
