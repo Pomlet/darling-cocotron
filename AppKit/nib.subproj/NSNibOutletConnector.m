@@ -18,6 +18,8 @@ IN AN ACTION OF CONTRACT, TORT OR OTHERWISE, ARISING FROM, OUT OF OR IN
 CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE SOFTWARE. */
 
 #import <AppKit/NSNibOutletConnector.h>
+#import <Foundation/NSException.h>
+#import <Foundation/NSKeyValueCoding.h>
 #import <Foundation/NSKeyValueObserving.h>
 #import <objc/runtime.h>
 
@@ -53,9 +55,21 @@ CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE SOFTWARE. */
             return;
         }
 
-        // Key-value coding raises for an outlet the source cannot accept, as it
-        // does for any other key; the exception is not swallowed here.
-        [_source setValue: _destination forKey: _label];
+        // QUIRK: an outlet the source has no setter, instance variable or key for is logged and
+        // skipped, and the nib keeps loading. Not documented. Evidence: public reports of the
+        // "Failed to connect (outlet) outlet from (class) to (class): missing setter or instance
+        // variable" console message on macOS (tier 4), e.g.
+        // https://spy.macrumors.com/threads/failed-to-connect-outlet-or-action-to-nsviewcontroller-missing-setter-or-instance-variable.2314639
+        // and https://lists.apple.com/archives/xcode-users/2015/Sep/msg00062.html
+        // Test: tests/appkit-nib-outlet-missing-key.m
+        NS_DURING
+            [_source setValue: _destination forKey: _label];
+        NS_HANDLER
+            if (![[localException name] isEqualToString: NSUndefinedKeyException])
+                [localException raise];
+            NSLog(@"Failed to connect (%@) outlet from (%@) to (%@): missing setter or instance variable",
+                  _label, _source, _destination);
+        NS_ENDHANDLER
     }
 }
 
