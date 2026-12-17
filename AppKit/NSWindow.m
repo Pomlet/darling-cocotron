@@ -3958,8 +3958,58 @@ static NSRect constrainRectToScreen(NSRect rect, NSScreen *screen) {
         [self _sendTouchEvent: event];
         break;
 
+    case NSEventTypeSwipe:
+        [[_backgroundView hitTest: [event locationInWindow]] swipeWithEvent: event];
+        break;
+
+    case NSEventTypeSmartMagnify:
+        [[_backgroundView hitTest: [event locationInWindow]] smartMagnifyWithEvent: event];
+        break;
+
+    case NSEventTypeBeginGesture:
+        [[_backgroundView hitTest: [event locationInWindow]] beginGestureWithEvent: event];
+        break;
+
+    case NSEventTypeEndGesture:
+        [[_backgroundView hitTest: [event locationInWindow]] endGestureWithEvent: event];
+        break;
+
+    case NSEventTypeQuickLook:
+        [[_backgroundView hitTest: [event locationInWindow]] quickLookWithEvent: event];
+        break;
+
+    case NSEventTypePressure:
+        [[_backgroundView hitTest: [event locationInWindow]] pressureChangeWithEvent: event];
+        break;
+
+    case NSEventTypeTabletPoint:
+        [[_backgroundView hitTest: [event locationInWindow]] tabletPoint: event];
+        break;
+
+    case NSEventTypeTabletProximity:
+        [[_backgroundView hitTest: [event locationInWindow]] tabletProximity: event];
+        break;
+
+    case NSEventTypeCursorUpdate: {
+        id owner = nil;
+        if ([event isKindOfClass: [NSEvent_mouse class]])
+            owner = [[event trackingArea] owner];
+        if (owner == nil)
+            owner = [_backgroundView hitTest: [event locationInWindow]];
+        [owner cursorUpdate: event];
+        break;
+    }
+
+    case NSEventTypeChangeMode:
+        [_firstResponder changeModeWithEvent: event];
+        break;
+
     case NSAppKitDefined:
-        // Nothing special to do.
+    case NSEventTypeSystemDefined:
+    case NSEventTypeApplicationDefined:
+    case NSEventTypePeriodic:
+    case NSEventTypeGesture:
+        // Nothing for the window to dispatch; NSEventTypeGesture reaches gesture recognizers above.
         break;
 
     default:
