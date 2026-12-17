@@ -1074,16 +1074,30 @@ static CGFloat constrainTo(CGFloat value, CGFloat min, CGFloat max) {
     }
 }
 
+// QUIRK: a divider index past the last divider gives a position instead of
+// raising: a subview missing on either side counts as the split view's own edge.
+// Not documented. Evidence: inference (tier 5): applications that work on macOS
+// ask a split view left with one subview for divider 0's range and divide by it.
+// Test: tests/appkit-split-view-divider-range.m (test_quirk_missing_divider)
+static NSRect arrangedFrameOrEdge(NSSplitView *splitView, NSArray *arranged, NSInteger index, BOOL leading) {
+    if (index < (NSInteger) [arranged count])
+        return [[arranged objectAtIndex: index] frame];
+
+    NSRect bounds = [splitView bounds];
+    if ([splitView isVertical])
+        return NSMakeRect(leading ? NSMinX(bounds) : NSMaxX(bounds), NSMinY(bounds), 0, NSHeight(bounds));
+    return NSMakeRect(NSMinX(bounds), leading ? NSMinY(bounds) : NSMaxY(bounds), NSWidth(bounds), 0);
+}
+
 // The divider can move until the subview before it is empty (minimum) or the
 // subview after it is, leaving only the divider (maximum); a delegate may
 // narrow that range.
 - (CGFloat) minPossiblePositionOfDividerAtIndex: (int) index {
     NSArray *arranged = [self _arrangedList];
 
-    NSAssert(index >= 0 && index < (NSInteger) [arranged count] - 1,
-             @"divider index out of range");
+    NSAssert(index >= 0, @"divider index out of range");
 
-    NSRect frame = [[arranged objectAtIndex: index] frame];
+    NSRect frame = arrangedFrameOrEdge(self, arranged, index, YES);
     CGFloat min = [self isVertical] ? NSMinX(frame) : NSMinY(frame);
 
     if ([NS_EXTRA(NSSplitView, self)->_delegate respondsToSelector: @selector
@@ -1097,10 +1111,9 @@ static CGFloat constrainTo(CGFloat value, CGFloat min, CGFloat max) {
 - (CGFloat) maxPossiblePositionOfDividerAtIndex: (int) index {
     NSArray *arranged = [self _arrangedList];
 
-    NSAssert(index >= 0 && index < (NSInteger) [arranged count] - 1,
-             @"divider index out of range");
+    NSAssert(index >= 0, @"divider index out of range");
 
-    NSRect frame = [[arranged objectAtIndex: index + 1] frame];
+    NSRect frame = arrangedFrameOrEdge(self, arranged, index + 1, NO);
     CGFloat max = ([self isVertical] ? NSMaxX(frame) : NSMaxY(frame)) - [self dividerThickness];
 
     if ([NS_EXTRA(NSSplitView, self)->_delegate respondsToSelector: @selector
