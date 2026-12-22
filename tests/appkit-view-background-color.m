@@ -1,7 +1,8 @@
 // Copyright (C) 2026 Lubos Dolezel
 //
 // QUIRK test (NSView.m, -setBackgroundColor:): a plain NSView, such as an NSBox's content view,
-// accepts -setBackgroundColor: and returns a copy of the colour from -backgroundColor; nil clears it.
+// accepts -setBackgroundColor: and returns the colour from -backgroundColor; nil clears it. Observed on
+// macOS 27.2.1 (26B131).
 // No ARC, no display server.
 #import <AppKit/AppKit.h>
 #include <stdio.h>

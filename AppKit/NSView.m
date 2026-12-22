@@ -3004,11 +3004,15 @@ static char inputContextKey;
 
 static char backgroundColorKey;
 
-// QUIRK: a plain NSView accepts -setBackgroundColor: and returns the colour from -backgroundColor;
-// it does not draw it. Not documented. Evidence: inference (tier 5). A shipped application's nib
-// connects an outlet to an NSBox's plain NSView content view, and its code sends that view
-// -setBackgroundColor: with no -respondsToSelector: check; on macOS that does not raise. Whether
-// macOS paints the colour is unknown, so it is only kept.
+// QUIRK: NSView itself answers -setBackgroundColor: and -backgroundColor, which the public NSView.h
+// does not declare. The getter returns the colour that was set, and nil clears it.
+// Evidence: black-box observation on macOS 27.2.1 (26B131, arm64), tier 2: a plain NSView, an
+// NSControl and an NSBox's content view respond to both, return the same colour object, and
+// return nil after nil is set. Drawn with -cacheDisplayInRect:toBitmapImageRep:, macOS paints the
+// colour, with its alpha, over the bounds of a plain view, with or without a layer, and under the
+// -drawRect: output of a layer-backed subclass. It does not paint it for a subclass that is not
+// layer-backed and overrides -drawRect:. -isOpaque stays NO. This file only keeps the colour and
+// does not paint it yet.
 // Test: appkit-view-background-color.m
 - (NSColor *) backgroundColor {
     return objc_getAssociatedObject(self, &backgroundColorKey);
