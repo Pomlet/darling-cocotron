@@ -28,8 +28,8 @@
 //
 // QUIRK: only the affine part of 3D transforms is drawn, IOSurface contents and
 // layers that draw their own GL content (CAMetalLayer) are drawn only by the GL
-// renderer, contentsCenter stretches the whole part, and parts of contentsRect
-// outside the unit square stay empty instead of repeating the edge pixels.
+// renderer, and parts of contentsRect outside the unit square stay empty
+// instead of repeating the edge pixels.
 
 #import <CoreGraphics/CoreGraphics.h>
 #import <Foundation/NSArray.h>
@@ -103,6 +103,8 @@ static CGInterpolationQuality interpolationForFilter(NSString *filter) {
                                                       : kCGInterpolationDefault;
 }
 
+static void drawContentsPart(CALayer *layer, CGContextRef context, CGImageRef image, CGRect part, CGRect rect);
+
 static void drawContents(CALayer *layer, CGContextRef context, CGRect bounds, CGRect part) {
     CGRect rect = CGRectMake(0, 0, bounds.size.width, bounds.size.height);
     id contents = [layer _contentsForRendering: &rect];
@@ -123,6 +125,59 @@ static void drawContents(CALayer *layer, CGContextRef context, CGRect bounds, CG
                                  part.size.height * pixelsHigh / scale);
     rect = CARendererContentsRectForGravity(layer.contentsGravity, rect, partSize);
     rect = CGRectOffset(rect, bounds.origin.x, bounds.origin.y);
+
+    // contentsCenter, in the unit coordinates of the part, splits the contents into nine parts, as
+    // CARenderer draws them: the corners keep their size in points, the edges stretch along their
+    // length and the centre both ways. Corners that do not fit shrink in proportion.
+    // Test: tests/appkit/LayerContentsCenter.m
+    CGRect unit = CGRectMake(0, 0, 1, 1);
+    CGRect center = CGRectIntersection(CGRectStandardize(layer.contentsCenter), unit);
+    if (CGRectIsNull(center) || CGRectEqualToRect(center, unit)) {
+        drawContentsPart(layer, context, image, part, rect);
+        return;
+    }
+
+    CGFloat leftFixed = center.origin.x * partSize.width;
+    CGFloat rightFixed = (1 - CGRectGetMaxX(center)) * partSize.width;
+    CGFloat bottomFixed = center.origin.y * partSize.height;
+    CGFloat topFixed = (1 - CGRectGetMaxY(center)) * partSize.height;
+    if (leftFixed + rightFixed > rect.size.width) {
+        CGFloat shrink = rect.size.width / (leftFixed + rightFixed);
+        leftFixed *= shrink;
+        rightFixed *= shrink;
+    }
+    if (bottomFixed + topFixed > rect.size.height) {
+        CGFloat shrink = rect.size.height / (bottomFixed + topFixed);
+        bottomFixed *= shrink;
+        topFixed *= shrink;
+    }
+
+    // Where the parts begin and end across (x) and up (y) the rectangle, and the unit coordinates
+    // of the contents (s, v) that go with them.
+    const CGFloat x[4] = {CGRectGetMinX(rect), CGRectGetMinX(rect) + leftFixed, CGRectGetMaxX(rect) - rightFixed,
+                          CGRectGetMaxX(rect)};
+    const CGFloat y[4] = {CGRectGetMinY(rect), CGRectGetMinY(rect) + bottomFixed, CGRectGetMaxY(rect) - topFixed,
+                          CGRectGetMaxY(rect)};
+    const CGFloat s[4] = {CGRectGetMinX(part), CGRectGetMinX(part) + center.origin.x * part.size.width,
+                          CGRectGetMinX(part) + CGRectGetMaxX(center) * part.size.width, CGRectGetMaxX(part)};
+    const CGFloat v[4] = {CGRectGetMinY(part), CGRectGetMinY(part) + center.origin.y * part.size.height,
+                          CGRectGetMinY(part) + CGRectGetMaxY(center) * part.size.height, CGRectGetMaxY(part)};
+
+    for (int row = 0; row < 3; row++) {
+        for (int column = 0; column < 3; column++) {
+            if (!(x[column + 1] > x[column] && y[row + 1] > y[row] && s[column + 1] > s[column] && v[row + 1] > v[row]))
+                continue;
+            drawContentsPart(layer, context, image,
+                             CGRectMake(s[column], v[row], s[column + 1] - s[column], v[row + 1] - v[row]),
+                             CGRectMake(x[column], y[row], x[column + 1] - x[column], y[row + 1] - y[row]));
+        }
+    }
+}
+
+// Draws the part of the image (in its unit coordinates) into rect.
+static void drawContentsPart(CALayer *layer, CGContextRef context, CGImageRef image, CGRect part, CGRect rect) {
+    size_t pixelsWide = CGImageGetWidth(image);
+    size_t pixelsHigh = CGImageGetHeight(image);
 
     // Unit y = 0 is the image edge at the bounds origin: its bottom, or its top
     // in a layer that is flipped on screen. The image itself stays upright.
