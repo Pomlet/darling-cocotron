@@ -33,6 +33,8 @@ CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE SOFTWARE. */
 - (void) encodeWithCoder: (NSCoder *) coder {
     if (coder.allowsKeyedCoding) {
         [coder encodeObject: _nextResponder forKey: @"NSNextResponder"];
+        if (NS_EXTRA_ALLOCATED(NSResponder, self) && NS_EXTRA(NSResponder, self)->_touchBar != nil)
+            [coder encodeObject: NS_EXTRA(NSResponder, self)->_touchBar forKey: @"NSNibTouchBar"];
     } else {
         [NSException raise: NSInvalidArchiveOperationException
                     format: @"TODO: support unkeyed encoding in NSResponder"];
@@ -44,6 +46,12 @@ CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE SOFTWARE. */
         NSKeyedUnarchiver *keyed = (NSKeyedUnarchiver *) coder;
 
         _nextResponder = [keyed decodeObjectForKey: @"NSNextResponder"];
+
+        // The Touch Bar that Interface Builder attaches to a responder
+        // (observed in nibs compiled by ibtool).
+        NSTouchBar *touchBar = [keyed decodeObjectForKey: @"NSNibTouchBar"];
+        if (touchBar != nil)
+            [self setTouchBar: touchBar];
     } else {
         _nextResponder = [coder decodeObject];
     }

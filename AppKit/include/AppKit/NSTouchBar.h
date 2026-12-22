@@ -25,7 +25,7 @@
 
 @class NSMutableDictionary, NSSet, NSString;
 
-@interface NSTouchBar : NSObject {
+@interface NSTouchBar : NSObject <NSCoding> {
     id<NSTouchBarDelegate> _delegate;
     NSArray *_defaultItemIdentifiers;
     NSMutableDictionary *_items;
@@ -39,6 +39,8 @@
         NSSet *_templateItems;
     NS_EXTRA_IVARS_END(NSTouchBar)
 }
+
+- (instancetype) initWithCoder: (NSCoder *) coder;
 
 @property(assign) id<NSTouchBarDelegate> delegate;
 @property(copy) NSArray *defaultItemIdentifiers;

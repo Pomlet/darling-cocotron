@@ -18,10 +18,10 @@
 */
 
 #import <AppKit/NSCustomTouchBarItem.h>
+#import <AppKit/NSViewController.h>
 
 @implementation NSCustomTouchBarItem
 
-@synthesize view = _view;
 @synthesize customizationLabel = _customizationLabel;
 
 - (NSMethodSignature *)methodSignatureForSelector:(SEL)aSelector
@@ -34,7 +34,57 @@
     NSLog(@"Stub called: %@ in %@", NSStringFromSelector([anInvocation selector]), [self class]);
 }
 
+// The label and view controller keys are observed in nibs compiled by ibtool;
+// a view without a view controller uses a key of the same form.
+- (instancetype) initWithCoder: (NSCoder *) coder {
+    if ((self = [super initWithCoder: coder]) == nil)
+        return nil;
+
+    _customizationLabel = [[coder decodeObjectForKey: @"NSTouchBarItemCustomizationLabel"] copy];
+    NS_EXTRA(NSCustomTouchBarItem, self)->_viewController =
+            [[coder decodeObjectForKey: @"NSCustomTouchBarItemViewController"] retain];
+    _view = [[coder decodeObjectForKey: @"NSCustomTouchBarItemView"] retain];
+    return self;
+}
+
+- (void) encodeWithCoder: (NSCoder *) coder {
+    [super encodeWithCoder: coder];
+
+    [coder encodeObject: _customizationLabel forKey: @"NSTouchBarItemCustomizationLabel"];
+
+    NSViewController *controller = [self viewController];
+    if (controller != nil)
+        [coder encodeObject: controller forKey: @"NSCustomTouchBarItemViewController"];
+    else
+        [coder encodeObject: _view forKey: @"NSCustomTouchBarItemView"];
+}
+
+- (NSViewController *) viewController {
+    if (!NS_EXTRA_ALLOCATED(NSCustomTouchBarItem, self))
+        return nil;
+    return NS_EXTRA(NSCustomTouchBarItem, self)->_viewController;
+}
+
+- (void) setViewController: (NSViewController *) controller {
+    [controller retain];
+    [NS_EXTRA(NSCustomTouchBarItem, self)->_viewController release];
+    NS_EXTRA(NSCustomTouchBarItem, self)->_viewController = controller;
+}
+
+- (NSView *) view {
+    NSViewController *controller = [self viewController];
+    return controller != nil ? [controller view] : _view;
+}
+
+- (void) setView: (NSView *) view {
+    [view retain];
+    [_view release];
+    _view = view;
+}
+
 - (void) dealloc {
+    if (NS_EXTRA_ALLOCATED(NSCustomTouchBarItem, self))
+        [NS_EXTRA(NSCustomTouchBarItem, self)->_viewController release];
     [_view release];
     [_customizationLabel release];
     [super dealloc];

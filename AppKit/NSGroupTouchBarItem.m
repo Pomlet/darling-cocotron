@@ -45,6 +45,12 @@
     return self;
 }
 
+- (instancetype) initWithCoder: (NSCoder *) coder {
+    if ((self = [super initWithCoder: coder]) != nil)
+        _groupTouchBar = [[NSTouchBar alloc] init];
+    return self;
+}
+
 - (void) dealloc {
     [_groupTouchBar release];
     [super dealloc];

@@ -69,6 +69,53 @@ NSTouchBarItemIdentifier const NSTouchBarItemIdentifierCharacterPicker =
     return self;
 }
 
+// Keys as observed in nibs compiled by ibtool.
+- (instancetype) initWithCoder: (NSCoder *) coder {
+    if ((self = [super init]) == nil)
+        return nil;
+
+    if (![coder allowsKeyedCoding]) {
+        [self release];
+        [NSException raise: NSInvalidArgumentException
+                    format: @"NSTouchBarItem only supports keyed coding"];
+    }
+
+    _identifier = [[coder decodeObjectForKey: @"NSTouchBarItemIdentifier"] copy];
+    NS_EXTRA(NSTouchBarItem, self)->_visibilityPriority =
+            [coder decodeFloatForKey: @"NSTouchBarItemVisibilityPriority"];
+    return self;
+}
+
+- (void) encodeWithCoder: (NSCoder *) coder {
+    if (![coder allowsKeyedCoding])
+        [NSException raise: NSInvalidArgumentException
+                    format: @"NSTouchBarItem only supports keyed coding"];
+
+    [coder encodeObject: _identifier forKey: @"NSTouchBarItemIdentifier"];
+    [coder encodeFloat: [self visibilityPriority] forKey: @"NSTouchBarItemVisibilityPriority"];
+}
+
+- (NSTouchBarItemPriority) visibilityPriority {
+    return NS_EXTRA(NSTouchBarItem, self)->_visibilityPriority;
+}
+
+- (void) setVisibilityPriority: (NSTouchBarItemPriority) priority {
+    NS_EXTRA(NSTouchBarItem, self)->_visibilityPriority = priority;
+}
+
+- (NSViewController *) viewController {
+    return nil;
+}
+
+- (NSString *) customizationLabel {
+    return @"";
+}
+
+// There is no Touch Bar to show it on.
+- (BOOL) isVisible {
+    return NO;
+}
+
 - (NSView *) view {
     NSView *view;
     @synchronized(self) {

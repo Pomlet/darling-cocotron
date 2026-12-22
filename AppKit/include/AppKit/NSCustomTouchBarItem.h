@@ -22,14 +22,21 @@
 #import <AppKit/NSTouchBarItem.h>
 #import <Foundation/Foundation.h>
 
-@class NSView;
+@class NSView, NSViewController;
+
+#define _NS_SIDE_NSCustomTouchBarItem 0, 1,
 
 @interface NSCustomTouchBarItem : NSTouchBarItem {
     NSView *_view;
     NSString *_customizationLabel;
     NS_LEGACY_IVAR_PAD(_NSCustomTouchBarItemReserved, 28)
+    NS_EXTRA_IVARS_BEGIN(NSCustomTouchBarItem)
+        NSViewController *_viewController;
+    NS_SIDE_IVARS_END(NSCustomTouchBarItem)
 }
+// The view of the view controller while one is set.
 @property(retain) NSView *view;
+@property(retain) NSViewController *viewController;
 @property(copy) NSString *customizationLabel;
 @end
 

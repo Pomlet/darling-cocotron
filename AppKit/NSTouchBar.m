@@ -85,6 +85,51 @@ NS_EXTRA_SYNTHESIZE_COPY(NSTouchBar, templateItems, _templateItems, NSSet *, tem
     [super dealloc];
 }
 
+// Interface Builder archives the default identifiers, the template items and
+// the customization identifier under these keys (observed in nibs compiled
+// by ibtool). The other properties use keys of the same form.
+- (instancetype) initWithCoder: (NSCoder *) coder {
+    if ((self = [super init]) == nil)
+        return nil;
+
+    if (![coder allowsKeyedCoding]) {
+        [self release];
+        [NSException raise: NSInvalidArgumentException
+                    format: @"NSTouchBar only supports keyed coding"];
+    }
+
+    [self setDefaultItemIdentifiers: [coder decodeObjectForKey: @"NSTouchBarDefaultItemIdentifiers"]];
+    [self setTemplateItems: [coder decodeObjectForKey: @"NSTouchBarTemplateItems"]];
+    [self setCustomizationIdentifier: [coder decodeObjectForKey: @"NSTouchBarCustomizationIdentifier"]];
+
+    [self setCustomizationAllowedItemIdentifiers:
+            [coder decodeObjectForKey: @"NSTouchBarCustomizationAllowedItemIdentifiers"]];
+    [self setCustomizationRequiredItemIdentifiers:
+            [coder decodeObjectForKey: @"NSTouchBarCustomizationRequiredItemIdentifiers"]];
+    [self setPrincipalItemIdentifier: [coder decodeObjectForKey: @"NSTouchBarPrincipalItemIdentifier"]];
+    [self setEscapeKeyReplacementItemIdentifier:
+            [coder decodeObjectForKey: @"NSTouchBarEscapeKeyReplacementItemIdentifier"]];
+    return self;
+}
+
+- (void) encodeWithCoder: (NSCoder *) coder {
+    if (![coder allowsKeyedCoding])
+        [NSException raise: NSInvalidArgumentException
+                    format: @"NSTouchBar only supports keyed coding"];
+
+    [coder encodeObject: _defaultItemIdentifiers forKey: @"NSTouchBarDefaultItemIdentifiers"];
+    [coder encodeObject: [self templateItems] forKey: @"NSTouchBarTemplateItems"];
+    [coder encodeObject: [self customizationIdentifier] forKey: @"NSTouchBarCustomizationIdentifier"];
+
+    [coder encodeObject: [self customizationAllowedItemIdentifiers]
+                 forKey: @"NSTouchBarCustomizationAllowedItemIdentifiers"];
+    [coder encodeObject: [self customizationRequiredItemIdentifiers]
+                 forKey: @"NSTouchBarCustomizationRequiredItemIdentifiers"];
+    [coder encodeObject: [self principalItemIdentifier] forKey: @"NSTouchBarPrincipalItemIdentifier"];
+    [coder encodeObject: [self escapeKeyReplacementItemIdentifier]
+                 forKey: @"NSTouchBarEscapeKeyReplacementItemIdentifier"];
+}
+
 // Without Touch Bar hardware nothing customizes the bar, so it shows the defaults.
 - (NSArray *) itemIdentifiers {
     return _defaultItemIdentifiers ? _defaultItemIdentifiers : [NSArray array];
