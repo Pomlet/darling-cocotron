@@ -4,14 +4,14 @@
 #include <math.h>
 #import <QuartzCore/CAMediaTimingFunction.h>
 
-NSString *const kCAMediaTimingFunctionLinear = @"kCAMediaTimingFunctionLinear";
-NSString *const kCAMediaTimingFunctionEaseIn = @"kCAMediaTimingFunctionEaseIn";
+NSString *const kCAMediaTimingFunctionLinear = @"linear";
+NSString *const kCAMediaTimingFunctionEaseIn = @"easeIn";
 NSString *const kCAMediaTimingFunctionEaseOut =
-        @"kCAMediaTimingFunctionEaseOut";
+        @"easeOut";
 NSString *const kCAMediaTimingFunctionEaseInEaseOut =
-        @"kCAMediaTimingFunctionEaseInEaseOut";
+        @"easeInEaseOut";
 NSString *const kCAMediaTimingFunctionDefault =
-        @"kCAMediaTimingFunctionDefault";
+        @"default";
 
 @implementation CAMediaTimingFunction
 

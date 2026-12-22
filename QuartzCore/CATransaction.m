@@ -8,12 +8,12 @@
 #import <Block.h>
 
 NSString *const kCATransactionAnimationDuration =
-        @"kCATransactionAnimationDuration";
-NSString *const kCATransactionDisableActions = @"kCATransactionDisableActions";
+        @"animationDuration";
+NSString *const kCATransactionDisableActions = @"disableActions";
 NSString *const kCATransactionAnimationTimingFunction =
-        @"kCATransactionAnimationTimingFunction";
+        @"animationTimingFunction";
 NSString *const kCATransactionCompletionBlock =
-        @"kCATransactionCompletionBlock";
+        @"completionBlock";
 
 @implementation CATransaction
 
