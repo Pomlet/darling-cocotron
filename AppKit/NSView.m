@@ -1336,6 +1336,43 @@ static void drawInAppearance(NSView *view, void (^draw)(void)) {
         draw();
 }
 
+static char backgroundColorKey;
+
+static BOOL overridesDrawRect(NSView *view) {
+    static IMP plainDrawRect;
+    if (plainDrawRect == NULL)
+        plainDrawRect = [NSView instanceMethodForSelector: @selector(drawRect:)];
+
+    return [[view class] instanceMethodForSelector: @selector(drawRect:)] != plainDrawRect;
+}
+
+// QUIRK: NSView itself answers -setBackgroundColor: and -backgroundColor, which the public NSView.h
+// does not declare. The getter returns the colour that was set, and nil clears it. The colour, with its
+// alpha, is painted over the bounds of a view that does not override -drawRect:, with or without a layer,
+// and under the -drawRect: output of a layer-backed view that does. A view that overrides -drawRect:
+// and has no layer does not paint it. -isOpaque stays NO.
+// Evidence: black-box observation on macOS 27.2.1 (26B131, arm64), tier 2: a plain NSView, an
+// NSControl and an NSBox's content view respond to both and return the same colour object; pixels
+// drawn with -cacheDisplayInRect:toBitmapImageRep: show the painting described above.
+// Test: appkit-view-background-color.m
+static void paintBackgroundColor(NSView *view, NSRect rect) {
+    NSColor *color = objc_getAssociatedObject(view, &backgroundColorKey);
+
+    if (color == nil || (overridesDrawRect(view) && view->_layer == nil && ![view wantsLayer]))
+        return;
+
+    [color set];
+    NSRectFillUsingOperation(rect, NSCompositingOperationSourceOver);
+}
+
+// The view's own content: its background colour, then -drawRect:.
+static void drawContent(NSView *view, NSRect rect) {
+    drawInAppearance(view, ^{
+        paintBackgroundColor(view, rect);
+        [view drawRect: rect];
+    });
+}
+
 // Darling's SwiftUI clips a view and its subviews to a shape
 // (_darlingClippingPath, _darlingClippingEvenOdd) or an alpha mask (_darlingAlphaMaskImage,
 // _darlingAlphaMaskBounds). A display pass hands masks a token, so a mask is made once per pass
@@ -1555,9 +1592,7 @@ static void drawViewTreeInContext(NSView *view, CGContextRef port, NSRect rect) 
         if (drawsThroughUpdatedLayer(view))
             drawUpdatedLayer(view, port);
         else
-            drawInAppearance(view, ^{
-                [view drawRect: own];
-            });
+            drawContent(view, own);
         CGContextRestoreGState(port);
         [NSGraphicsContext restoreGraphicsState];
     }
@@ -3002,24 +3037,14 @@ static char inputContextKey;
     return context;
 }
 
-static char backgroundColorKey;
-
-// QUIRK: NSView itself answers -setBackgroundColor: and -backgroundColor, which the public NSView.h
-// does not declare. The getter returns the colour that was set, and nil clears it.
-// Evidence: black-box observation on macOS 27.2.1 (26B131, arm64), tier 2: a plain NSView, an
-// NSControl and an NSBox's content view respond to both, return the same colour object, and
-// return nil after nil is set. Drawn with -cacheDisplayInRect:toBitmapImageRep:, macOS paints the
-// colour, with its alpha, over the bounds of a plain view, with or without a layer, and under the
-// -drawRect: output of a layer-backed subclass. It does not paint it for a subclass that is not
-// layer-backed and overrides -drawRect:. -isOpaque stays NO. This file only keeps the colour and
-// does not paint it yet.
-// Test: appkit-view-background-color.m
+// See the QUIRK at paintBackgroundColor().
 - (NSColor *) backgroundColor {
     return objc_getAssociatedObject(self, &backgroundColorKey);
 }
 
 - (void) setBackgroundColor: (NSColor *) color {
     objc_setAssociatedObject(self, &backgroundColorKey, color, OBJC_ASSOCIATION_COPY_NONATOMIC);
+    [self setNeedsDisplay: YES];
 }
 
 - (void) registerForDraggedTypes: (NSArray *) types {
@@ -3974,18 +3999,14 @@ static BOOL layerContentsNeedFullRedraw(NSView *view) {
 // A -wantsUpdateLayer view gives its layer its contents itself, so the view
 // draws no bitmap into it (see -_lockFocusInContext: and -unlockFocus), and only a layer class with
 // its own -display is asked to display: CALayer's would replace the contents with an empty bitmap.
-// A layer-backed view whose class does not override -drawRect: draws nothing into its layer, so,
-// as on macOS, where AppKit gives such a view no backing store, the layer gets no bitmap that would
-// only be cleared and composed again on every display. Test: tests/appkit/LayerDrawsNothing.m
+// A layer-backed view whose class does not override -drawRect: and that has no background colour
+// draws nothing into its layer, so, as on macOS, where AppKit gives such a view no backing store,
+// the layer gets no bitmap that would only be cleared and composed again on every display. Test: tests/appkit/LayerDrawsNothing.m
 static BOOL layerDrawsNothing(NSView *view) {
-    static IMP plainDrawRect;
-    if (plainDrawRect == NULL)
-        plainDrawRect = [NSView instanceMethodForSelector: @selector(drawRect:)];
-
     return view->_layer != nil && viewBeingPrinted == nil && ![view wantsUpdateLayer] &&
            !NS_EXTRA(NSView, view)->_layerContentsAreOwned && !NSShowAllViews &&
-           ![NSGraphicsContext inQuartzDebugMode] && !hasRenderedSubtree(view) &&
-           [[view class] instanceMethodForSelector: @selector(drawRect:)] == plainDrawRect;
+           ![NSGraphicsContext inQuartzDebugMode] && !hasRenderedSubtree(view) && !overridesDrawRect(view) &&
+           objc_getAssociatedObject(view, &backgroundColorKey) == nil;
 }
 
 static BOOL layerImplementsDisplay(CALayer *layer) {
@@ -4640,9 +4661,7 @@ static void displaySubviewsInRect(NSView *self, NSRect rect) {
                         [_layer setNeedsDisplay];
                 }
                 else if (!drawRenderedSubtree(self, graphicsPort))
-                    drawInAppearance(self, ^{
-                        [self drawRect: rect];
-                    });
+                    drawContent(self, rect);
                 // The OpenGL drawable beneath the window shows through the view; its subviews
                 // draw over it.
                 if ([NSOpenGLContext _viewShowsDrawableBelowWindow: self])
