@@ -22,7 +22,7 @@ original.tag = 7
 original.bounds = CGRect(x: 0, y: 0, width: 30, height: 20)
 original.position = CGPoint(x: 5, y: 6)
 original.opacity = 0.25
-original.backgroundColor = CGColorCreateGenericGray(0.5, 1)
+original.backgroundColor = CGColor(gray: 0.5, alpha: 1)
 original.addSublayer(CALayer())
 
 // The layer's own state is copied by the subclass; the copy of the layer's
