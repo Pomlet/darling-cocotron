@@ -6,10 +6,6 @@
 
 @class NSLayoutManager, NSParagraphStyle, NSTextTab;
 
-typedef NS_ENUM(NSInteger, NSTypesetterBehavior) {
-    NSTypesetterLatestBehavior,
-};
-
 typedef enum {
     NSTypesetterZeroAdvancementAction,
     NSTypesetterWhitespaceAction,

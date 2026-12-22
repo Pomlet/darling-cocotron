@@ -26,6 +26,15 @@ CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE SOFTWARE. */
 
 NS_ASSUME_NONNULL_BEGIN
 
+typedef NS_ENUM(NSInteger, NSTypesetterBehavior) {
+    NSTypesetterLatestBehavior = -1,
+    NSTypesetterOriginalBehavior = 0,
+    NSTypesetterBehavior_10_2_WithCompatibility = 1,
+    NSTypesetterBehavior_10_2 = 2,
+    NSTypesetterBehavior_10_3 = 3,
+    NSTypesetterBehavior_10_4 = 4,
+};
+
 @class NSTextStorage, NSGlyphGenerator, NSTypesetter, NSTextContainer,
         NSTextView, NSRulerView;
 @class NSWindow, NSColor, NSCell;
@@ -101,6 +110,7 @@ typedef NS_OPTIONS(NSInteger, NSControlCharacterAction) {
 @property(nonatomic) BOOL showsControlCharacters;
 @property(nonatomic) BOOL showsInvisibleCharacters;
 @property(nonatomic) BOOL usesFontLeading;
+@property(nonatomic) NSTypesetterBehavior typesetterBehavior;
 @property(nonatomic) BOOL backgroundLayoutEnabled;
 
 @property(nullable, nonatomic, retain) NSTextStorage *textStorage;
