@@ -68,11 +68,6 @@ CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE SOFTWARE. */
 #import <AppKit/NSLayoutGuide.h>
 #import "NSLayoutConstraintInternal.h"
 #import "NSViewIntrinsicSize.h"
-
-// Private to the print operation: whether a page of its PrintCore session is open
-@interface NSPrintOperation (NSViewPrinting)
-- (BOOL) _printCorePageIsOpen;
-@end
 #import "NSViewLayoutInternal.h"
 #import <AppKit/NSTextInput.h>
 #import <AppKit/NSTextInputClient.h>
@@ -88,6 +83,11 @@ CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE SOFTWARE. */
 #import <AppKit/NSAttributedString.h>
 
 @class IBMetricsTable;
+
+// Private to the print operation: whether a page of its PrintCore session is open
+@interface NSPrintOperation (NSViewPrinting)
+- (BOOL) _printCorePageIsOpen;
+@end
 
 NSString *const NSViewFrameDidChangeNotification =
         @"NSViewFrameDidChangeNotification";
