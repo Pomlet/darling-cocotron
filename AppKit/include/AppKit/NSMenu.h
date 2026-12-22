@@ -25,7 +25,7 @@ CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE SOFTWARE. */
 #import <AppKit/NSAccessibilityProtocols.h>
 #import <AppKit/NSUserInterfaceLayoutDirection.h>
 
-@class NSScreen, NSMenu, NSMenuItem, NSWindow, NSEvent, NSView;
+@class NSScreen, NSMenu, NSMenuItem, NSWindow, NSEvent, NSView, NSFont;
 
 @protocol NSMenuDelegate;
 
@@ -71,6 +71,7 @@ typedef NS_OPTIONS(NSUInteger, NSMenuProperties) {
         BOOL _hasExplicitUserInterfaceLayoutDirection;
         NSUserInterfaceLayoutDirection _userInterfaceLayoutDirection;
         NSAppearance *_appearance;
+        NSFont *_font;
     NS_EXTRA_IVARS_END(NSMenu)
 }
 
@@ -81,6 +82,10 @@ typedef NS_OPTIONS(NSUInteger, NSMenuProperties) {
 
 @property(nullable, strong) NSAppearance *appearance;
 @property(readonly, strong) NSAppearance *effectiveAppearance;
+
+// The menu font of the default size unless set; setting nil restores it. Stored only: menus
+// are drawn with the theme's menu font.
+@property(null_resettable, strong) NSFont *font;
 
 + (void) popUpContextMenu: (NSMenu*) menu
                 withEvent: (NSEvent*) event

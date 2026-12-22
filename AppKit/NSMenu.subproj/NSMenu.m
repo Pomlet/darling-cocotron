@@ -29,6 +29,7 @@ CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE SOFTWARE. */
 #import <AppKit/NSKeyEquivalentMatching.h>
 #import <AppKit/NSWindow.h>
 #import <AppKit/NSScreen.h>
+#import <AppKit/NSFont.h>
 #import <Foundation/NSProcessInfo.h>
 #import <Foundation/NSKeyedArchiver.h>
 
@@ -83,6 +84,20 @@ NS_EXTRA_SYNTHESIZE_ASSIGN(NSMenu, showsStateColumn, _showsStateColumn, BOOL, sh
 }
 NS_EXTRA_SYNTHESIZE_COPY(NSMenu, identifier, _identifier, NSUserInterfaceItemIdentifier, identifier, setIdentifier:)
 NS_EXTRA_SYNTHESIZE_RETAIN(NSMenu, appearance, _appearance, NSAppearance *, appearance, setAppearance:)
+
+// Observed on macOS 27.2.1: a submenu reports its own font, not one set on its supermenu.
+- (NSFont *) font {
+    NSFont *font = NS_EXTRA(NSMenu, self)->_font;
+
+    return font != nil ? font : [NSFont menuFontOfSize: 0];
+}
+
+- (void) setFont: (NSFont *) font {
+    NSFont *old = NS_EXTRA(NSMenu, self)->_font;
+
+    NS_EXTRA(NSMenu, self)->_font = [font retain];
+    [old release];
+}
 
 + (NSSet *) keyPathsForValuesAffectingEffectiveAppearance {
     return [NSSet setWithObject: @"appearance"];
@@ -374,6 +389,7 @@ NS_EXTRA_SYNTHESIZE_RETAIN(NSMenu, appearance, _appearance, NSAppearance *, appe
     [NS_EXTRA(NSMenu, self)->_itemArray release];
     [NS_EXTRA(NSMenu, self)->_identifier release];
     [NS_EXTRA(NSMenu, self)->_appearance release];
+    [NS_EXTRA(NSMenu, self)->_font release];
     NS_EXTRA_FREE(NSMenu, self);
     [super dealloc];
 }
@@ -385,6 +401,8 @@ NS_EXTRA_SYNTHESIZE_RETAIN(NSMenu, appearance, _appearance, NSAppearance *, appe
         [NS_EXTRA(NSMenu, self)->_identifier copyWithZone: zone];
     // Observed on macOS 26.7.3: a copy keeps the appearance, as it keeps the identifier.
     [NS_EXTRA(NSMenu, copy)->_appearance retain];
+    // Observed on macOS 27.2.1: a copy has the default font, not the one set on the original.
+    NS_EXTRA(NSMenu, copy)->_font = nil;
     // QUIRK: a copy of a submenu has no supermenu. Not documented. Evidence: black-box observation on macOS
     // 26.7.3 (tier 2): the supermenu of a copy of a submenu, and of a copy of a menu with a supermenu, was nil.
     // Test: appkit-menu-appearance (test_copy_of_a_hierarchy)
