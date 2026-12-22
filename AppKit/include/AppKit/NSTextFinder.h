@@ -24,7 +24,17 @@ typedef NS_ENUM(NSInteger, NSTextFinderMatchingType) {
     NSTextFinderMatchingTypeEndsWith = 3,
 };
 
+@class NSView;
+
 @protocol NSTextFinderBarContainer <NSObject>
+
+@property(retain) NSView *findBarView;
+@property(getter=isFindBarVisible) BOOL findBarVisible;
+
+- (void) findBarViewDidChangeHeight;
+
+@optional
+- (NSView *) contentView;
 
 @end
 

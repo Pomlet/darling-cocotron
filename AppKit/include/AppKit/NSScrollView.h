@@ -22,6 +22,7 @@ CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE SOFTWARE. */
 #import <AppKit/NSView.h>
 #import <AppKit/NSControl.h>
 #import <AppKit/NSScroller.h>
+#import <AppKit/NSTextFinder.h>
 #import <Foundation/NSString.h>
 
 @class NSClipView, NSScroller, NSColor, NSRulerView;
@@ -47,7 +48,7 @@ typedef NS_ENUM(NSInteger, NSScrollViewFindBarPosition) {
 // Legacy ObjC ABI (i386): instance size must stay 0x78, Apple's; the ivars
 // before the extras sit at Apple's offsets. Add new state to the extra
 // struct, never as an ivar.
-@interface NSScrollView : NSView {
+@interface NSScrollView : NSView <NSTextFinderBarContainer> {
     NSScroller *_verticalScroller;
     NSScroller *_horizontalScroller;
     NSClipView *_clipView;
@@ -81,6 +82,9 @@ typedef NS_ENUM(NSInteger, NSScrollViewFindBarPosition) {
         NSScrollElasticity _verticalScrollElasticity;
         NSScrollerStyle _scrollerStyle;
         BOOL _usesPredominantAxisScrolling;
+        NSView *_findBarView;
+        NSScrollViewFindBarPosition _findBarPosition;
+        BOOL _findBarVisible;
     NS_EXTRA_IVARS_END(NSScrollView)
 }
 
@@ -92,6 +96,11 @@ typedef NS_ENUM(NSInteger, NSScrollViewFindBarPosition) {
 // Stored only: a scroll wheel event scrolls along both of its axes either way.
 @property BOOL usesPredominantAxisScrolling;
 @property NSEdgeInsets contentInsets;
+@property(nullable, retain) NSView *findBarView;
+@property NSScrollViewFindBarPosition findBarPosition;
+@property(getter=isFindBarVisible) BOOL findBarVisible;
+
+- (void) findBarViewDidChangeHeight;
 
 + (NSSize) frameSizeForContentSize: (NSSize) contentSize
              hasHorizontalScroller: (BOOL) hasHorizontalScroller

@@ -387,7 +387,7 @@ static Class _rulerViewClass = nil;
         [_horizontalScroller removeFromSuperview];
 }
 
-- (NSRect) insetBounds {
+- (NSRect) _borderInsetBounds {
     NSRect bounds = [self bounds];
 
     switch (NS_EXTRA(NSScrollView, self)->_borderType) {
@@ -406,6 +406,39 @@ static Class _rulerViewClass = nil;
         bounds = NSInsetRect(bounds, 2, 2);
         break;
     }
+
+    return bounds;
+}
+
+- (BOOL) _showsFindBar {
+    NSView *bar = NS_EXTRA(NSScrollView, self)->_findBarView;
+
+    return bar != nil && NS_EXTRA(NSScrollView, self)->_findBarVisible;
+}
+
+// The find bar spans the scroll view inside its border, at the top or the bottom; the
+// rulers, header, scrollers and content are laid out in the rest.
+- (NSRect) _findBarFrame {
+    NSRect bounds = [self _borderInsetBounds];
+    NSRect result = bounds;
+
+    if (![self _showsFindBar])
+        return NSZeroRect;
+
+    result.size.height = MIN([NS_EXTRA(NSScrollView, self)->_findBarView frame].size.height, bounds.size.height);
+    if (NS_EXTRA(NSScrollView, self)->_findBarPosition == NSScrollViewFindBarPositionBelowContent)
+        result.origin.y = NSMaxY(bounds) - result.size.height;
+
+    return result;
+}
+
+- (NSRect) insetBounds {
+    NSRect bounds = [self _borderInsetBounds];
+    CGFloat height = [self _findBarFrame].size.height;
+
+    if (NS_EXTRA(NSScrollView, self)->_findBarPosition != NSScrollViewFindBarPositionBelowContent)
+        bounds.origin.y += height;
+    bounds.size.height -= height;
 
     return bounds;
 }
@@ -639,6 +672,7 @@ static Class _rulerViewClass = nil;
     [NS_EXTRA(NSScrollView, self)->_horizontalRuler release];
     [NS_EXTRA(NSScrollView, self)->_verticalRuler release];
     [NS_EXTRA(NSScrollView, self)->_backgroundColor release];
+    [NS_EXTRA(NSScrollView, self)->_findBarView release];
     NS_EXTRA_FREE(NSScrollView, self);
     [super dealloc];
 }
@@ -1153,6 +1187,57 @@ static CGFloat clampMagnification(NSScrollView *self, CGFloat value) {
     [_clipView setContentInsets: insets];
 }
 
+- (NSView *) findBarView {
+    return NS_EXTRA(NSScrollView, self)->_findBarView;
+}
+
+- (void) setFindBarView: (NSView *) view {
+    NSView *old = NS_EXTRA(NSScrollView, self)->_findBarView;
+
+    if (view == old)
+        return;
+
+    if ([old superview] == self)
+        [old removeFromSuperview];
+    NS_EXTRA(NSScrollView, self)->_findBarView = [view retain];
+    [old release];
+
+    if ([self _showsFindBar])
+        [self addSubview: view];
+    [self tile];
+}
+
+- (NSScrollViewFindBarPosition) findBarPosition {
+    return NS_EXTRA(NSScrollView, self)->_findBarPosition;
+}
+
+- (void) setFindBarPosition: (NSScrollViewFindBarPosition) position {
+    NS_EXTRA(NSScrollView, self)->_findBarPosition = position;
+    [self tile];
+}
+
+- (BOOL) isFindBarVisible {
+    return NS_EXTRA(NSScrollView, self)->_findBarVisible;
+}
+
+- (void) setFindBarVisible: (BOOL) visible {
+    NSView *bar = NS_EXTRA(NSScrollView, self)->_findBarView;
+
+    if (visible == NS_EXTRA(NSScrollView, self)->_findBarVisible)
+        return;
+
+    NS_EXTRA(NSScrollView, self)->_findBarVisible = visible;
+    if (visible && bar != nil)
+        [self addSubview: bar];
+    else if ([bar superview] == self)
+        [bar removeFromSuperview];
+    [self tile];
+}
+
+- (void) findBarViewDidChangeHeight {
+    [self tile];
+}
+
 - (void) setAllowsMagnification: (BOOL) value {
     NS_EXTRA(NSScrollView, self)->_allowsMagnification = value;
 }
@@ -1183,6 +1268,9 @@ static CGFloat clampMagnification(NSScrollView *self, CGFloat value) {
 
     frame = [self verticalRulerFrame];
     [NS_EXTRA(NSScrollView, self)->_verticalRuler setFrame: frame];
+
+    if ([self _showsFindBar])
+        [NS_EXTRA(NSScrollView, self)->_findBarView setFrame: [self _findBarFrame]];
 
     frame = [_clipView bounds];
     if (![self hasVerticalScroller])
