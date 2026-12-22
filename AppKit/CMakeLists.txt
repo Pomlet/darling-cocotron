@@ -287,7 +287,6 @@ set(AppKit_sources
 	NSColorSpace.m
 	DarlingLayout.mm
 	NSView.m
-	NSView+OfficeBackgroundColor.m
 	NSViewIntrinsicSize.m
 
 	NSAnimation/NSAnimation.m

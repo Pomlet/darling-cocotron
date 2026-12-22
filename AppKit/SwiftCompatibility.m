@@ -1,4 +1,4 @@
-/* Swift AppKit overlay symbols needed for recent Office loading that the overlay does not define. */
+/* Public Swift AppKit overlay symbols that the overlay does not define yet, as stubs. */
 #import <Foundation/Foundation.h>
 #import <AppKit/NSImage.h>
 
