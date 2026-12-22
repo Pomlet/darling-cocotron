@@ -87,7 +87,8 @@ NS_EXTRA_SYNTHESIZE_COPY(NSTouchBar, templateItems, _templateItems, NSSet *, tem
 
 // Interface Builder archives the default identifiers, the template items and
 // the customization identifier under these keys (observed in nibs compiled
-// by ibtool). The other properties use keys of the same form.
+// by ibtool). The keys for the other properties are our own names in the
+// same form; they were not observed in Apple's archives.
 - (instancetype) initWithCoder: (NSCoder *) coder {
     if ((self = [super init]) == nil)
         return nil;

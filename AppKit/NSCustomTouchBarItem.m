@@ -35,7 +35,8 @@
 }
 
 // The label and view controller keys are observed in nibs compiled by ibtool;
-// a view without a view controller uses a key of the same form.
+// the key for a view without a view controller is our own name in the same
+// form; it was not observed in Apple's archives.
 - (instancetype) initWithCoder: (NSCoder *) coder {
     if ((self = [super initWithCoder: coder]) == nil)
         return nil;
