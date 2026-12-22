@@ -228,16 +228,22 @@ static BOOL WindowIsSaved(NSWindow *window) {
            [delegate applicationSupportsSecureRestorableState: self];
 }
 
-// QUIRK: private and undocumented. It answers whether the windows are kept for the next launch
-// although NSQuitAlwaysKeepsWindows is off, which happens on macOS when the user logs out with
-// "Reopen windows when logging back in" checked. Pomlet has no such log out, so it is always NO
-// and NSQuitAlwaysKeepsWindows alone decides. Evidence (inference tier): iTerm2's GPL source
-// declares it in an NSApplication category and describes that behaviour
-// (https://github.com/gnachman/iTerm2/blob/v3.4.23/sources/iTermRestorableStateController.m);
-// applications call it without checking -respondsToSelector:.
+// QUIRK: private and undocumented. It answers whether the windows are kept for the next launch:
+// the NSQuitAlwaysKeepsWindows setting as it is at the first call, which later calls repeat even
+// after the setting changes. ApplePersistenceIgnoreState does not affect it. Applications call it
+// without checking -respondsToSelector:. Evidence: black-box probes on macOS 27.2.1 arm64
+// (tier 2): NO with the setting unset or NO, YES with it YES or 1 (also with
+// ApplePersistenceIgnoreState YES), and the first answer kept after the setting flips.
 // Test: tests/appkit/ApplicationRestoreNextLaunch.m.
 - (BOOL) shouldRestoreStateOnNextLaunch {
-    return NO;
+    static dispatch_once_t once;
+    static BOOL keep;
+
+    dispatch_once(&once, ^{
+        keep = DefaultsFlag(@"NSQuitAlwaysKeepsWindows");
+    });
+
+    return keep;
 }
 
 // Called when the application starts to terminate, before the delegate is asked whether it
