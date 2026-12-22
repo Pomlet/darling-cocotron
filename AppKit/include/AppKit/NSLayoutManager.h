@@ -98,9 +98,10 @@ typedef NS_OPTIONS(NSInteger, NSControlCharacterAction) {
     BOOL _backgroundLayoutEnabled;
     NSFont *_textFont;
     NSImageScaling _defaultAttachmentScaling;
+    float _hyphenationFactor;
     BOOL _usesDefaultHyphenation;
     BOOL _doesNotUseScreenFonts; // inverted: a zeroed layout manager uses screen fonts
-    NS_LEGACY_IVAR_PAD(_NSLayoutManagerReserved, 111)
+    NS_LEGACY_IVAR_PAD(_NSLayoutManagerReserved, 107)
 }
 
 - (instancetype) init;
@@ -246,6 +247,7 @@ typedef NS_OPTIONS(NSInteger, NSControlCharacterAction) {
                     inTextContainer: (NSTextContainer *) container
                           rectCount: (NSUInteger *) rectCount;
 
+- (NSUInteger) glyphIndexForCharacterAtIndex: (NSUInteger) charIndex;
 - (NSUInteger) characterIndexForGlyphAtIndex: (NSUInteger) glyphIndex;
 - (NSRange) characterRangeForGlyphRange: (NSRange) glyphRange
                        actualGlyphRange: (null_unspecified NSRange *) actualGlyphRange;
@@ -338,6 +340,9 @@ typedef NS_OPTIONS(NSInteger, NSControlCharacterAction) {
 @property(nonatomic) NSImageScaling defaultAttachmentScaling;
 // Stored only (NO by default): the typesetter doesn't hyphenate.
 @property(nonatomic) BOOL usesDefaultHyphenation;
+// Stored only (0 by default, not clamped), like usesDefaultHyphenation. Deprecated since
+// macOS 10.15 in favour of usesDefaultHyphenation and the paragraph style's factor.
+@property(nonatomic) float hyphenationFactor;
 @end
 
 @protocol NSLayoutManagerDelegate <NSObject>
