@@ -540,67 +540,92 @@ static void texImage2DTransparent(void) {
                  GL_UNSIGNED_BYTE, transparent);
 }
 
+// The GL format and type that read the image's samples as they lie in memory,
+// or NO when the image needs converting first. Only 8-bit premultiplied
+// RGBA and BGRA match a GL format directly.
+static BOOL directGLFormat(CGImageRef image, GLenum *format, GLenum *type) {
+    CGBitmapInfo bitmapInfo = CGImageGetBitmapInfo(image);
+    CGImageAlphaInfo alphaInfo = bitmapInfo & kCGBitmapAlphaInfoMask;
+    CGBitmapInfo byteOrder = bitmapInfo & kCGBitmapByteOrderMask;
+
+    if (CGImageGetBitsPerComponent(image) != 8 || CGImageGetBitsPerPixel(image) != 32 ||
+        (bitmapInfo & kCGBitmapFloatComponents) != 0)
+        return NO;
+
+    *type = GL_UNSIGNED_INT_8_8_8_8_REV;
+    // Without an explicit byte order the samples are R, G, B, A in memory.
+    if (alphaInfo == kCGImageAlphaPremultipliedLast &&
+        (byteOrder == kCGBitmapByteOrderDefault || byteOrder == kCGBitmapByteOrder32Big)) {
+        *format = GL_RGBA;
+        return YES;
+    }
+    if (alphaInfo == kCGImageAlphaPremultipliedFirst && byteOrder == kCGBitmapByteOrder32Little) {
+        *format = GL_BGRA;
+        return YES;
+    }
+    return NO;
+}
+
+// Draws the image into premultiplied BGRA rows without padding, which CG
+// converts to from any pixel layout it can read.
+static CFDataRef copyConvertedPixels(CGImageRef image, size_t width, size_t height) {
+    CFMutableDataRef pixels = CFDataCreateMutable(NULL, width * height * 4);
+    CGColorSpaceRef space = CGColorSpaceCreateDeviceRGB();
+
+    CFDataSetLength(pixels, width * height * 4);
+    CGContextRef bitmap = CGBitmapContextCreate(CFDataGetMutableBytePtr(pixels), width, height, 8, width * 4, space,
+                                                kCGImageAlphaPremultipliedFirst | kCGBitmapByteOrder32Little);
+    CGColorSpaceRelease(space);
+    if (bitmap == NULL) {
+        CFRelease(pixels);
+        return NULL;
+    }
+
+    CGContextSetBlendMode(bitmap, kCGBlendModeCopy);
+    CGContextDrawImage(bitmap, CGRectMake(0, 0, width, height), image);
+    CGContextRelease(bitmap);
+    return pixels;
+}
+
 void CATexImage2DCGImage(CGImageRef image) {
-    CGDataProviderRef provider = image ? CGImageGetDataProvider(image) : NULL;
-    CFDataRef data = provider ? CGDataProviderCopyData(provider) : NULL;
-    const uint8_t *pixelBytes = data ? CFDataGetBytePtr(data) : NULL;
     size_t imageWidth = image ? CGImageGetWidth(image) : 0;
     size_t imageHeight = image ? CGImageGetHeight(image) : 0;
+    CGDataProviderRef provider = image ? CGImageGetDataProvider(image) : NULL;
+    CFDataRef data = provider ? CGDataProviderCopyData(provider) : NULL;
+    size_t bytesPerRow = image ? CGImageGetBytesPerRow(image) : 0;
+    GLenum glFormat = GL_BGRA;
+    GLenum glType = GL_UNSIGNED_INT_8_8_8_8_REV;
 
-    if (pixelBytes == NULL || imageWidth == 0 || imageHeight == 0) {
+    if (imageWidth == 0 || imageHeight == 0) {
         if (data != NULL)
             CFRelease(data);
         texImage2DTransparent();
         return;
     }
 
-    CGBitmapInfo bitmapInfo = CGImageGetBitmapInfo(image);
-
-    GLenum glFormat = GL_BGRA;
-    GLenum glType = GL_UNSIGNED_INT_8_8_8_8_REV;
-
-    CGImageAlphaInfo alphaInfo = bitmapInfo & kCGBitmapAlphaInfoMask;
-    CGBitmapInfo byteOrder = bitmapInfo & kCGBitmapByteOrderMask;
-
-    switch (alphaInfo) {
-
-    case kCGImageAlphaNone:
-        break;
-
-    case kCGImageAlphaPremultipliedLast:
-        // Without an explicit byte order the samples are R, G, B, A in memory
-        if (byteOrder == kCGBitmapByteOrderDefault ||
-            byteOrder == kO2BitmapByteOrder32Big) {
-            glFormat = GL_RGBA;
-            glType = GL_UNSIGNED_INT_8_8_8_8_REV;
-        }
-        break;
-
-    case kCGImageAlphaPremultipliedFirst: // ARGB
-        if (byteOrder == kCGBitmapByteOrder32Little) {
-            glFormat = GL_BGRA;
-            glType = GL_UNSIGNED_INT_8_8_8_8_REV;
-        }
-        break;
-
-    case kCGImageAlphaLast:
-        break;
-
-    case kCGImageAlphaFirst:
-        break;
-
-    case kCGImageAlphaNoneSkipLast:
-        break;
-
-    case kCGImageAlphaNoneSkipFirst:
-        break;
-
-    case kCGImageAlphaOnly:
-        break;
+    // Rows may be padded past width * 4 bytes; the padding is not part of the
+    // image. Pixel layouts without a matching GL format are converted.
+    BOOL direct = data != NULL && directGLFormat(image, &glFormat, &glType) && bytesPerRow % 4 == 0 &&
+                  bytesPerRow >= imageWidth * 4 &&
+                  (size_t) CFDataGetLength(data) >= bytesPerRow * (imageHeight - 1) + imageWidth * 4;
+    if (!direct) {
+        if (data != NULL)
+            CFRelease(data);
+        data = copyConvertedPixels(image, imageWidth, imageHeight);
+        bytesPerRow = imageWidth * 4;
+        glFormat = GL_BGRA;
+        glType = GL_UNSIGNED_INT_8_8_8_8_REV;
+    }
+    if (data == NULL) {
+        texImage2DTransparent();
+        return;
     }
 
+    glPixelStorei(GL_UNPACK_ALIGNMENT, 4);
+    glPixelStorei(GL_UNPACK_ROW_LENGTH, (GLint) (bytesPerRow / 4));
     glTexImage2D(GL_TEXTURE_2D, 0, GL_RGBA8, imageWidth, imageHeight, 0,
-                 glFormat, glType, pixelBytes);
+                 glFormat, glType, CFDataGetBytePtr(data));
+    glPixelStorei(GL_UNPACK_ROW_LENGTH, 0);
     CFRelease(data);
 }
 
