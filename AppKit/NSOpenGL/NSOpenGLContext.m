@@ -36,6 +36,7 @@ CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE SOFTWARE. */
 - (void) _stopObservingView;
 - (void) _applyPendingViewportReset;
 - (void) _detachDrawable;
+- (void) _becomeCurrentAgain;
 @end
 
 @interface _NSOpenGLViewContextEntry : NSObject {
@@ -467,7 +468,8 @@ static void _swapNotification(CFNotificationCenterRef center, void *observer, CF
     // Detach before native-window destruction; EGL can defer destroying a
     // drawable that remains current. Keep self alive across the thread release.
     [self retain];
-    if (CGLGetCurrentContext() == _glContext) {
+    BOOL wasCurrent = CGLGetCurrentContext() == _glContext;
+    if (wasCurrent) {
         if (CGLSetCurrentContext(NULL) != kCGLNoError) { [self release]; return; }
         if (_currentContext() == self) _setCurrentContext(nil);
     }
@@ -482,7 +484,24 @@ static void _swapNotification(CFNotificationCenterRef center, void *observer, CF
     [self _detachDrawable];
 
     [self updateViewParameters];
+
+    // Changing the view does not change which context is current: a context made current before
+    // it gets its view stays current and draws to the new view (or to no drawable for nil).
+    if (wasCurrent)
+        [self _becomeCurrentAgain];
     [self release];
+}
+
+// Makes the context current again on this thread, on its drawable if it has one. Unlike
+// -makeCurrentContext it neither creates a drawable nor calls -prepareOpenGL.
+- (void) _becomeCurrentAgain {
+    CGLWindowRef window = NS_EXTRA(NSOpenGLContext, self)->_cglWindow;
+    CGLError error = window != NULL ? CGLContextMakeCurrentAndAttachToWindow(_glContext, window)
+                                    : CGLSetCurrentContext(_glContext);
+    if (error != kCGLNoError && CGLGetCurrentContext() != _glContext)
+        return;
+    _setCurrentContext(self);
+    NS_EXTRA(NSOpenGLContext, self)->_drawableAttachmentSucceeded = error == kCGLNoError;
 }
 
 - (void) makeCurrentContext {
