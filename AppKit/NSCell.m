@@ -505,6 +505,17 @@ static void initImageCellState(NSCell *self, NSImage *image) {
     return copy;
 }
 
+// The SDK declares this on NSTextField only, but cells of every kind answer it on macOS 27.2.1 and
+// the field's value is its cell's: a copied cell keeps it, an archived one does not. Stored only;
+// text is truncated without tightening.
+- (BOOL) allowsDefaultTighteningForTruncation {
+    return NS_EXTRA(NSCell, self)->_allowsDefaultTighteningForTruncation;
+}
+
+- (void) setAllowsDefaultTighteningForTruncation: (BOOL) flag {
+    NS_EXTRA(NSCell, self)->_allowsDefaultTighteningForTruncation = flag;
+}
+
 - (NSMenu *) menu {
     return NS_EXTRA(NSCell, self)->_cellMenu;
 }

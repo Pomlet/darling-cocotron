@@ -55,6 +55,8 @@ NS_ASSUME_NONNULL_BEGIN
 @property(nonatomic) BOOL allowsEditingTextAttributes;
 
 @property NSInteger maximumNumberOfLines;
+// Kept by the cell; stored only.
+@property BOOL allowsDefaultTighteningForTruncation;
 @property(nullable, copy) NSString *placeholderString;
 @property(nullable, copy) NSAttributedString *placeholderAttributedString;
 

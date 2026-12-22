@@ -172,6 +172,7 @@ APPKIT_EXPORT NSNotificationName NSControlTintDidChangeNotification;
         NSControlTint _controlTint;
         // Set by -_setFallbackSemanticContext:; 1 in a new cell.
         NSInteger _fallbackSemanticContext;
+        BOOL _allowsDefaultTighteningForTruncation;
     NS_EXTRA_IVARS_END(NSCell)
 }
 

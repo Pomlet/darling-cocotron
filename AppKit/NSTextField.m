@@ -42,6 +42,10 @@ CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE SOFTWARE. */
 
 @end
 
+@interface NSCell (NSTextFieldTightening)
+@property BOOL allowsDefaultTighteningForTruncation;
+@end
+
 @interface NSTextFieldCell (NSTextFieldInset)
 - (NSSize) _textInsetSize;
 - (NSInteger) _maximumNumberOfLines;
@@ -411,6 +415,14 @@ NS_EXTRA_DEALLOC(NSTextField)
 {
     [_cell setPlaceholderAttributedString: placeholderAttributedString];
     [self setNeedsDisplay: YES];
+}
+
+- (BOOL) allowsDefaultTighteningForTruncation {
+    return [(NSCell *) _cell allowsDefaultTighteningForTruncation];
+}
+
+- (void) setAllowsDefaultTighteningForTruncation: (BOOL) flag {
+    [(NSCell *) _cell setAllowsDefaultTighteningForTruncation: flag];
 }
 
 - (NSInteger) maximumNumberOfLines {
