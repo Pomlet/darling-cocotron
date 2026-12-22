@@ -133,16 +133,15 @@ long O2FontFaceCountOfData(const void *bytes, size_t length) {
 #ifdef DARLING
 // FreeType and fontconfig are host libraries: they take and report host
 // paths, while guest code sees the host file system under the vchroot's exit
-// directory and its own root at the prefix. libsystem_kernel resolves guest
-// paths to host paths; the reverse mapping follows from where the guest root
-// resolves to.
+// directory and its own root at the prefix and Darling's system root.
+// libsystem_kernel maps guest paths to host paths and back.
 extern int __darling_vchroot_expand(const char *path, char *out)
         __attribute__((weak_import));
-
-static const char hostRootInGuest[] = "/Volumes/SystemRoot";
+extern int __darling_vchroot_unexpand(const char *path, char *out)
+        __attribute__((weak_import));
 
 static NSString *hostPathFromGuestPath(NSString *path) {
-    char host[PATH_MAX];
+    char host[4096]; // the size libsystem_kernel writes
 
     if (path == nil || __darling_vchroot_expand == NULL)
         return path;
@@ -152,26 +151,12 @@ static NSString *hostPathFromGuestPath(NSString *path) {
 }
 
 static NSString *guestPathFromHostPath(const char *path) {
-    static char prefix[PATH_MAX];
-    static size_t prefixLength;
-    static dispatch_once_t once;
+    char guest[4096];
 
-    dispatch_once(&once, ^{
-        if (__darling_vchroot_expand != NULL &&
-            __darling_vchroot_expand("/", prefix) == 0) {
-            prefixLength = strlen(prefix);
-            while (prefixLength > 0 && prefix[prefixLength - 1] == '/')
-                prefix[--prefixLength] = '\0';
-        }
-    });
-
-    if (prefixLength == 0 || path[0] != '/')
+    if (path[0] != '/' || __darling_vchroot_unexpand == NULL ||
+        __darling_vchroot_unexpand(path, guest) != 0)
         return [NSString stringWithUTF8String: path];
-    if (strncmp(path, prefix, prefixLength) == 0 &&
-        (path[prefixLength] == '/' || path[prefixLength] == '\0'))
-        return [NSString stringWithUTF8String:
-                path[prefixLength] ? path + prefixLength : "/"];
-    return [NSString stringWithFormat: @"%s%s", hostRootInGuest, path];
+    return [NSString stringWithUTF8String: guest];
 }
 #else
 static NSString *hostPathFromGuestPath(NSString *path) {
