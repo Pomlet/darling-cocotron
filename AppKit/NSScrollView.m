@@ -568,6 +568,10 @@ static Class _rulerViewClass = nil;
         result.size.height -= [self headerClipViewFrame].size.height;
     }
 
+    // A scroll view smaller than its scrollers, rulers and header leaves no room, not a negative one.
+    result.size.width = MAX(result.size.width, 0);
+    result.size.height = MAX(result.size.height, 0);
+
     return result;
 }
 
