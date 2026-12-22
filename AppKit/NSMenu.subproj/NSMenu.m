@@ -822,6 +822,10 @@ static BOOL validateItem(NSMenu *menu, NSMenuItem *item) {
         [validated addObject: [NSNumber numberWithBool: validateItem(self, item)]];
 
     for (NSMenuItem *item in items) {
+        // A hidden item, and the items of its submenu, take no part in key equivalent matching.
+        if ([item isHidden])
+            continue;
+
         if (NSKeyEquivalentMatchesEvent([item keyEquivalent],
                                         [item keyEquivalentModifierMask], event)) {
             // With automatic enabling the validation above brought isEnabled in line with it. Without it only

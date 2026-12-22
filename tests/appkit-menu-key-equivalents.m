@@ -5,7 +5,7 @@
 */
 // Key equivalent matching of NSMenu and NSButton: the default Command
 // modifier, Control and Shift in the comparison, letter case with Shift,
-// disabled items, validation, and the itemArray snapshot. No window is shown.
+// disabled and hidden items, validation, and the itemArray snapshot. No window is shown.
 #import <AppKit/AppKit.h>
 #include <stdio.h>
 
@@ -127,6 +127,29 @@ int main(void) {
         [item setEnabled: NO];
         expect([menu performKeyEquivalent: keyEvent(@"a", NSCommandKeyMask)] && target->hits == 0,
                "a matching disabled item consumes the key and is not performed");
+
+        // A hidden item takes no part in matching, so a later item with the same key equivalent gets it, and
+        // the items of a hidden item's submenu take no part either.
+        NSMenuItem *later = [menu addItemWithTitle: @"Later" action: @selector(act:) keyEquivalent: @"a"];
+        [later setTarget: target];
+        [item setHidden: YES];
+        expect([menu performKeyEquivalent: keyEvent(@"a", NSCommandKeyMask)] && target->hits == 1,
+               "a hidden disabled item leaves the key to a later matching item");
+        target->hits = 0;
+        [menu removeItem: later];
+        expect(![menu performKeyEquivalent: keyEvent(@"a", NSCommandKeyMask)] && target->hits == 0,
+               "a hidden item alone does not consume the key");
+        NSMenu *submenu = [[NSMenu alloc] initWithTitle: @"Sub"];
+        NSMenuItem *inner = [submenu addItemWithTitle: @"Inner" action: @selector(act:) keyEquivalent: @"s"];
+        [inner setTarget: target];
+        NSMenuItem *parent = [menu addItemWithTitle: @"Parent" action: NULL keyEquivalent: @""];
+        [parent setSubmenu: submenu];
+        [parent setHidden: YES];
+        expect(![menu performKeyEquivalent: keyEvent(@"s", NSCommandKeyMask)] && target->hits == 0,
+               "the items of a hidden item's submenu do not match");
+        [menu removeItem: parent];
+        [submenu release];
+        [item setHidden: NO];
 
         // Without automatic enabling only isEnabled counts, not validation.
         [item setEnabled: YES];
