@@ -744,9 +744,17 @@ static NSString *menuBarStylePreference(void) {
     return 0;
 }
 
+// Visible windows front to back, panels included. Only this application's windows are known, and
+// there is one space, so neither option adds windows.
 + (NSArray *) windowNumbersWithOptions: (NSWindowNumberListOptions) options {
-    NSUnimplementedMethod();
-    return nil;
+    NSMutableArray *result = [NSMutableArray array];
+
+    for (NSNumber *number in [[NSDisplay currentDisplay] orderedWindowNumbers]) {
+        if ([[NSApp windowWithWindowNumber: [number integerValue]] isVisible])
+            [result addObject: number];
+    }
+
+    return result;
 }
 
 // -_autosaveFrameKeyWithName: gives a saved frame one defaults key per screen
