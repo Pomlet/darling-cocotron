@@ -335,6 +335,8 @@ CFArrayRef CTFontDescriptorCreateMatchingFontDescriptors(CTFontDescriptorRef des
             postScriptName,
             stringAttribute(query, kCTFontStyleNameAttribute),
             stringAttribute(query, kCTFontDisplayNameAttribute));
+    // A mandatory family is met by the stand-in's faces, since they answer for that family.
+    NSDictionary *mandatoryQuery = query;
     if (family != nil && [faces count] == 0) {
         NSString *installedFamily = O2FontCopyInstalledFamilyForStandardFamily(family);
         if (installedFamily != nil) {
@@ -344,6 +346,10 @@ CFArrayRef CTFontDescriptorCreateMatchingFontDescriptors(CTFontDescriptorRef des
                     postScriptName,
                     stringAttribute(query, kCTFontStyleNameAttribute),
                     stringAttribute(query, kCTFontDisplayNameAttribute));
+
+            NSMutableDictionary *standIn = [[query mutableCopy] autorelease];
+            [standIn setObject: installedFamily forKey: (NSString *) kCTFontFamilyNameAttribute];
+            mandatoryQuery = standIn;
             [installedFamily release];
         }
     }
@@ -393,7 +399,7 @@ CFArrayRef CTFontDescriptorCreateMatchingFontDescriptors(CTFontDescriptorRef des
 
         BOOL accepted = YES;
         for (id key in (NSSet *) mandatoryAttributes) {
-            id expected = attributeOrAlias(query, (CFStringRef) key);
+            id expected = attributeOrAlias(mandatoryQuery, (CFStringRef) key);
             if (expected == nil || ![expected isEqual: attributeOrAlias(attributes, (CFStringRef) key)]) {
                 accepted = NO;
                 break;
