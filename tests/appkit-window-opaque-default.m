@@ -46,6 +46,12 @@ int main(void)
         NSWindow *panel = makeWindow([NSPanel class], NSWindowStyleMaskTitled | NSWindowStyleMaskUtilityWindow);
         expect([panel isOpaque], "panel starts opaque");
 
+        NSPanel *undeferred = [[[NSPanel alloc] initWithContentRect: NSMakeRect(0, 0, 100, 100)
+                                                          styleMask: NSWindowStyleMaskBorderless
+                                                            backing: NSBackingStoreBuffered
+                                                              defer: NO] autorelease];
+        expect([undeferred isOpaque], "borderless panel created without deferring starts opaque");
+
         [titled setOpaque: NO];
         expect(![titled isOpaque], "setOpaque:NO clears it");
 
