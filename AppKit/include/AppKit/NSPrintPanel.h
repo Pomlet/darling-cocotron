@@ -59,3 +59,8 @@ typedef NS_ENUM(NSInteger, NSPrintPanelResult) {
 
 APPKIT_EXPORT NSString *const NSPrintPanelAccessorySummaryItemNameKey;
 APPKIT_EXPORT NSString *const NSPrintPanelAccessorySummaryItemDescriptionKey;
+
+typedef NSString *NSPrintPanelJobStyleHint;
+
+APPKIT_EXPORT NSPrintPanelJobStyleHint const NSPrintAllPresetsJobStyleHint;
+APPKIT_EXPORT NSPrintPanelJobStyleHint const NSPrintNoPresetsJobStyleHint;

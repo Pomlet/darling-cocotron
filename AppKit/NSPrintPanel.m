@@ -221,3 +221,8 @@ NSString *const NSPrintPanelAccessorySummaryItemNameKey =
         @"NSPrintPanelAccessorySummaryItemName";
 NSString *const NSPrintPanelAccessorySummaryItemDescriptionKey =
         @"NSPrintPanelAccessorySummaryItemDescription";
+
+// Apple documents these as equivalent to Core Printing's kPMPresetGraphicsTypeAll and
+// kPMPresetGraphicsTypeNone, whose values PMDefinitions.h gives as "All" and "None".
+NSPrintPanelJobStyleHint const NSPrintAllPresetsJobStyleHint = @"All";
+NSPrintPanelJobStyleHint const NSPrintNoPresetsJobStyleHint = @"None";
