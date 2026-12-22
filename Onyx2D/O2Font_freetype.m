@@ -537,15 +537,18 @@ out:
 }
 
 // The families macOS ships, each with the generic class that picks its stand-in, so that a
-// name fontconfig has no alias for (Lucida Grande) still resolves like its siblings.
+// name fontconfig has no alias for (Lucida Grande) still resolves like its siblings. Menlo
+// and Monaco name the prefix's DejaVu Sans Mono first, the font Menlo is derived from
+// (https://en.wikipedia.org/wiki/Menlo_(typeface)), so their stand-in does not depend on
+// the host's fonts.
 static const struct { const char *family; const char *generic; } standardFamilies[] = {
     { "Times", "serif" },          { "Times New Roman", "serif" },
     { "Georgia", "serif" },        { "Helvetica", "sans-serif" },
     { "Helvetica Neue", "sans-serif" }, { "Arial", "sans-serif" },
     { "Lucida Grande", "sans-serif" }, { "Geneva", "sans-serif" },
     { "Verdana", "sans-serif" },   { "Courier", "monospace" },
-    { "Courier New", "monospace" }, { "Menlo", "monospace" },
-    { "Monaco", "monospace" },
+    { "Courier New", "monospace" }, { "Menlo", "DejaVu Sans Mono,monospace" },
+    { "Monaco", "DejaVu Sans Mono,monospace" },
 };
 
 // The fontconfig pattern for a font name that is one of the families macOS ships: the name
