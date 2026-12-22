@@ -116,6 +116,12 @@ NSEvent *NSEventApplyLocalMonitors(NSEvent *event) {
     [super dealloc];
 }
 
+// NSEvent adopts NSCopying. Its public state cannot change after creation, so a copy is the event
+// itself.
+- (id) copyWithZone: (NSZone *) zone {
+    return [self retain];
+}
+
 // The CGEvent the event was made from or taken from the queue as; any other event gives a new
 // CGEvent each time (as observed on macOS 26.7.3 for events made with the class methods).
 - (CGEventRef) CGEvent {
