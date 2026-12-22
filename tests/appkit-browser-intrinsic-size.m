@@ -3,7 +3,7 @@
 // test_quirk_browser_has_no_intrinsic_size: a browser has no intrinsic content size, so a browser pinned to the
 // edges of a window's content view with constraints leaves the window at its size. Its empty prototype cell
 // measures 10000 x 10000; taken as the intrinsic size, it grew the window to more than 10000 points.
-// Inferred from NSView's default of no intrinsic metric.
+// Observed on macOS 27.2.1 (build 26B131, arm64).
 #import <AppKit/AppKit.h>
 #include <stdio.h>
 
