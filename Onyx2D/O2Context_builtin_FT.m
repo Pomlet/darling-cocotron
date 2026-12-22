@@ -321,7 +321,7 @@ static void renderFreeTypeBitmap(O2Context_builtin_FT *self, O2Surface *surface,
         // QUIRK: macOS transforms the outlines by the
         // whole matrix, so a flipped CTM under the identity text matrix draws
         // glyphs upside down and a half turn turns them over; upstream kept
-        // them upright. Pomlet c7141dc9; needs a check in Word.
+        // them upright. Pomlet c7141dc9; needs a check against macOS.
         O2FreeTypeGlyphMatrix glyphMatrix = { 0x10000, 0, 0, 0x10000 };
         const O2FreeTypeGlyphMatrix *matrix = NULL;
         O2Float scale = scaleY;

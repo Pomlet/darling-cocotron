@@ -1611,7 +1611,7 @@ static void applicationDelegateNotifications(NSDelegateNotification notes[16]) {
 }
 
 // With POMLET_VIEW_DUMP naming a directory, SIGUSR2 writes the view tree of
-// every window there, one file per window number, from the main queue. tools/word-session views
+// every window there, one file per window number, from the main queue. tools/app-session views
 // sends the signal once the file "enabled" there is newer than the process, since SIGUSR2 otherwise
 // terminates it. The main menu goes to menu.txt, hidden items included, with the update hooks each
 // menu's delegate implements.
@@ -2289,8 +2289,8 @@ static BOOL stoppedSince(NSModalSessionX *session, BOOL wasRunning) {
             return target;
     }
 
-    // Menu validation reaches this during launch, before an application such as
-    // Word makes its document controller subclass; creating a plain shared controller here would
+    // Menu validation reaches this during launch, before an application
+    // makes its own document controller subclass; creating a plain shared controller here would
     // take that subclass's place.
     NSDocumentController *documentController =
             [NSDocumentController _sharedDocumentControllerIfCreated];
@@ -2388,7 +2388,8 @@ static BOOL stoppedSince(NSModalSessionX *session, BOOL wasRunning) {
 - (void) updateWindows {
     [[NSNotificationCenter defaultCenter] postNotificationName: NSApplicationWillUpdateNotification object: self];
     // Callbacks may close or open windows; the snapshot lets go of them when the pass ends.
-    // Evidence: Word regression (Pomlet tests/appkit/WindowCallbackSnapshot.m, e2a262777).
+    // Evidence: a regression in an application whose callbacks closed windows (Pomlet
+    // tests/appkit/WindowCallbackSnapshot.m, e2a262777).
     NSArray *windows = [_windows copy];
     @try {
         for (NSWindow *window in windows)

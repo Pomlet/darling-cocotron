@@ -1,9 +1,9 @@
 // CFLAGS: -framework Foundation -framework AppKit
-// A data source that lays the collection view out again while it is asked for an item. Word's
-// template gallery does this and then compares the items it was given, so none of them may be released while the
+// A data source that lays the collection view out again while it is asked for an item. A
+// gallery may do this and then compares the items it was given, so none of them may be released while the
 // collection view still shows them.
 //  - test_nested_layout_keeps_items: every item made is shown or queued for reuse, and none is deallocated.
-// GUESS: not observed on macOS; Word relies on the items staying alive there.
+// GUESS: not observed on macOS; such data sources rely on the items staying alive there.
 //
 // Prints PASS or FAIL lines, then ALL PASSED or FAILED n.
 #import <AppKit/AppKit.h>

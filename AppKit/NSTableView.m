@@ -1729,7 +1729,8 @@ static NSInteger RowAfterMove(NSInteger row, void *context) {
 }
 
 // Inside an update group, reloads and row count changes wait for the outermost -endUpdates,
-// which reads the data source once. Evidence: Word regression (Pomlet tests/appkit/TableUpdateGroups.m, 3ddf2ec1f).
+// which reads the data source once. Evidence: a regression in an application that reloads inside update
+// groups (Pomlet tests/appkit/TableUpdateGroups.m, 3ddf2ec1f).
 - (void) reloadData {
     if (NS_EXTRA(NSTableView, self)->_updatesNestingCount > 0) {
         NS_EXTRA(NSTableView, self)->_reloadDuringUpdates = YES;

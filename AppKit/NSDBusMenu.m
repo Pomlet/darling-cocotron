@@ -966,7 +966,7 @@ static NSArray *integerArray(DBusMessageIter *iter) {
 
 // -menuWillOpen: once per opening, at AboutToShow or the "opened" event, whichever
 // comes first. A desktop reads the layout after AboutToShow and may skip a menu that is empty then,
-// so a delegate that fills its menu in -menuWillOpen: (Microsoft Word does) must run before.
+// so a delegate that fills its menu in -menuWillOpen: must run before.
 - (void) willOpen: (NSMenu *) menu {
     NSValue *key = [NSValue valueWithNonretainedObject: menu];
 

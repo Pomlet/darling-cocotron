@@ -1,8 +1,8 @@
 // SPDX-License-Identifier: MIT
 // Pomlet. Run with a window server and the in-window menu strip, like
 // appkit-menu-bar-arrow-keys.m. All input is posted to this test's window.
-// A menu of the bar that is empty until its delegate fills it in -menuWillOpen:, as Microsoft Word's
-// menus are, opens with those items: -menuNeedsUpdate: and then -menuWillOpen: come before the menu's
+// A menu of the bar that is empty until its delegate fills it in -menuWillOpen:
+// opens with those items: -menuNeedsUpdate: and then -menuWillOpen: come before the menu's
 // window is made. A menu that stays empty opens no window, and its -menuWillOpen: is balanced by
 // -menuDidClose:.
 #import <AppKit/AppKit.h>

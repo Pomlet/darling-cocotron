@@ -1,8 +1,8 @@
 /*
  * Pomlet.
  *
- * A menu delegate that populates its menu lazily, as Microsoft Word's menus
- * do, answers -numberOfItemsInMenu: and fills the items in
+ * A menu delegate that populates its menu lazily
+ * answers -numberOfItemsInMenu: and fills the items in
  * -menu:updateItem:atIndex:shouldCancel:. Before the menu is shown, a count
  * that is not negative resizes the menu (new items are blank), and the items
  * are then updated in order until the delegate answers NO. A negative count

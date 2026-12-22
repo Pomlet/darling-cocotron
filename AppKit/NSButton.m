@@ -186,7 +186,7 @@ static BOOL overrides(Class class, Class base, SEL selector) {
 // Standard controls update their layers unless their drawing is overridden
 // (AppKit release notes for macOS 10.12 and earlier). This button's bezel is drawn by -drawRect:, so
 // only a layer-backed subclass that implements -updateLayer itself takes that path; its cell still
-// draws the title above. Evidence: Microsoft AutoUpdate's notice button paints its blue fill there.
+// draws the title above. Evidence: observed in a third-party button that paints its fill there.
 // Test: tests/appkit/LayerButtonPixels.m
 - (BOOL) wantsUpdateLayer {
     Class cell = [[self cell] class];

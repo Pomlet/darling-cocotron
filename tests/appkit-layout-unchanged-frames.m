@@ -1,6 +1,6 @@
 // Copyright (C) 2026 Lubos Dolezel
 // Pomlet contract: a layout pass sets the frame only of views whose frame it changes. A view
-// that rebuilds its subviews whenever its frame is set (as Word's CocoaUI views do) changes the view tree,
+// that rebuilds its subviews whenever its frame is set (as some third-party views do) changes the view tree,
 // which makes the next display cycle lay the window out again; setting the unchanged frames once more
 // rebuilt the subviews again, and the window was laid out and redrawn on every cycle while it was idle.
 // A changed constraint still sets the frames it moves.

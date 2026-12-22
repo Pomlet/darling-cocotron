@@ -1,5 +1,5 @@
 // -[NSRunningApplication executableArchitecture] reports the architecture the current application
-// runs as. Word reads it at launch. Needs no display. Prints PASS on success.
+// runs as. Applications read it at launch. Needs no display. Prints PASS on success.
 #import <AppKit/AppKit.h>
 #include <stdio.h>
 

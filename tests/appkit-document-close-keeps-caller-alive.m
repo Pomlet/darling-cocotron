@@ -2,7 +2,7 @@
 // Pomlet. Needs a window server. No ARC.
 // A document owned only by the document controller and closed from its window's -performClose: is still
 // alive when its -canCloseDocumentWithDelegate:shouldCloseSelector:contextInfo: override returns from
-// super, as Microsoft Word's override uses it then; it is freed once the autorelease pool drains.
+// super, as such an override may use it then; it is freed once the autorelease pool drains.
 #import <AppKit/AppKit.h>
 #include <stdio.h>
 

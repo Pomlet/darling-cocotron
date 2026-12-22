@@ -2,7 +2,7 @@
 // Pomlet guest test: a higher-priority optional constraint that can never be met keeps
 // its meaning over many layout passes. Priorities are met in order: a lower priority never at the
 // expense of a higher one, however many lower constraints pull the other way. The layout engine
-// keeps an incremental solver for such layouts (Office's dialogs); its results must stay the ones
+// keeps an incremental solver for such layouts (large dialogs); its results must stay the ones
 // of a solve by priority while unrelated inputs, and the unmet amount, change.
 #import <AppKit/AppKit.h>
 #include <stdio.h>

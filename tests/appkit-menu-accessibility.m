@@ -1,5 +1,5 @@
-// NSMenu and NSMenuItem implement the NSAccessibility protocol: Word sets accessibility identifiers
-// on its menu items while it builds its menus. A menu lists its shown items and belongs to the item
+// NSMenu and NSMenuItem implement the NSAccessibility protocol: applications set accessibility
+// identifiers on menu items while they build their menus. A menu lists its shown items and belongs to the item
 // it is the submenu of; an item has the menu item role, its title, its enabled state, and lists its
 // submenu. Needs no display. Prints PASS on success.
 #import <AppKit/AppKit.h>

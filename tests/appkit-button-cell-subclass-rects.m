@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: MIT
 // Pomlet. Needs a window server. No ARC.
 // A button cell draws its image and title in the rectangles -imageRectForBounds: and -titleRectForBounds:
-// return, as documented. Microsoft's FluentUI buttons (MSFButton) override both to center the image and title
+// return, as documented. A subclass that overrides both to center the image and title
 // as a group in the cell's bounds; the cell used to move the title right by the image width once more and
 // truncated it ("Com…" for "Comments").
 #import <AppKit/AppKit.h>

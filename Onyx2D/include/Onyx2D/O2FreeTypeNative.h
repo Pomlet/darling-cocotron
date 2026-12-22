@@ -1,6 +1,6 @@
 // Onyx2D and CoreText call Darling's native FreeType wrapper by name. In a process
 // that runs with a flat namespace (DYLD_FORCE_FLAT_NAMESPACE), an application that brings its own
-// FreeType (Microsoft Office's MetEx.framework exports one) would otherwise take these calls over; its
+// FreeType (a bundled framework may export one) would otherwise take these calls over; its
 // FreeType cannot open the host font paths that fontconfig reports, so no font would load.
 // Include it after every FreeType header of the file. Test: tests/onyx2d-freetype-flat-namespace.m
 #import <dlfcn.h>

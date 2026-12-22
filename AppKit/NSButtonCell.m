@@ -1831,7 +1831,7 @@ static BOOL overridesRect(NSButtonCell *cell, SEL selector)
     }
 
     // The cell draws in the rectangles these methods return, as documented; a subclass that
-    // places the image and title itself (Microsoft's FluentUI buttons center both in the bounds) gets them as
+    // places the image and title itself (for example, centered as a group in the bounds) gets them as
     // given rather than moved apart again.
     if (overridesRect(self, @selector(imageRectForBounds:))) {
         NSRect rect = [self imageRectForBounds: wholeFrame];

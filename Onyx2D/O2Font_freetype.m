@@ -45,7 +45,7 @@ FT_Library O2FontSharedFreeTypeLibrary() {
 
 // FreeType keeps the faces of a library in one list, so creating and
 // destroying faces of the shared library must not overlap on different threads (FreeType's
-// library setup reference, "Multi-threading"). Word destroys fonts on several threads at once.
+// library setup reference, "Multi-threading"). Applications destroy fonts on several threads at once.
 static pthread_mutex_t faceLifecycleLock = PTHREAD_MUTEX_INITIALIZER;
 
 static FT_Error O2FontNewFace(const char *path, FT_Long faceIndex, FT_Face *face) {
@@ -245,8 +245,8 @@ static void addPrefixCacheDirectory(FcConfig *config) {
 
 // The fonts of the prefix itself, found by fontconfig as macOS finds its fonts in the system,
 // local and user Fonts folders; fontconfig only knows the host's directories. A directory is
-// absent when the prefix has no fonts there. Office installs its fonts
-// (Calibri, Cambria, ...) in /Library/Fonts and names them without registering them (Pomlet 54ed72b7).
+// absent when the prefix has no fonts there. Application installers may put their fonts
+// in /Library/Fonts and names them without registering them (Pomlet 54ed72b7).
 static void addFontDirectory(FcConfig *config, NSString *guestPath) {
     // stat() takes a guest path, fontconfig a host path.
     struct stat info;

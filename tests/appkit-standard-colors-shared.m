@@ -1,6 +1,6 @@
 // Copyright (C) 2026 Lubos Dolezel
 // The standard colors are shared instances that survive an unbalanced release, which applications
-// such as Microsoft Word depend on (see the QUIRK at NSColor_CGColorShared).
+// depend on (see the QUIRK at NSColor_CGColorShared).
 #import <AppKit/AppKit.h>
 #include <stdio.h>
 

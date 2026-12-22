@@ -898,7 +898,7 @@ CFDictionaryRef CTFontCopyTraits(CTFontRef font)
     return (CFDictionaryRef) traits;
 }
 
-// Word imports this; macOS gives a font a list, never NULL. Fallback
+// Applications import this; macOS gives a font a list, never NULL. Fallback
 // fonts are chosen per character when drawing (O2FontCreateWithCodePointCoverage), so the
 // list is empty rather than the system's per-language cascade. Pomlet 732db796.
 CFArrayRef CTFontCopyDefaultCascadeListForLanguages(CTFontRef font, CFArrayRef languagePrefList)
@@ -986,7 +986,7 @@ CFStringEncoding CTFontGetStringEncoding(CTFontRef font)
     return CFStringGetSystemEncoding();
 }
 
-// Word imports this; macOS gives a font a list, never NULL. Only
+// Applications import this; macOS gives a font a list, never NULL. Only
 // English is reported. Pomlet 732db796.
 CFArrayRef CTFontCopySupportedLanguages(CTFontRef font)
 {

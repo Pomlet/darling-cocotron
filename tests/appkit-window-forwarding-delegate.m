@@ -1,9 +1,9 @@
 // SPDX-License-Identifier: MIT
 // Pomlet. Needs a window server. No ARC.
-// A window delegate that forwards to an inner object, as Microsoft Word's CUIDocumentShellWindowDelegate does,
+// A window delegate that forwards to an inner object
 // is registered for the notifications the inner object handled when it was set. Replacing it unregisters it
-// even after the inner object is gone, so the window's later notifications do not reach it; Word quit with
-// "-[CUIDocumentShellWindowDelegate windowDidResignKey:]: unrecognized selector" otherwise.
+// even after the inner object is gone, so the window's later notifications do not reach it; an application
+// otherwise quit on an unrecognized windowDidResignKey: selector.
 #import <AppKit/AppKit.h>
 #include <stdio.h>
 

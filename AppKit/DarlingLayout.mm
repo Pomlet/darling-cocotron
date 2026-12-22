@@ -479,7 +479,7 @@ private:
                 // The window holds its content view at the content rect even when
                 // the view is laid out with constraints, so centring a subview in it moves the subview.
                 // Its size gives way, as the root's does, to required constraints of its content.
-                // Evidence: Microsoft AutoUpdate's notice window centres its stack this way.
+                // Evidence: observed in a third-party notice window that centres its stack this way.
                 // Test: tests/appkit/WindowContentViewConstraints.m
                 NSRect frame = solverRect([[view superview] convertRect:[[view window] _contentViewFrame] toView:root]);
                 add(g.x == frame.origin.x); add(g.y == frame.origin.y);

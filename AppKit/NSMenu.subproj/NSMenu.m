@@ -732,7 +732,7 @@ static BOOL validateItem(NSMenu *menu, NSMenuItem *item) {
 
 // The update of a menu opened from another one and the delegate's -menuWillOpen:,
 // both before its window is made, so the items a delegate adds in -menuWillOpen: are shown, also in a menu
-// that was empty until then. Microsoft Word fills its menus there.
+// that was empty until then.
 - (void) _willOpenAsBranch {
     [self _updateWithoutSubmenus];
 

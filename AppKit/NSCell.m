@@ -804,8 +804,8 @@ static void initImageCellState(NSCell *self, NSImage *image) {
         [paraStyle setBaseWritingDirection: NS_EXTRA(NSCell, self)->_writingDirection];
         [attributes setObject: paraStyle forKey: NSParagraphStyleAttributeName];
 
-        // Subclasses may override -stringValue to call -attributedStringValue (Office cells do,
-        // while decoding); the attributed value is built from the stored content.
+        // Subclasses may override -stringValue to call -attributedStringValue (some do while
+        // decoding); the attributed value is built from the stored content.
         return [[[NSAttributedString alloc] initWithString: [self _storedStringValue]
                                                 attributes: attributes]
                 autorelease];

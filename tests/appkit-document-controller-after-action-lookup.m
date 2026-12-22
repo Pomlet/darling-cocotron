@@ -3,7 +3,7 @@
  *
  * Looking up an action's target (as menu validation does during launch) does
  * not create the shared document controller, so an application that makes its
- * own NSDocumentController subclass afterwards, as Word does, still gets that
+ * own NSDocumentController subclass afterwards still gets that
  * subclass as the shared controller. Once it exists, the controller is still
  * the last target for actions it implements.
  *

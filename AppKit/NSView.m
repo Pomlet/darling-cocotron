@@ -2088,9 +2088,9 @@ static BOOL viewTreeHostsLayer(NSView *view) {
 // A layer tree is drawn into the window's own bitmap, by a software
 // CALayerContext, unless it has content that only the GL renderer draws: a layer that a view hosts
 // (set with -setLayer:), or a Metal or OpenGL layer. Such a tree keeps a native child window over
-// the window, as before. Layer-backed views otherwise get no child window: in Word, GL child windows
-// of backing layers showed as black rectangles over the document and its pop-ups, and Word's
-// CUIColorView (a -wantsUpdateLayer view) needs none.
+// the window, as before. Layer-backed views otherwise get no child window: GL child windows of
+// backing layers showed as black rectangles over the content and its pop-ups, and a -wantsUpdateLayer
+// view needs none.
 // QUIRK: a tree is checked when its root gets its context and when a layer joins it; one that gains
 // GL content in other ways (a sublayer added by the application) stays software and does not show
 // that content. A tree that loses its GL content keeps the GL renderer, which draws all of it.
@@ -5217,7 +5217,7 @@ static CGFloat backingScaleFactor(NSView *view) {
 }
 
 // MacOS's private debugging aid, one line per view of the subtree. It reads
-// only stored state, so it does not lay out or draw. tools/word-session views calls it in Word.
+// only stored state, so it does not lay out or draw. tools/app-session views calls it.
 static void describeSubtree(NSView *view, NSUInteger depth, NSMutableString *result) {
     [result appendFormat: @"%*s%@ %p f=%@", (int) depth * 2, "", [view class], view,
                           NSStringFromRect([view frame])];
@@ -5464,7 +5464,7 @@ static BOOL attributeIsOnAxis(NSLayoutAttribute attribute, NSLayoutConstraintOri
 // Installing or removing a constraint changes the layout, not the view's own
 // constraints, so it does not mark the view for a constraint update. An -updateConstraints that
 // installs constraints after calling super would otherwise run again on every pass. Evidence:
-// such an override (Office's message bar) does not repeat on macOS.
+// such an override in a third-party view does not repeat on macOS.
 // Test: tests/appkit-view-constraint-install-update-flag.m
 - (void) addConstraint: (NSLayoutConstraint *) constraint {
     if ([NS_EXTRA(NSView, self)->_constraints containsObject: constraint])

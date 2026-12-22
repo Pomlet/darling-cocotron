@@ -1381,8 +1381,8 @@ static NSString *menuBarStylePreference(void) {
     return _initialFirstResponder;
 }
 
-// Unconditional, as a delegate may stop responding after it was registered: Microsoft Word's
-// CUIDocumentShellWindowDelegate forwards to an inner delegate, and kept its stale registration otherwise.
+// Unconditional, as a delegate may stop responding after it was registered: a delegate that forwards to
+// an inner object kept its stale registration otherwise.
 - (void) removeObserver: (NSNotificationName) name {
     [[NSNotificationCenter defaultCenter] removeObserver: [self delegate]
                                                     name: name

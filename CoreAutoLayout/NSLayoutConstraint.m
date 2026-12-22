@@ -158,7 +158,7 @@ static BOOL _NSLayoutItemIsLegal(id item)
             NS_EXTRA(NSLayoutConstraint, self)->_priority = [coder decodeFloatForKey:@"NSPriority"];
 
         // Pomlet's layout classes read NSIdentifier (foundation c15715be2); kept as a fallback for archives
-        // that use the generic key. Needs a Word nib to confirm either key.
+        // that use the generic key. Needs a Mac-made nib to confirm either key.
         NSString *identifier = [coder decodeObjectForKey:@"NSLayoutIdentifier"];
         if (identifier == nil)
             identifier = [coder decodeObjectForKey:@"NSIdentifier"];

@@ -90,8 +90,9 @@ static NSColor *constantWhite(CGFloat white, CGFloat alpha) {
 
 // QUIRK: the standard colors (+blackColor ... +yellowColor) are shared instances that outlive
 // unbalanced releases, like framework singletons such as NSNull. Applications depend on it:
-// Microsoft Word keeps +grayColor's result without retaining it and releases it when it is replaced.
-// Evidence: that release, observed under Darling (a third-party lead, not confirmed on macOS).
+// an application may keep +grayColor's result without retaining it and release it when it is replaced.
+// Evidence: such a release, observed in a third-party application under Darling (a lead, not confirmed on
+// macOS).
 // Test: tests/appkit-standard-colors-shared.m
 @interface NSColor_CGColorShared : NSColor_CGColor
 @end
