@@ -20,6 +20,7 @@ CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE SOFTWARE. */
 #import <AppKit/AppKitIvarLayout.h>
 #import <AppKit/NSButtonCell.h>
 #import <AppKit/NSControl.h>
+#import <AppKit/NSTintProminence.h>
 
 NS_ASSUME_NONNULL_BEGIN
 
@@ -35,6 +36,8 @@ NS_ASSUME_NONNULL_BEGIN
         CALayer *_contentLayer;
         NSColor *_bezelColor;
         BOOL _springLoaded;
+        NSTintProminence _tintProminence;
+        NSControlBorderShape _borderShape;
     NS_SIDE_IVARS_END(NSButton)
 }
 
@@ -92,6 +95,12 @@ NS_ASSUME_NONNULL_BEGIN
 // macOS 10.12.2: stored only; bezels are drawn in their usual color.
 @property(nullable, copy) NSColor *bezelColor;
 @property(getter=isSpringLoaded) BOOL springLoaded;
+@end
+
+@interface NSButton (NSButtonProminence)
+// macOS 26: stored only; bezels keep their usual color and outline.
+@property NSTintProminence tintProminence;
+@property NSControlBorderShape borderShape;
 @end
 
 @interface NSButton (NSDestructiveAction)

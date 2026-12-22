@@ -26,6 +26,14 @@ CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE SOFTWARE. */
 
 NS_ASSUME_NONNULL_BEGIN
 
+// macOS 26: the outline a control's bezel takes.
+typedef NS_ENUM(NSInteger, NSControlBorderShape) {
+    NSControlBorderShapeAutomatic = 0,
+    NSControlBorderShapeCapsule = 1,
+    NSControlBorderShapeRoundedRectangle = 2,
+    NSControlBorderShapeCircle = 3,
+} NS_SWIFT_NAME(NSControl.BorderShape);
+
 APPKIT_EXPORT const NSNotificationName NSControlTextDidBeginEditingNotification;
 APPKIT_EXPORT const NSNotificationName NSControlTextDidChangeNotification;
 APPKIT_EXPORT const NSNotificationName NSControlTextDidEndEditingNotification;

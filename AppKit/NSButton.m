@@ -639,6 +639,26 @@ static BOOL overrides(Class class, Class base, SEL selector) {
 
 @end
 
+@implementation NSButton (NSButtonProminence)
+
+- (NSTintProminence) tintProminence {
+    return NS_EXTRA(NSButton, self)->_tintProminence;
+}
+
+- (void) setTintProminence: (NSTintProminence) prominence {
+    NS_EXTRA(NSButton, self)->_tintProminence = prominence;
+}
+
+- (NSControlBorderShape) borderShape {
+    return NS_EXTRA(NSButton, self)->_borderShape;
+}
+
+- (void) setBorderShape: (NSControlBorderShape) shape {
+    NS_EXTRA(NSButton, self)->_borderShape = shape;
+}
+
+@end
+
 @implementation NSButton (NSDestructiveAction)
 
 - (BOOL) hasDestructiveAction {
