@@ -83,6 +83,10 @@ typedef NS_OPTIONS(NSUInteger, NSViewControllerTransitionOptions) {
 - (void) viewWillDisappear;
 - (void) viewDidDisappear;
 
+// Sent right before and right after the view's -layout in a layout pass; do nothing by default.
+- (void) viewWillLayout;
+- (void) viewDidLayout;
+
 - (void) discardEditing;
 
 - (BOOL) commitEditing;

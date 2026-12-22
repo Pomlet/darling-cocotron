@@ -133,6 +133,12 @@ NS_EXTRA_SYNTHESIZE_COPY(NSViewController, identifier, _identifier, NSUserInterf
 - (void) viewDidDisappear {
 }
 
+- (void) viewWillLayout {
+}
+
+- (void) viewDidLayout {
+}
+
 - (BOOL) isViewLoaded {
     return _view != nil;
 }
