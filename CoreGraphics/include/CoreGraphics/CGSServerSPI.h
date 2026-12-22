@@ -32,6 +32,7 @@ typedef uint32_t CGSConnectionID;
 typedef uint32_t CGSWindowID;
 
 COREGRAPHICS_EXPORT CGSConnectionID CGSMainConnectionID(void);
+COREGRAPHICS_EXPORT CGSConnectionID CGSDefaultConnectionForThread(void);
 // Pointer location in global display coordinates, origin at the top left.
 COREGRAPHICS_EXPORT CGPoint CGSCurrentInputPointerPosition(void);
 COREGRAPHICS_EXPORT CGError CGSSetWindowAlpha(CGSConnectionID, CGSWindowID, float alpha);

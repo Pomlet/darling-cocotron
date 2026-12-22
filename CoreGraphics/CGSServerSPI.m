@@ -52,6 +52,17 @@ CGSConnectionID CGSMainConnectionID(void)
     return result;
 }
 
+// QUIRK: the default connection of every thread is the main connection of the process.
+// Undocumented SPI. Evidence: CGSInternal's CGSConnection.h
+// (https://github.com/NUIKit/CGSInternal, MIT license) declares it as the default connection
+// for the current thread, next to CGSMainConnectionID as the one for the process; that a
+// thread's default is the process' main connection is inference (tier 5): Darling has one
+// window system connection per process. Test: tests/coregraphics-session.c.
+CGSConnectionID CGSDefaultConnectionForThread(void)
+{
+    return CGSMainConnectionID();
+}
+
 // Called by CGSShutdownServerConnections: the shutdown empties the connection table, so the
 // cached id must not outlive it.
 __attribute__((visibility("hidden")))

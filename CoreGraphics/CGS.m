@@ -137,6 +137,16 @@ static void _CGSLoadBackendOnce(void)
 	});
 }
 
+// Whether the process may and can connect to a window system, without connecting.
+Boolean _CGSWindowSystemAvailable(void)
+{
+	if (g_denyConnections)
+		return false;
+
+	_CGSLoadBackendOnce();
+	return g_backendClass != nil;
+}
+
 static void registerProcessConnection(void);
 
 CGError CGSNewConnection(CGSDictionaryObj attribs, CGSConnectionID* connId)

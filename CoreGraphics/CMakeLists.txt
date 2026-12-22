@@ -64,6 +64,7 @@ set_property(SOURCE
 	CGSSurface.m
 	CGSRegion.m
 	CGSServerSPI.m
+	CGSession.m
 	CGSSymbolicHotKeys.m
 	CGSSelection.m
 
@@ -135,6 +136,7 @@ set(CoreGraphics_sources
 	CGSRegion.m
 	CGSScreen.m
 	CGSServerSPI.m
+	CGSession.m
 	CGSSymbolicHotKeys.m
 	CGSSelection.m
 	DarlingFileURIList.m

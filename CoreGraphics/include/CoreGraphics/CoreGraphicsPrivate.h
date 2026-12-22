@@ -45,6 +45,9 @@ extern CGSConnectionID _CGSDefaultConnection(void);
 extern CGError CGSSetDenyWindowServerConnections(Boolean deny);
 // Whether CGSSetDenyWindowServerConnections() denied the process connections to the window system.
 extern Boolean _CGSWindowServerConnectionsDenied(void);
+// Whether a connection to the window system can be made: connections are allowed and a backend is
+// available. Makes no connection.
+extern Boolean _CGSWindowSystemAvailable(void);
 extern void CGSShutdownServerConnections(void);
 
 // CGSRegion
