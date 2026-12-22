@@ -3002,6 +3002,22 @@ static char inputContextKey;
     return context;
 }
 
+static char backgroundColorKey;
+
+// QUIRK: a plain NSView accepts -setBackgroundColor: and returns the colour from -backgroundColor;
+// it does not draw it. Not documented. Evidence: inference (tier 5). A shipped application's nib
+// connects an outlet to an NSBox's plain NSView content view, and its code sends that view
+// -setBackgroundColor: with no -respondsToSelector: check; on macOS that does not raise. Whether
+// macOS paints the colour is unknown, so it is only kept.
+// Test: appkit-view-background-color.m
+- (NSColor *) backgroundColor {
+    return objc_getAssociatedObject(self, &backgroundColorKey);
+}
+
+- (void) setBackgroundColor: (NSColor *) color {
+    objc_setAssociatedObject(self, &backgroundColorKey, color, OBJC_ASSOCIATION_COPY_NONATOMIC);
+}
+
 - (void) registerForDraggedTypes: (NSArray *) types {
     types = [types copy];
     [NS_EXTRA(NSView, self)->_draggedTypes release];
