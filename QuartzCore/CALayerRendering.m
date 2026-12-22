@@ -647,3 +647,70 @@ void CALayerRenderTreeInContext(CALayer *layer, CGContextRef context, CGFloat op
         [layer release];
     }
 }
+
+// Where the layer's own background, contents and border draw, in its own coordinates: its bounds, or
+// CGRectInfinite for contents of their own extent or placed by a gravity that can leave the bounds.
+static CGRect ownExtent(CALayer *layer, const CALayerFrameValues *values) {
+    if (!hasPlainContents(layer))
+        return CGRectInfinite;
+
+    NSString *gravity = layer.contentsGravity;
+    if (!layer.masksToBounds && layer.contents != nil && ![gravity isEqualToString: kCAGravityResize] &&
+        ![gravity isEqualToString: kCAGravityResizeAspect])
+        return CGRectInfinite;
+    return values->bounds;
+}
+
+static BOOL collectDamage(CALayer *layer, const CALayerFrameValues *values, CGAffineTransform toRoot, BOOL drawn,
+                          BOOL changedAbove, const CALayerRenderPass *pass, CGRect *damage)
+{
+    BOOL bounded = YES;
+
+    // As renderLayer skips it.
+    drawn = drawn && !layer.hidden && values->opacity > 0;
+    BOOL masks = layer.masksToBounds && ![layer isKindOfClass: [CATransformLayer class]];
+    if (masks && !(values->bounds.size.width > 0 && values->bounds.size.height > 0))
+        drawn = NO;
+
+    CGRect rect = CGRectNull;
+    if (drawn) {
+        rect = ownExtent(layer, values);
+        if (!CGRectIsInfinite(rect))
+            rect = CGRectApplyAffineTransform(rect, toRoot);
+    }
+
+    struct _CALayerComposition *composition = CALayerGetComposition(layer);
+    BOOL changed = changedAbove || !composition->valid || composition->changed || CALayerHasAnimations(layer) ||
+                   !CGRectEqualToRect(rect, composition->rect) ||
+                   !CGAffineTransformEqualToTransform(toRoot, composition->transform);
+    if (changed) {
+        CGRect old = composition->valid ? composition->rect : CGRectNull;
+        if (CGRectIsInfinite(old) || CGRectIsInfinite(rect))
+            bounded = NO;
+        else
+            *damage = CGRectUnion(*damage, CGRectUnion(old, rect));
+    }
+
+    composition->rect = rect;
+    composition->transform = toRoot;
+    composition->valid = YES;
+    composition->changed = NO;
+
+    // Placed as renderLayer places them.
+    CGAffineTransform inner = CGAffineTransformConcat(sublayerTransform(layer, values), toRoot);
+    NSArray *children = [layer.sublayers copy];
+    for (CALayer *child in children) {
+        CALayerFrameValues childValues = layerValues(child, pass);
+        CGAffineTransform childToRoot = CGAffineTransformConcat(sublayerPlacement(child, &childValues), inner);
+        bounded = collectDamage(child, &childValues, childToRoot, drawn, changed, pass, damage) && bounded;
+    }
+    [children release];
+    return bounded;
+}
+
+BOOL CALayerTreeCollectDamage(CALayer *root, CFTimeInterval time, CGRect *damage) {
+    CALayerRenderPass pass = {&time, nil};
+    CALayerFrameValues values = layerValues(root, &pass);
+
+    return collectDamage(root, &values, CGAffineTransformIdentity, YES, NO, &pass, damage);
+}

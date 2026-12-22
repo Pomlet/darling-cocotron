@@ -51,7 +51,36 @@ NSString *const CAToneMapModeAutomatic = @"automatic";
 NSString *const CAToneMapModeNever = @"never";
 NSString *const CAToneMapModeIfSupported = @"ifSupported";
 
+// The layers of from that are also in to, in from's order.
+static NSArray *keptInOrder(NSArray *from, NSArray *to) {
+    CFMutableSetRef members = CFSetCreateMutable(NULL, [to count], NULL);
+    for (CALayer *layer in to)
+        CFSetAddValue(members, layer);
+
+    NSMutableArray *kept = [NSMutableArray arrayWithCapacity: [from count]];
+    for (CALayer *layer in from)
+        if (CFSetContainsValue(members, layer))
+            [kept addObject: layer];
+    CFRelease(members);
+    return kept;
+}
+
 @implementation CALayer
+
+// The layer and its sublayers look different from how its context last composed them: get a frame
+// drawn, which composes them again where they were and where they are now.
+static void layerNeedsComposition(CALayer *layer) {
+    NS_EXTRA(CALayer, layer)->_composition.changed = YES;
+    [NS_EXTRA(CALayer, layer)->_context _requestFrame];
+}
+
+struct _CALayerComposition *CALayerGetComposition(CALayer *layer) {
+    return &NS_EXTRA(CALayer, layer)->_composition;
+}
+
+- (void) _needsComposition {
+    layerNeedsComposition(self);
+}
 
 + (instancetype) layer {
     return [[[self alloc] init] autorelease];
@@ -63,6 +92,10 @@ NSString *const CAToneMapModeIfSupported = @"ifSupported";
 
 - (void) _setContext: (CALayerContext *) context {
     if (NS_EXTRA(CALayer, self)->_context != context) {
+        // What the layer drew in its old tree has to go; in a new one it is drawn as a new layer.
+        if (NS_EXTRA(CALayer, self)->_composition.valid)
+            [NS_EXTRA(CALayer, self)->_context _layerLeftTreeFromRect: NS_EXTRA(CALayer, self)->_composition.rect];
+        NS_EXTRA(CALayer, self)->_composition.valid = NO;
         [NS_EXTRA(CALayer, self)->_context deleteTextureId: NS_EXTRA(CALayer, self)->_textureId];
         [NS_EXTRA(CALayer, self)->_textureId release];
         NS_EXTRA(CALayer, self)->_textureId = nil;
@@ -77,7 +110,7 @@ NSString *const CAToneMapModeIfSupported = @"ifSupported";
     // Animations added before the layer was in a drawn tree
     // run from when it joins one.
     if (adopted && [NS_EXTRA(CALayer, self)->_animations count] != 0)
-        [context startTimerIfNeeded];
+        layerNeedsComposition(self);
 }
 
 - (id) _contentsForRendering: (CGRect *) rect {
@@ -110,6 +143,12 @@ NSString *const CAToneMapModeIfSupported = @"ifSupported";
         if (NS_EXTRA(CALayer, layer)->_superlayer != nil && NS_EXTRA(CALayer, layer)->_superlayer != self)
             [layer removeFromSuperlayer];
     }
+
+    // Sublayers that stay but change their order are drawn over each other differently. Those that come
+    // and go are composed where they are and were (see -_setContext:).
+    NSArray *kept = keptInOrder(NS_EXTRA(CALayer, self)->_sublayers, sublayers);
+    if (![kept isEqualToArray: keptInOrder(sublayers, NS_EXTRA(CALayer, self)->_sublayers)])
+        [kept makeObjectsPerformSelector: @selector(_needsComposition)];
 
     // Sublayers that are not kept stop pointing at this layer and its context
     // before the array that may own them goes away.
@@ -167,7 +206,7 @@ NSString *const CAToneMapModeIfSupported = @"ifSupported";
     NS_EXTRA(CALayer, self)->_anchorPoint = value;
     // The tree is drawn again only when something asks.
     if (changed)
-        [NS_EXTRA(CALayer, self)->_context startTimerIfNeeded];
+        layerNeedsComposition(self);
 }
 
 - (CGPoint) position {
@@ -201,7 +240,7 @@ NSString *const CAToneMapModeIfSupported = @"ifSupported";
     BOOL changed = !CGPointEqualToPoint(NS_EXTRA(CALayer, self)->_position, value);
     NS_EXTRA(CALayer, self)->_position = value;
     if (changed)
-        [NS_EXTRA(CALayer, self)->_context startTimerIfNeeded];
+        layerNeedsComposition(self);
 }
 
 - (CGRect) bounds {
@@ -422,7 +461,7 @@ static BOOL CALayerTransformIsAffine(CATransform3D t) {
     BOOL changed = NS_EXTRA(CALayer, self)->_opacity != value;
     NS_EXTRA(CALayer, self)->_opacity = value;
     if (changed)
-        [NS_EXTRA(CALayer, self)->_context startTimerIfNeeded];
+        layerNeedsComposition(self);
 }
 
 - (BOOL) isOpaque {
@@ -480,7 +519,7 @@ static BOOL contentsUnchanged(CALayer *layer, id value) {
     value = [value retain];
     [NS_EXTRA(CALayer, self)->_contents release];
     NS_EXTRA(CALayer, self)->_contents = value;
-    [NS_EXTRA(CALayer, self)->_context startTimerIfNeeded];
+    layerNeedsComposition(self);
 }
 
 - (CGFloat) contentsScale {
@@ -491,7 +530,7 @@ static BOOL contentsUnchanged(CALayer *layer, id value) {
     if (NS_EXTRA(CALayer, self)->_contentsScale == value)
         return;
     NS_EXTRA(CALayer, self)->_contentsScale = value;
-    [NS_EXTRA(CALayer, self)->_context startTimerIfNeeded];
+    layerNeedsComposition(self);
 }
 
 - (CGRect) contentsCenter {
@@ -502,7 +541,7 @@ static BOOL contentsUnchanged(CALayer *layer, id value) {
     if (CGRectEqualToRect(NS_EXTRA(CALayer, self)->_contentsCenter, value))
         return;
     NS_EXTRA(CALayer, self)->_contentsCenter = value;
-    [NS_EXTRA(CALayer, self)->_context startTimerIfNeeded];
+    layerNeedsComposition(self);
 }
 
 - (CALayerContentsFormat) contentsFormat {
@@ -525,7 +564,7 @@ static BOOL contentsUnchanged(CALayer *layer, id value) {
     value = [value copy];
     [NS_EXTRA(CALayer, self)->_contentsGravity release];
     NS_EXTRA(CALayer, self)->_contentsGravity = value;
-    [NS_EXTRA(CALayer, self)->_context startTimerIfNeeded];
+    layerNeedsComposition(self);
 }
 
 - (CADynamicRange) preferredDynamicRange {
@@ -572,7 +611,7 @@ static BOOL contentsUnchanged(CALayer *layer, id value) {
     if (CATransform3DEqualToTransform(NS_EXTRA(CALayer, self)->_transform, value))
         return;
     NS_EXTRA(CALayer, self)->_transform = value;
-    [NS_EXTRA(CALayer, self)->_context startTimerIfNeeded];
+    layerNeedsComposition(self);
 }
 
 - (CGAffineTransform) affineTransform {
@@ -593,7 +632,7 @@ static BOOL contentsUnchanged(CALayer *layer, id value) {
     if (CATransform3DEqualToTransform(NS_EXTRA(CALayer, self)->_sublayerTransform, value))
         return;
     NS_EXTRA(CALayer, self)->_sublayerTransform = value;
-    [NS_EXTRA(CALayer, self)->_context startTimerIfNeeded];
+    layerNeedsComposition(self);
 }
 
 - (NSString *) minificationFilter {
@@ -1027,7 +1066,7 @@ static void replaceColor(CGColorRef *slot, CGColorRef value) {
     if (colorsEqual(NS_EXTRA(CALayer, self)->_backgroundColor, value))
         return;
     replaceColor(&NS_EXTRA(CALayer, self)->_backgroundColor, value);
-    [NS_EXTRA(CALayer, self)->_context startTimerIfNeeded];
+    layerNeedsComposition(self);
 }
 
 - (CGColorRef) borderColor {
@@ -1038,7 +1077,7 @@ static void replaceColor(CGColorRef *slot, CGColorRef value) {
     if (colorsEqual(NS_EXTRA(CALayer, self)->_borderColor, value))
         return;
     replaceColor(&NS_EXTRA(CALayer, self)->_borderColor, value);
-    [NS_EXTRA(CALayer, self)->_context startTimerIfNeeded];
+    layerNeedsComposition(self);
 }
 
 - (CGFloat) borderWidth {
@@ -1049,7 +1088,7 @@ static void replaceColor(CGColorRef *slot, CGColorRef value) {
     if (NS_EXTRA(CALayer, self)->_borderWidth == value)
         return;
     NS_EXTRA(CALayer, self)->_borderWidth = value;
-    [NS_EXTRA(CALayer, self)->_context startTimerIfNeeded];
+    layerNeedsComposition(self);
 }
 
 - (CGFloat) cornerRadius {
@@ -1060,7 +1099,7 @@ static void replaceColor(CGColorRef *slot, CGColorRef value) {
     if (NS_EXTRA(CALayer, self)->_cornerRadius == value)
         return;
     NS_EXTRA(CALayer, self)->_cornerRadius = value;
-    [NS_EXTRA(CALayer, self)->_context startTimerIfNeeded];
+    layerNeedsComposition(self);
 }
 
 - (CALayerCornerCurve) cornerCurve {
@@ -1073,7 +1112,7 @@ static void replaceColor(CGColorRef *slot, CGColorRef value) {
     value = [value copy];
     [NS_EXTRA(CALayer, self)->_cornerCurve release];
     NS_EXTRA(CALayer, self)->_cornerCurve = value;
-    [NS_EXTRA(CALayer, self)->_context startTimerIfNeeded];
+    layerNeedsComposition(self);
 }
 
 - (CACornerMask) maskedCorners {
@@ -1084,7 +1123,7 @@ static void replaceColor(CGColorRef *slot, CGColorRef value) {
     if (NS_EXTRA(CALayer, self)->_maskedCorners == value)
         return;
     NS_EXTRA(CALayer, self)->_maskedCorners = value;
-    [NS_EXTRA(CALayer, self)->_context startTimerIfNeeded];
+    layerNeedsComposition(self);
 }
 
 - (BOOL) masksToBounds {
@@ -1095,7 +1134,7 @@ static void replaceColor(CGColorRef *slot, CGColorRef value) {
     if (NS_EXTRA(CALayer, self)->_masksToBounds == value)
         return;
     NS_EXTRA(CALayer, self)->_masksToBounds = value;
-    [NS_EXTRA(CALayer, self)->_context startTimerIfNeeded];
+    layerNeedsComposition(self);
 }
 
 - (CALayer *) mask {
@@ -1113,7 +1152,7 @@ static void replaceColor(CGColorRef *slot, CGColorRef value) {
     [NS_EXTRA(CALayer, self)->_mask release];
     NS_EXTRA(CALayer, self)->_mask = value;
     [NS_EXTRA(CALayer, self)->_mask _setContext: NS_EXTRA(CALayer, self)->_context];
-    [NS_EXTRA(CALayer, self)->_context startTimerIfNeeded];
+    layerNeedsComposition(self);
 }
 
 - (NSArray *) filters {
@@ -1126,7 +1165,7 @@ static void replaceColor(CGColorRef *slot, CGColorRef value) {
     value = [value copy];
     [NS_EXTRA(CALayer, self)->_filters release];
     NS_EXTRA(CALayer, self)->_filters = value;
-    [NS_EXTRA(CALayer, self)->_context startTimerIfNeeded];
+    layerNeedsComposition(self);
 }
 
 - (id) compositingFilter {
@@ -1139,7 +1178,7 @@ static void replaceColor(CGColorRef *slot, CGColorRef value) {
     [value retain];
     [NS_EXTRA(CALayer, self)->_compositingFilter release];
     NS_EXTRA(CALayer, self)->_compositingFilter = value;
-    [NS_EXTRA(CALayer, self)->_context startTimerIfNeeded];
+    layerNeedsComposition(self);
 }
 
 - (CGColorRef) shadowColor {
@@ -1150,7 +1189,7 @@ static void replaceColor(CGColorRef *slot, CGColorRef value) {
     if (colorsEqual(NS_EXTRA(CALayer, self)->_shadowColor, value))
         return;
     replaceColor(&NS_EXTRA(CALayer, self)->_shadowColor, value);
-    [NS_EXTRA(CALayer, self)->_context startTimerIfNeeded];
+    layerNeedsComposition(self);
 }
 
 - (float) shadowOpacity {
@@ -1161,7 +1200,7 @@ static void replaceColor(CGColorRef *slot, CGColorRef value) {
     if (NS_EXTRA(CALayer, self)->_shadowOpacity == value)
         return;
     NS_EXTRA(CALayer, self)->_shadowOpacity = value;
-    [NS_EXTRA(CALayer, self)->_context startTimerIfNeeded];
+    layerNeedsComposition(self);
 }
 
 - (CGFloat) shadowRadius {
@@ -1172,7 +1211,7 @@ static void replaceColor(CGColorRef *slot, CGColorRef value) {
     if (NS_EXTRA(CALayer, self)->_shadowRadius == value)
         return;
     NS_EXTRA(CALayer, self)->_shadowRadius = value;
-    [NS_EXTRA(CALayer, self)->_context startTimerIfNeeded];
+    layerNeedsComposition(self);
 }
 
 - (CGSize) shadowOffset {
@@ -1183,7 +1222,7 @@ static void replaceColor(CGColorRef *slot, CGColorRef value) {
     if (CGSizeEqualToSize(NS_EXTRA(CALayer, self)->_shadowOffset, value))
         return;
     NS_EXTRA(CALayer, self)->_shadowOffset = value;
-    [NS_EXTRA(CALayer, self)->_context startTimerIfNeeded];
+    layerNeedsComposition(self);
 }
 
 - (CGPathRef) shadowPath {
@@ -1197,7 +1236,7 @@ static void replaceColor(CGColorRef *slot, CGColorRef value) {
     if (NS_EXTRA(CALayer, self)->_shadowPath)
         CGPathRelease(NS_EXTRA(CALayer, self)->_shadowPath);
     NS_EXTRA(CALayer, self)->_shadowPath = copy;
-    [NS_EXTRA(CALayer, self)->_context startTimerIfNeeded];
+    layerNeedsComposition(self);
 }
 
 - (BOOL) allowsGroupOpacity {
@@ -1208,7 +1247,7 @@ static void replaceColor(CGColorRef *slot, CGColorRef value) {
     if (NS_EXTRA(CALayer, self)->_allowsGroupOpacity == value)
         return;
     NS_EXTRA(CALayer, self)->_allowsGroupOpacity = value;
-    [NS_EXTRA(CALayer, self)->_context startTimerIfNeeded];
+    layerNeedsComposition(self);
 }
 
 - (BOOL) isHidden {
@@ -1219,7 +1258,7 @@ static void replaceColor(CGColorRef *slot, CGColorRef value) {
     if (NS_EXTRA(CALayer, self)->_hidden == value)
         return;
     NS_EXTRA(CALayer, self)->_hidden = value;
-    [NS_EXTRA(CALayer, self)->_context startTimerIfNeeded];
+    layerNeedsComposition(self);
 }
 
 - (CAAutoresizingMask) autoresizingMask {
@@ -1238,7 +1277,7 @@ static void replaceColor(CGColorRef *slot, CGColorRef value) {
     if (NS_EXTRA(CALayer, self)->_zPosition == value)
         return;
     NS_EXTRA(CALayer, self)->_zPosition = value;
-    [NS_EXTRA(CALayer, self)->_context startTimerIfNeeded];
+    layerNeedsComposition(self);
 }
 
 - (CGFloat) anchorPointZ {
@@ -1249,7 +1288,7 @@ static void replaceColor(CGColorRef *slot, CGColorRef value) {
     if (NS_EXTRA(CALayer, self)->_anchorPointZ == value)
         return;
     NS_EXTRA(CALayer, self)->_anchorPointZ = value;
-    [NS_EXTRA(CALayer, self)->_context startTimerIfNeeded];
+    layerNeedsComposition(self);
 }
 
 - (CGRect) contentsRect {
@@ -1260,7 +1299,7 @@ static void replaceColor(CGColorRef *slot, CGColorRef value) {
     if (CGRectEqualToRect(NS_EXTRA(CALayer, self)->_contentsRect, value))
         return;
     NS_EXTRA(CALayer, self)->_contentsRect = value;
-    [NS_EXTRA(CALayer, self)->_context startTimerIfNeeded];
+    layerNeedsComposition(self);
 }
 
 - (float) minificationFilterBias {
@@ -1378,7 +1417,7 @@ static void replaceColor(CGColorRef *slot, CGColorRef value) {
     [self setSublayers: layers];
     [layers release];
     [layer release];
-    [NS_EXTRA(CALayer, self)->_context startTimerIfNeeded];
+    [NS_EXTRA(CALayer, self)->_context _requestFrame];
 }
 
 - (void) insertSublayer: (CALayer *) layer below: (CALayer *) sibling {
@@ -1434,7 +1473,7 @@ static void replaceColor(CGColorRef *slot, CGColorRef value) {
     [self setSublayers: layers];
     [layers release];
     [other release];
-    [NS_EXTRA(CALayer, self)->_context startTimerIfNeeded];
+    [NS_EXTRA(CALayer, self)->_context _requestFrame];
 }
 
 // Draws the layer's content with -drawInContext: (or the delegate's
@@ -1525,7 +1564,8 @@ static void replaceColor(CGColorRef *slot, CGColorRef value) {
 
 - (void) setNeedsLayout {
     NS_EXTRA(CALayer, self)->_needsLayout = YES;
-    [NS_EXTRA(CALayer, self)->_context startTimerIfNeeded];
+    // Layout changes nothing on screen by itself; what it changes asks for composition.
+    [NS_EXTRA(CALayer, self)->_context _requestFrame];
 }
 
 - (BOOL) needsLayout {
@@ -1540,7 +1580,7 @@ static void replaceColor(CGColorRef *slot, CGColorRef value) {
     if (NS_EXTRA(CALayer, self)->_geometryFlipped == value)
         return;
     NS_EXTRA(CALayer, self)->_geometryFlipped = value;
-    [NS_EXTRA(CALayer, self)->_context startTimerIfNeeded];
+    layerNeedsComposition(self);
 }
 
 - (BOOL) contentsAreFlipped {
@@ -1820,7 +1860,7 @@ static CFTimeInterval layerTimeFromAbsolute(CALayer *layer, CFTimeInterval time)
     NS_EXTRA(CALayer, self)->_needsDisplay = YES;
     // Get a frame rendered: the context's timer renders, presents, and stops
     // again once no animations are running.
-    [NS_EXTRA(CALayer, self)->_context startTimerIfNeeded];
+    layerNeedsComposition(self);
 }
 
 - (void) setNeedsDisplayInRect: (CGRect) rect {
@@ -1831,7 +1871,7 @@ static CFTimeInterval layerTimeFromAbsolute(CALayer *layer, CFTimeInterval time)
     // The animation is recorded for any layer, also one that is not part of a
     // hosted layer tree; the context, if there is one, starts driving it.
     [NS_EXTRA(CALayer, self)->_animations setObject: animation forKey: key];
-    [NS_EXTRA(CALayer, self)->_context startTimerIfNeeded];
+    layerNeedsComposition(self);
 }
 
 - (CAAnimation *) animationForKey: (NSString *) key {
@@ -1848,14 +1888,14 @@ BOOL CALayerHasAnimations(CALayer *layer) {
     BOOL changed = [NS_EXTRA(CALayer, self)->_animations count] != 0;
     [NS_EXTRA(CALayer, self)->_animations removeAllObjects];
     if (changed)
-        [NS_EXTRA(CALayer, self)->_context startTimerIfNeeded];
+        layerNeedsComposition(self);
 }
 
 - (void) removeAnimationForKey: (NSString *) key {
     BOOL changed = [NS_EXTRA(CALayer, self)->_animations objectForKey: key] != nil;
     [NS_EXTRA(CALayer, self)->_animations removeObjectForKey: key];
     if (changed)
-        [NS_EXTRA(CALayer, self)->_context startTimerIfNeeded];
+        layerNeedsComposition(self);
 }
 
 - (NSArray *) animationKeys {

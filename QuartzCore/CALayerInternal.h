@@ -71,6 +71,11 @@
 - (void) _drawLayerTree: (CALayer *) layer
                  inRect: (CGRect) rect
             topRowFirst: (BOOL) topRowFirst;
+// Asks for a frame as -startTimerIfNeeded does, for a change whose layer is flagged
+// (_compositionChanged), so only the flagged layers are composed again.
+- (void) _requestFrame;
+// A layer that left the tree drew in rect, in the root layer's coordinates.
+- (void) _layerLeftTreeFromRect: (CGRect) rect;
 @end
 
 // What a renderer draws a layer with at a given time: the
@@ -85,6 +90,7 @@ typedef struct {
 
 // Whether the layer has animations, which renderers sample its values from.
 BOOL CALayerHasAnimations(CALayer *layer);
+struct _CALayerComposition *CALayerGetComposition(CALayer *layer);
 
 CALayerFrameValues CARendererSampleLayer(CALayer *layer, CFTimeInterval time);
 // Where contents of the given size (in points) go in rect for a contentsGravity.
@@ -97,6 +103,11 @@ CGPathRef CARendererCreateRoundedRectPath(CALayer *layer, CGRect rect, CGFloat r
 // A NULL time lays out and displays the tree, then draws the model values.
 void CALayerRenderTreeInContext(CALayer *layer, CGContextRef context, CGFloat opacity,
                                 const CFTimeInterval *time, NSArray *excludedLayers);
+
+// Measures the tree of root at time: adds to *damage, in root's coordinates, where each layer that
+// changed (flagged, animated, new or placed elsewhere, or under such a layer) drew when last measured
+// and draws now, and records where each layer draws. Returns NO when the damage has no bounds.
+BOOL CALayerTreeCollectDamage(CALayer *root, CFTimeInterval time, CGRect *damage);
 
 @interface CARenderer (Internal)
 // Lays out and displays the tree as -render does first, for

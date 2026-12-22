@@ -70,6 +70,8 @@
 
     _software = YES;
     _swapInterval = -1;
+    _damageUnbounded = YES;
+    _pendingDamage = CGRectNull;
     objc_initWeak(&_displayTarget, target);
     // The renderer only samples animations and prepares the tree here.
     _renderer = [[CARenderer rendererWithCGLContext: NULL options: nil] retain];
@@ -552,6 +554,16 @@ static BOOL layerTreeNeedsAnotherFrame(CALayer *layer) {
     [self retain];
     CALayer *layer = [_layer retain];
     @try {
+        // The tree is drawn as -takeDamage: measured it, so it lies where the damage
+        // says. Without a measure, layers changed since the last one (requested, or animated)
+        // may now be drawn where no later damage reaches, so the next composition is complete.
+        BOOL measured = _hasDamageTime;
+        if (measured)
+            time = _damageTime;
+        else if (_renderRequested || layerTreeNeedsAnotherFrame(layer))
+            _damageUnbounded = YES;
+        _hasDamageTime = NO;
+
         // This pass draws what was requested so far. Changes made while the
         // tree is laid out and displayed request another one.
         _renderRequested = NO;
@@ -559,6 +571,18 @@ static BOOL layerTreeNeedsAnotherFrame(CALayer *layer) {
         // Display code may have replaced the root.
         if (_layer != layer)
             return;
+
+        // Layers that changed since the measure are drawn now only where the damage was; the next frame
+        // composes where they were and are.
+        if (measured) {
+            CGRect changed = CGRectNull;
+            if (!CALayerTreeCollectDamage(layer, time, &changed))
+                _damageUnbounded = YES;
+            else
+                _pendingDamage = CGRectUnion(_pendingDamage, changed);
+            if (_damageUnbounded || !CGRectIsEmpty(changed))
+                [self _requestFrame];
+        }
 
         [_renderer beginFrameAtTime: time timeStamp: NULL];
         @try {
@@ -573,11 +597,42 @@ static BOOL layerTreeNeedsAnotherFrame(CALayer *layer) {
     }
 }
 
+- (BOOL) takeDamage: (CGRect *) damage {
+    CFTimeInterval time = CACurrentMediaTime();
+    CGRect collected = _pendingDamage;
+    BOOL bounded = !_damageUnbounded;
+
+    // Measured even when everything is composed, so the next damage starts from what is drawn now.
+    if (_layer != nil)
+        bounded = CALayerTreeCollectDamage(_layer, time, &collected) && bounded;
+    _damageUnbounded = NO;
+    _pendingDamage = CGRectNull;
+    // A target composes nothing for no damage, so no composition is to draw this time.
+    _damageTime = time;
+    _hasDamageTime = !(bounded && CGRectIsEmpty(collected));
+
+    *damage = bounded ? collected : CGRectInfinite;
+    return bounded;
+}
+
+- (void) _layerLeftTreeFromRect: (CGRect) rect {
+    if (CGRectIsInfinite(rect))
+        _damageUnbounded = YES;
+    else if (!CGRectIsNull(rect))
+        _pendingDamage = CGRectUnion(_pendingDamage, rect);
+}
+
+// A change that is not a flagged layer's may lie anywhere.
 - (void) startTimerIfNeeded {
+    _damageUnbounded = YES;
+    [self _requestFrame];
+}
+
+- (void) _requestFrame {
     // Metal and OpenGL layers present from arbitrary app threads. A timer scheduled there
     // lands on a run loop that never spins, so the frame is never composited.
     if (![NSThread isMainThread]) {
-        [self performSelectorOnMainThread: @selector(startTimerIfNeeded)
+        [self performSelectorOnMainThread: @selector(_requestFrame)
                                withObject: nil
                             waitUntilDone: NO
                                     modes: [NSArray arrayWithObjects: NSDefaultRunLoopMode, NSRunLoopCommonModes,

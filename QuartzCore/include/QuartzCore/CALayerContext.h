@@ -39,6 +39,13 @@
     BOOL _software;
     // Weak.
     id _displayTarget;
+    // What a software tree's target has to compose again (see -takeDamage:): all of it, or the
+    // rect, in the root layer's coordinates, where layers left the tree or changed after a measure.
+    BOOL _damageUnbounded;
+    CGRect _pendingDamage;
+    // The time the damage was measured at, which the next composition draws.
+    CFTimeInterval _damageTime;
+    BOOL _hasDamageTime;
 }
 
 @property(readonly) CGLContextObj glContext;
@@ -53,6 +60,10 @@
 // renderInContext:] does (the caller places the root), with the values the
 // animations give at time.
 - (void) renderInContext: (CGContextRef) context atTime: (CFTimeInterval) time;
+// For a software tree: sets *damage to the part of the root layer's coordinates where the tree
+// looks different from how it was composed last, and returns YES, or returns NO when all of it
+// has to be composed again. The next -renderInContext:atTime: draws the tree as it was measured.
+- (BOOL) takeDamage: (CGRect *) damage;
 
 - (void) setFrame: (CGRect) value;
 - (void) setLayer: (CALayer *) layer;

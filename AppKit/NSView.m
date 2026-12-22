@@ -4729,15 +4729,22 @@ static void displaySubviewsInRect(NSView *self, NSRect rect) {
 }
 
 // The tree of this view's software layer context changed outside a display of
-// the view (a layer property, an animation frame), so the view is displayed again to compose it. What the view
-// drew is in its layer already, so unless it is marked for display too it isn't drawn again, which would replace
-// contents the app gave the layer. Test: tests/appkit/LayerFramePresentation.m
+// the view (a layer property, an animation frame), so the view is displayed again to compose it, where the
+// tree changed: the root layer draws in the view's coordinates. What the view drew is in its layer already, so
+// unless it is marked for display too it isn't drawn again, which would replace contents the app gave the layer.
+// Test: tests/appkit/LayerFramePresentation.m, tests/appkit/LayerTreeDamage.m
 - (void) layerContextNeedsDisplay: (CALayerContext *) context {
     if (context != NS_EXTRA(NSView, self)->_layerContext)
         return;
 
     BOOL drawn = !NS_EXTRA(NSView, self)->_needsDisplay;
-    [self setNeedsDisplay: YES];
+    CGRect damage;
+    if (![context takeDamage: &damage])
+        [self setNeedsDisplay: YES];
+    else if (!CGRectIsEmpty(damage))
+        [self setNeedsDisplayInRect: NSIntegralRect(damage)];
+    else
+        return;
     NS_EXTRA(NSView, self)->_layerTreeOnlyNeedsComposition = drawn;
 }
 

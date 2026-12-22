@@ -101,6 +101,15 @@ CA_EXPORT CAToneMapMode const CAToneMapModeAutomatic;
 CA_EXPORT CAToneMapMode const CAToneMapModeNever;
 CA_EXPORT CAToneMapMode const CAToneMapModeIfSupported;
 
+// Where a layer of a software tree drew in the tree's root coordinates when the tree was last measured,
+// how it was placed there, and whether it changed since.
+struct _CALayerComposition {
+    CGRect rect;
+    CGAffineTransform transform;
+    BOOL valid;
+    BOOL changed;
+};
+
 @interface CALayer : NSObject <NSSecureCoding, CAMediaTiming> {
     NS_LEGACY_IVAR_PAD(_legacyPadCALayer, 40)
     NS_EXTRA_IVARS_BEGIN(CALayer)
@@ -175,6 +184,8 @@ CA_EXPORT CAToneMapMode const CAToneMapModeIfSupported;
         BOOL _autoreverses;
         NSString *_fillMode;
         BOOL _contentsOpaque;
+        // Software composition, see CALayerTreeCollectDamage().
+        struct _CALayerComposition _composition;
     NS_EXTRA_IVARS_END(CALayer)
 }
 
