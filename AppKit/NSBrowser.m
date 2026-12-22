@@ -51,6 +51,16 @@ NSString *const NSBrowserColumnConfigurationDidChangeNotification = @"NSBrowserC
     return [NSBrowserCell class];
 }
 
+// A browser's cell is the prototype of its column cells, not a picture of the browser, so the browser takes its size
+// from its frame or its constraints, like a plain view. The cell of an empty browser measures 10000 x 10000, which as
+// an intrinsic size would make a window that fits its content grow past the screen.
+// QUIRK: not documented. Evidence: inference (tier 5) from NSView's default of no intrinsic metric, which a container
+// control that draws no cell of its own keeps.
+// Test: tests/appkit-browser-intrinsic-size.m (test_quirk_browser_has_no_intrinsic_size)
+- (NSSize) intrinsicContentSize {
+    return NSMakeSize(NSViewNoIntrinsicMetric, NSViewNoIntrinsicMetric);
+}
+
 - (void) encodeWithCoder: (NSCoder *) coder {
     NSUnimplementedMethod();
 }
