@@ -121,6 +121,10 @@ static void sendDidSave(id delegate, SEL selector, NSDocument *document, BOOL di
         NS_EXTRA(NSDocument, self)->_untitledNumber = untitled_document_number++;
         NS_EXTRA(NSDocument, self)->_hasUndoManager = YES;
         NS_EXTRA(NSDocument, self)->_activeEditors = [NSMutableArray new];
+
+        NSOperationQueue *queue = [NSOperationQueue new];
+        [queue setMaxConcurrentOperationCount: 1];
+        NS_EXTRA(NSDocument, self)->_presentedItemOperationQueue = queue;
     }
     return self;
 }
@@ -192,6 +196,7 @@ static void sendDidSave(id delegate, SEL selector, NSDocument *document, BOOL di
     [NS_EXTRA(NSDocument, self)->_printInfo release];
     [NS_EXTRA(NSDocument, self)->_undoManager release];
     [NS_EXTRA(NSDocument, self)->_activeEditors release];
+    [NS_EXTRA(NSDocument, self)->_presentedItemOperationQueue release];
     [NS_EXTRA(NSDocument, self)->_displayName release];
     [NS_EXTRA(NSDocument, self)->_duplicateBaseName release];
 
@@ -208,7 +213,10 @@ static void sendDidSave(id delegate, SEL selector, NSDocument *document, BOOL di
 }
 
 - (NSURL *) fileURL {
-    return NS_EXTRA(NSDocument, self)->_fileURL;
+    // File presenter queues read the URL off the main thread.
+    @synchronized (self) {
+        return [[NS_EXTRA(NSDocument, self)->_fileURL retain] autorelease];
+    }
 }
 
 - (NSPrintInfo *) printInfo {
@@ -256,8 +264,13 @@ static void sendDidSave(id delegate, SEL selector, NSDocument *document, BOOL di
 
 - (void) setFileURL: (NSURL *) url {
     url = [url copy];
-    [NS_EXTRA(NSDocument, self)->_fileURL release];
-    NS_EXTRA(NSDocument, self)->_fileURL = url;
+
+    NSURL *old;
+    @synchronized (self) {
+        old = NS_EXTRA(NSDocument, self)->_fileURL;
+        NS_EXTRA(NSDocument, self)->_fileURL = url;
+    }
+    [old release];
     // QUIRK: assigning a file URL (or nil) discards a name given with
     // -setDisplayName:, so the name derived from the file shows again.
     // Not documented. Evidence: black-box observation on macOS 26.7.3 and
@@ -1728,6 +1741,39 @@ static void sendDidSave(id delegate, SEL selector, NSDocument *document, BOOL di
     }
     if (completionHandler)
         completionHandler(nil);
+}
+
+- (NSURL *) presentedItemURL {
+    return [self fileURL];
+}
+
+- (NSOperationQueue *) presentedItemOperationQueue {
+    return NS_EXTRA(NSDocument, self)->_presentedItemOperationQueue;
+}
+
+- (void) relinquishPresentedItemToReader: (void (^)(void (^reacquirer)(void))) reader {
+    if (reader)
+        reader(^{
+        });
+}
+
+- (void) relinquishPresentedItemToWriter: (void (^)(void (^reacquirer)(void))) writer {
+    if (writer)
+        writer(^{
+        });
+}
+
+- (void) savePresentedItemChangesWithCompletionHandler: (void (^)(NSError *errorOrNil)) completionHandler {
+    // Copying the block retains the document and copies the handler.
+    dispatch_async(dispatch_get_main_queue(), ^{
+        [self autosaveWithImplicitCancellability: NO completionHandler: completionHandler];
+    });
+}
+
+- (void) presentedItemDidMoveToURL: (NSURL *) newURL {
+    dispatch_async(dispatch_get_main_queue(), ^{
+        [self setFileURL: newURL];
+    });
 }
 
 - (void) continueActivityUsingBlock: (void (^)(void)) block {

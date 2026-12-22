@@ -284,14 +284,38 @@ NSAttributedStringKey NSUsesScreenFontsDocumentAttribute = @"UsesScreenFonts";
     return NO;
 }
 
+static NSDictionary *attributesAtStartOfRange(NSAttributedString *string, NSRange range, SEL selector) {
+    NSUInteger length = [string length];
+
+    if (range.location > length || range.length > length - range.location)
+        [NSException raise: NSRangeException
+                    format: @"-[%@ %@]: range {%lu, %lu} exceeds length %lu",
+                            [string class], NSStringFromSelector(selector),
+                            (unsigned long) range.location, (unsigned long) range.length,
+                            (unsigned long) length];
+
+    // An empty range at the end has no character to take attributes from.
+    if (range.location == length)
+        return [NSDictionary dictionary];
+
+    return [string attributesAtIndex: range.location effectiveRange: NULL];
+}
+
 - (NSDictionary *) fontAttributesInRange: (NSRange) range {
-    NSUnimplementedMethod();
-    return nil;
+    NSMutableDictionary *result = [[attributesAtStartOfRange(self, range, _cmd) mutableCopy] autorelease];
+
+    [result removeObjectForKey: NSParagraphStyleAttributeName];
+    [result removeObjectForKey: NSAttachmentAttributeName];
+    return result;
 }
 
 - (NSDictionary *) rulerAttributesInRange: (NSRange) range {
-    NSUnimplementedMethod();
-    return nil;
+    NSParagraphStyle *style = attributesAtStartOfRange(self, range, _cmd)[NSParagraphStyleAttributeName];
+
+    if (style == nil)
+        return [NSDictionary dictionary];
+
+    return @{NSParagraphStyleAttributeName: style};
 }
 
 #pragma mark -
