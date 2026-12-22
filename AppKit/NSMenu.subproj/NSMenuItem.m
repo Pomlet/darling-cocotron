@@ -269,7 +269,7 @@ NS_EXTRA_SYNTHESIZE_RETAIN(NSMenuItem, badge, _badge, NSMenuItemBadge *, badge, 
     return nil;
 }
 
-- (void) _setMenu: (NSMenu *) menu {
+- (void) setMenu: (NSMenu *) menu {
     _menu = menu;
     NS_EXTRA(NSMenuItem, self)->_submenu.supermenu = menu;
 }

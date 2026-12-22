@@ -348,7 +348,7 @@ NS_EXTRA_SYNTHESIZE_RETAIN(NSMenu, appearance, _appearance, NSAppearance *, appe
     // The items do not archive their menu (a nib does not store it either): the menu that
     // decoded them is the one they belong to, as if they had been added to it.
     for (NSMenuItem *item in NS_EXTRA(NSMenu, self)->_itemArray) {
-        [item performSelector: @selector(_setMenu:) withObject: self];
+        [item setMenu: self];
         [[item submenu] setSupermenu: self];
     }
     return self;
@@ -369,7 +369,7 @@ NS_EXTRA_SYNTHESIZE_RETAIN(NSMenu, appearance, _appearance, NSAppearance *, appe
 - (void) dealloc {
     [_title release];
     [NS_EXTRA(NSMenu, self)->_name release];
-    [NS_EXTRA(NSMenu, self)->_itemArray makeObjectsPerformSelector: @selector(_setMenu:)
+    [NS_EXTRA(NSMenu, self)->_itemArray makeObjectsPerformSelector: @selector(setMenu:)
                                 withObject: nil];
     [NS_EXTRA(NSMenu, self)->_itemArray release];
     [NS_EXTRA(NSMenu, self)->_identifier release];
@@ -568,7 +568,7 @@ NS_EXTRA_SYNTHESIZE_RETAIN(NSMenu, appearance, _appearance, NSAppearance *, appe
 }
 
 - (void) addItem: (NSMenuItem *) item {
-    [item performSelector: @selector(_setMenu:) withObject: self];
+    [item setMenu: self];
     [NS_EXTRA(NSMenu, self)->_itemArray addObject: item];
     [self _postItemNotification: NSMenuDidAddItemNotification
                         atIndex: [NS_EXTRA(NSMenu, self)->_itemArray count] - 1];
@@ -596,7 +596,7 @@ NS_EXTRA_SYNTHESIZE_RETAIN(NSMenu, appearance, _appearance, NSAppearance *, appe
 - (void) removeItem: (NSMenuItem *) item {
     NSInteger index = [NS_EXTRA(NSMenu, self)->_itemArray indexOfObjectIdenticalTo: item];
 
-    [item performSelector: @selector(_setMenu:) withObject: nil];
+    [item setMenu: nil];
     [NS_EXTRA(NSMenu, self)->_itemArray removeObjectIdenticalTo: item];
     if (index != NSNotFound)
         [self _postItemNotification: NSMenuDidRemoveItemNotification
@@ -608,7 +608,7 @@ NS_EXTRA_SYNTHESIZE_RETAIN(NSMenu, appearance, _appearance, NSAppearance *, appe
 }
 
 - (void) insertItem: (NSMenuItem *) item atIndex: (NSInteger) index {
-    [item performSelector: @selector(_setMenu:) withObject: self];
+    [item setMenu: self];
     [NS_EXTRA(NSMenu, self)->_itemArray insertObject: item atIndex: index];
     [self _postItemNotification: NSMenuDidAddItemNotification atIndex: index];
 }

@@ -79,7 +79,8 @@ NS_ASSUME_NONNULL_BEGIN
                         action: (nullable SEL) action
                  keyEquivalent: (NSString *) keyEquivalent;
 
-- (nullable NSMenu *) menu;
+// Set by the menu that the item is added to or removed from; not retained.
+@property(nullable, weak) NSMenu *menu;
 // The item whose submenu holds this item, nil for an item of a top-level menu.
 @property(nullable, readonly, nonatomic) NSMenuItem *parentItem;
 @property(nonatomic, copy) NSString *title;
