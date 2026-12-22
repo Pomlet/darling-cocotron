@@ -639,10 +639,17 @@ static CGFloat rowHeightAtIndex(NSTableView *self, NSInteger index) {
     for (i = 0; i < row; i++)
         rect.origin.y += rowHeightAtIndex(self, i) + _intercellSpacing.height;
 
-    rect.size.width = 0.;
+    // A row spans the whole table, also where the table is wider than its columns, so that a row view and the
+    // selection highlight reach the table's right edge.
+    // QUIRK: the width of a row past the last column is not documented. Evidence: inference (tier 5) from the
+    // selection of a list on macOS, which fills the table's width beside narrow columns, as Finder's list view
+    // shows, and from GNUstep's NSTableView, which gives the row the bounds' width.
+    // Test: appkit-table-row-spans-table-width.
     count = [_tableColumns count];
+    rect.size.width = 0.;
     for (i = 0; i < count; i++)
         rect.size.width += [self _spaceTakenByColumn: [_tableColumns objectAtIndex: i]];
+    rect.size.width = MAX(rect.size.width, _bounds.size.width);
     rect.size.height = rowHeightAtIndex(self, row) + _intercellSpacing.height;
 
     return rect;
@@ -1680,7 +1687,7 @@ static NSInteger RowAfterMove(NSInteger row, void *context) {
         [self _finishEditingWithTextMovement: NSIllegalTextMovement];
 
     if (numberOfRows > 0) {
-        size.width = [self rectOfRow: 0].size.width;
+        size.width = [self _displayWidthOfColumns];
     }
     // The height of the rows, as -rectOfColumn: gives it for a shown column; not read from the rectangle of
     // column 0, which is NSZeroRect when that column is hidden.
