@@ -336,7 +336,9 @@ CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE SOFTWARE. */
     [result setIdentifier: _identifier];
     if (_hasRestorableFlag)
         [result setRestorable: _windowIsRestorable];
-    [result setToolbar: _toolbar];
+    // A toolbar that the window class installs while initializing stays when the nib has none.
+    if (_toolbar != nil)
+        [result setToolbar: _toolbar];
 
     [result setContentView: windowView];
     [windowView setAutoresizesSubviews: YES];
