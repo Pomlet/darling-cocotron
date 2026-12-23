@@ -69,10 +69,7 @@ CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE SOFTWARE. */
     if (type != NSEventTypeKeyDown && type != NSEventTypeKeyUp)
         return [super charactersByApplyingModifiers: modifiers];
 
-    // A key code beyond the virtual keys of a keyboard has nothing to translate.
-    if (_keyCode >= 128)
-        return [self charactersIgnoringModifiers];
-
+    // A key code beyond the virtual keys of a keyboard translates to no characters.
     UniChar characters[16];
     size_t count = _CGKeyCharacters(_keyCode, (CGEventFlags) (modifiers & NSEventModifierFlagDeviceIndependentFlagsMask),
                                     kCGKeyCharactersWithModifiers, characters, 16);
