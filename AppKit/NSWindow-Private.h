@@ -107,6 +107,13 @@ CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE SOFTWARE. */
 + (Class) _restorationClassFromState: (NSCoder *) state;
 @end
 
+// Sent by NSWindow to the previous and the new first responder around a change of its first
+// responder, so that a responder can notify observers of a property derived from it.
+@interface NSResponder (NSWindow_firstResponderStatus)
+- (void) _willChangeFirstResponderStatus;
+- (void) _didChangeFirstResponderStatus;
+@end
+
 // Sent by NSWindow to a platform window that implements it when one of the size limits changed.
 @interface NSObject (NSWindow_sizeLimits)
 - (void) sizeLimitsChanged;

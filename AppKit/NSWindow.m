@@ -2817,6 +2817,20 @@ static NSRect constrainRectToScreen(NSRect rect, NSScreen *screen) {
     return YES;
 }
 
+- (void) _willChangeFirstResponderFrom: (NSResponder *) previous to: (NSResponder *) responder {
+    [self willChangeValueForKey: @"firstResponder"];
+    [previous _willChangeFirstResponderStatus];
+    if (responder != previous)
+        [responder _willChangeFirstResponderStatus];
+}
+
+- (void) _didChangeFirstResponderFrom: (NSResponder *) previous to: (NSResponder *) responder {
+    if (responder != previous)
+        [responder _didChangeFirstResponderStatus];
+    [previous _didChangeFirstResponderStatus];
+    [self didChangeValueForKey: @"firstResponder"];
+}
+
 - (BOOL) makeFirstResponder: (NSResponder *) responder {
     // nil makes the window itself the first responder
     if (responder == nil) {
@@ -2838,20 +2852,23 @@ static NSRect constrainRectToScreen(NSRect rect, NSScreen *screen) {
         return NO;
     }
 
+    // firstResponder is key-value observable, and observers see only the outcome
+    NSResponder *previous = _firstResponder;
+    [self _willChangeFirstResponderFrom: previous to: responder];
     _firstResponder = responder;
 
-    if ([_firstResponder becomeFirstResponder]) {
-        [self textInputFirstResponderChanged];
-        // the focus rings of both views are drawn by their superviews
-        [previousView _focusRingStateChanged];
-        [[NSView _focusRingViewForResponder: _firstResponder] _focusRingStateChanged];
-        return YES;
-    } else {
+    BOOL became = [_firstResponder becomeFirstResponder];
+
+    if (!became)
         _firstResponder = self;
-        [self textInputFirstResponderChanged];
-        [previousView _focusRingStateChanged];
-        return NO;
-    }
+    [self _didChangeFirstResponderFrom: previous to: responder];
+
+    [self textInputFirstResponderChanged];
+    // the focus rings of both views are drawn by their superviews
+    [previousView _focusRingStateChanged];
+    if (became)
+        [[NSView _focusRingViewForResponder: _firstResponder] _focusRingStateChanged];
+    return became;
 }
 
 // An input method of the window system follows the first responder: it only wants to compose
@@ -3110,7 +3127,10 @@ static NSRect constrainRectToScreen(NSRect rect, NSScreen *screen) {
 - (void) endEditingFor: (id) object {
     if (NS_EXTRA(NSWindow, self)->_currentFieldEditor) {
         if ((NSResponder *) NS_EXTRA(NSWindow, self)->_currentFieldEditor == _firstResponder) {
+            NSResponder *previous = _firstResponder;
+            [self _willChangeFirstResponderFrom: previous to: object];
             _firstResponder = object;
+            [self _didChangeFirstResponderFrom: previous to: object];
             [NS_EXTRA(NSWindow, self)->_currentFieldEditor resignFirstResponder];
         }
         [NS_EXTRA(NSWindow, self)->_currentFieldEditor setDelegate: nil];

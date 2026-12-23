@@ -19,6 +19,7 @@ CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE SOFTWARE. */
 #import <AppKit/NSCollectionView.h>
 #import <AppKit/NSRaise.h>
 #import <AppKit/NSWindow.h>
+#import <AppKit/NSWindow-Private.h>
 #import <AppKit/NSCollectionViewFlowLayout.h>
 #import <AppKit/NSCollectionViewLayoutAttributes.h>
 #import <AppKit/NSCollectionViewLayoutInvalidationContext.h>
@@ -256,6 +257,15 @@ static NSInteger compareZIndex(id first, id second, void *context)
 
 - (BOOL) isFirstResponder {
     return ([[self window] firstResponder] == self) ? YES : NO;
+}
+
+// firstResponder is documented as key-value observable; it follows the window's first responder.
+- (void) _willChangeFirstResponderStatus {
+    [self willChangeValueForKey: @"firstResponder"];
+}
+
+- (void) _didChangeFirstResponderStatus {
+    [self didChangeValueForKey: @"firstResponder"];
 }
 
 - (NSCollectionViewItem *) newItemForRepresentedObject: object {

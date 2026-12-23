@@ -24,9 +24,20 @@ CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE SOFTWARE. */
 #import <AppKit/DarlingKeyboardInterpretation.h>
 #import <AppKit/NSRaise.h>
 #import <AppKit/NSResponder.h>
+#import <AppKit/NSWindow-Private.h>
 #import <Foundation/NSKeyedArchiver.h>
 #import <objc/message.h>
 #import <objc/runtime.h>
+
+@implementation NSResponder (NSWindow_firstResponderStatus)
+
+- (void) _willChangeFirstResponderStatus {
+}
+
+- (void) _didChangeFirstResponderStatus {
+}
+
+@end
 
 @implementation NSResponder
 
