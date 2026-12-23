@@ -140,8 +140,9 @@ CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE SOFTWARE. */
     [toolbarView setFrame: toolbarFrame];
     [toolbarView layoutViews];
 
-    // A hidden toolbar takes no room
-    if (toolbarView != nil && ![toolbarView isHidden])
+    // A hidden toolbar takes no room, and a full-size content view reaches under a shown one.
+    if (toolbarView != nil && ![toolbarView isHidden] &&
+        !([[self window] styleMask] & NSWindowStyleMaskFullSizeContentView))
         contentFrame.size.height -= toolbarFrame.size.height;
     [contentView setFrame: contentFrame];
 }
@@ -182,6 +183,11 @@ static NSRect boundsBelowMenuStrip(NSThemeFrame *self) {
             [self addSubview: button positioned: NSWindowAbove relativeTo: nil];
         }
     }
+
+    // A toolbar in the buttons' row keeps its items clear of them.
+    for (NSView *view in _subviews)
+        if ([view isKindOfClass: [NSToolbarView class]])
+            [(NSToolbarView *) view layoutViews];
 }
 
 // The buttons stay in front of the content, also of a content view set after

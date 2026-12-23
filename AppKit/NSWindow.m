@@ -517,6 +517,14 @@ static void runPendingSourcesDuringDrag(NSTimeInterval budget) {
 
 static NSRect constrainRectToScreen(NSRect rect, NSScreen *screen);
 
+// A shown toolbar sits between the title bar and the content view, except that a full-size content view
+// reaches under it.
+static BOOL windowToolbarTakesRoom(NSWindow *window) {
+    NSView *toolbarView = [window->_toolbar _view];
+    return toolbarView != nil && ![toolbarView isHidden] &&
+           !(NS_EXTRA(NSWindow, window)->_styleMask & NSWindowStyleMaskFullSizeContentView);
+}
+
 // -contentRectForFrameRect:, without sending it to a subclass.
 static NSRect contentRectInFrame(NSWindow *window, NSRect frameRect) {
     NSRect result = [[NSDisplay currentDisplay] insetRect: frameRect
@@ -526,10 +534,8 @@ static NSRect contentRectInFrame(NSWindow *window, NSRect frameRect) {
         result.size.height -= [NSMainMenuView menuHeight];
     }
 
-    NSToolbar *toolbar = window->_toolbar;
-    if ([toolbar _view] != nil && ![[toolbar _view] isHidden]) {
-        result.size.height -= [[toolbar _view] frame].size.height;
-    }
+    if (windowToolbarTakesRoom(window))
+        result.size.height -= [[window->_toolbar _view] frame].size.height;
 
     return result;
 }
@@ -1941,7 +1947,12 @@ static NSString *menuBarStylePreference(void) {
 
     _contentView = view;
 
-    [_backgroundView addSubview: _contentView];
+    // The toolbar stays over a content view that reaches under it.
+    NSView *toolbarView = [_toolbar _view];
+    if ([toolbarView superview] == _backgroundView)
+        [_backgroundView addSubview: _contentView positioned: NSWindowBelow relativeTo: toolbarView];
+    else
+        [_backgroundView addSubview: _contentView];
 }
 
 - (void) setInitialFirstResponder: (NSView *) view {
@@ -1986,6 +1997,15 @@ static NSString *menuBarStylePreference(void) {
             layoutFrameSizeWithWidth: NSWidth([[self _backgroundView] bounds])];
     CGFloat newHeight = [_toolbar visibleHeight];
     CGFloat contentHeightDelta = newHeight - oldHeight;
+
+    // A full-size content view already reaches under the toolbar, so the frame keeps its size; only the
+    // content layout rect changes.
+    if (NS_EXTRA(NSWindow, self)->_styleMask & NSWindowStyleMaskFullSizeContentView) {
+        NSView *frameView = [self _backgroundView];
+        [frameView resizeSubviewsWithOldSize: [frameView bounds].size];
+        [frameView setNeedsLayout: YES];
+        return;
+    }
 
     frame.size.height += contentHeightDelta;
     frame.origin.y -= contentHeightDelta;
@@ -2667,9 +2687,8 @@ static NSString *menuBarStylePreference(void) {
         result.size.height += [NSMainMenuView menuHeight];
     }
 
-    if ([_toolbar _view] != nil && ![[_toolbar _view] isHidden]) {
+    if (windowToolbarTakesRoom(self))
         result.size.height += [[_toolbar _view] frame].size.height;
-    }
 
     return result;
 }

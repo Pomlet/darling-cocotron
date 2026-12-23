@@ -113,6 +113,22 @@ NSString *const _NSToolbarItemIdentifierPboardType = @"NSToolbarItemIdentifierPb
     return result;
 }
 
+// Where the items may start: after the close, miniaturize and zoom buttons when the toolbar shares their row,
+// as it does when the content view reaches under the title bar.
+static CGFloat leadingMarginBesideWindowButtons(NSToolbarView *self, CGFloat margin) {
+    NSWindow *window = [self window];
+    NSRect bounds = [self bounds];
+    for (NSWindowButton kind = NSWindowCloseButton; kind <= NSWindowZoomButton; kind++) {
+        NSButton *button = [window standardWindowButton: kind];
+        if (button == nil || [button isHidden] || [button superview] != [self superview])
+            continue;
+        NSRect frame = [self convertRect: [button frame] fromView: [button superview]];
+        if (NSMinY(frame) < NSMaxY(bounds) && NSMaxY(frame) > NSMinY(bounds))
+            margin = MAX(margin, NSMaxX(frame) + 8);
+    }
+    return margin;
+}
+
 - (void) layoutViewsWithWidth: (CGFloat) desiredWidth
                      setFrame: (BOOL) setFrame
 {
@@ -123,7 +139,7 @@ NSString *const _NSToolbarItemIdentifierPboardType = @"NSToolbarItemIdentifierPb
     BOOL notSpace[count];
     BOOL visible[count];
     NSSize overflowSize = [self overflowImageSizeWithMargins];
-    CGFloat leftMargin = 5, rightMargin = 5;
+    CGFloat leftMargin = leadingMarginBesideWindowButtons(self, 5), rightMargin = 5;
     CGFloat consumedWidth = leftMargin + rightMargin,
             resultHeight = overflowSize.height;
     NSInteger totalNonSpace = 0, totalVisibleNonSpace = 0;
