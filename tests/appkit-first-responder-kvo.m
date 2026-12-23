@@ -44,12 +44,17 @@ static void expect(BOOL ok, const char *what)
 @interface Observer : NSObject {
 @public
     NSMutableArray *changes; // [old, new] pairs
+    int priors;
 }
 @end
 @implementation Observer
 - (void) observeValueForKeyPath: (NSString *) keyPath ofObject: (id) object change: (NSDictionary *) change
                         context: (void *) context
 {
+    if ([change[NSKeyValueChangeNotificationIsPriorKey] boolValue]) {
+        priors++;
+        return;
+    }
     [changes addObject: @[change[NSKeyValueChangeOldKey], change[NSKeyValueChangeNewKey]]];
 }
 @end
@@ -109,6 +114,33 @@ int main(void)
            "and YES to NO once when another view becomes first responder");
 
     [collection removeObserver: observer forKeyPath: @"firstResponder"];
+
+    // A text field hands first responder status on to the window's field editor while it becomes
+    // first responder, and the field editor hands it back when it resigns: one change each way.
+    NSTextField *field = [[[NSTextField alloc] initWithFrame: NSMakeRect(0, 170, 100, 22)] autorelease];
+    [window.contentView addSubview: field];
+    [window makeFirstResponder: window];
+    [observer->changes removeAllObjects];
+    [window addObserver: observer forKeyPath: @"firstResponder"
+                options: NSKeyValueObservingOptionOld | NSKeyValueObservingOptionNew | NSKeyValueObservingOptionPrior
+                context: NULL];
+
+    [window makeFirstResponder: field];
+    id editor = window.firstResponder;
+    expect([editor isKindOfClass: [NSTextView class]] && editor == [field currentEditor],
+           "a text field's field editor is first responder after makeFirstResponder: on the field");
+    expect(observer->priors == 1 && [observer->changes count] == 1 && observer->changes[0][0] == window
+               && observer->changes[0][1] == editor,
+           "observers hear the window to the field editor once");
+
+    [observer->changes removeAllObjects];
+    observer->priors = 0;
+    [window makeFirstResponder: window];
+    expect(observer->priors == 1 && [observer->changes count] == 1 && observer->changes[0][0] == editor
+               && observer->changes[0][1] == window,
+           "and the field editor to the window once when the window becomes first responder");
+
+    [window removeObserver: observer forKeyPath: @"firstResponder"];
     [observer release];
     [window close];
     printf(failures ? "FAILED %d\n" : "ALL PASSED\n", failures);

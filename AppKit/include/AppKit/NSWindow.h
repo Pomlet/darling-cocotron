@@ -426,6 +426,12 @@ typedef NS_ENUM(NSInteger, NSWindowUserTabbingPreference) {
         BOOL _hasRunAsSheet;
         // The layout generation of the last change of a layout input in the window.
         uint64_t _layoutGeneration;
+        // Nesting of first responder changes; observers hear one change from the responder that
+        // was first when the outermost began, sent once something changed it.
+        int _firstResponderChangeDepth;
+        BOOL _firstResponderChangeAnnounced;
+        NSResponder *_firstResponderChangeFrom;
+        NSResponder *_firstResponderChangeTo;
     NS_EXTRA_IVARS_END(NSWindow)
 }
 

@@ -2817,18 +2817,49 @@ static NSRect constrainRectToScreen(NSRect rect, NSScreen *screen) {
     return YES;
 }
 
-- (void) _willChangeFirstResponderFrom: (NSResponder *) previous to: (NSResponder *) responder {
-    [self willChangeValueForKey: @"firstResponder"];
-    [previous _willChangeFirstResponderStatus];
-    if (responder != previous)
-        [responder _willChangeFirstResponderStatus];
+// firstResponder is key-value observable. Changing it may change it again from inside (a text
+// field becoming first responder hands over to its field editor, a resigning field editor gives
+// it back to its control), so observers hear one change per outermost change, with its outcome.
+- (void) _beginFirstResponderChange {
+    NS_EXTRA(NSWindow, self)->_firstResponderChangeDepth++;
 }
 
-- (void) _didChangeFirstResponderFrom: (NSResponder *) previous to: (NSResponder *) responder {
+- (void) _assignFirstResponder: (NSResponder *) responder {
+    __typeof__(NS_EXTRA(NSWindow, self)) extra = NS_EXTRA(NSWindow, self);
+
+    if (!extra->_firstResponderChangeAnnounced) {
+        NSResponder *previous = _firstResponder;
+
+        extra->_firstResponderChangeAnnounced = YES;
+        extra->_firstResponderChangeFrom = [previous retain];
+        extra->_firstResponderChangeTo = [responder retain];
+        [self willChangeValueForKey: @"firstResponder"];
+        [previous _willChangeFirstResponderStatus];
+        if (responder != previous)
+            [responder _willChangeFirstResponderStatus];
+    }
+
+    _firstResponder = responder;
+}
+
+- (void) _endFirstResponderChange {
+    __typeof__(NS_EXTRA(NSWindow, self)) extra = NS_EXTRA(NSWindow, self);
+
+    if (--extra->_firstResponderChangeDepth > 0 || !extra->_firstResponderChangeAnnounced)
+        return;
+
+    NSResponder *previous = extra->_firstResponderChangeFrom;
+    NSResponder *responder = extra->_firstResponderChangeTo;
+
+    extra->_firstResponderChangeAnnounced = NO;
+    extra->_firstResponderChangeFrom = nil;
+    extra->_firstResponderChangeTo = nil;
     if (responder != previous)
         [responder _didChangeFirstResponderStatus];
     [previous _didChangeFirstResponderStatus];
     [self didChangeValueForKey: @"firstResponder"];
+    [responder release];
+    [previous release];
 }
 
 - (BOOL) makeFirstResponder: (NSResponder *) responder {
@@ -2848,20 +2879,20 @@ static NSRect constrainRectToScreen(NSRect rect, NSScreen *screen) {
     // a field editor forgets its control once it resigns, so find the control first
     NSView *previousView = [NSView _focusRingViewForResponder: _firstResponder];
 
+    [self _beginFirstResponderChange];
+
     if (![_firstResponder resignFirstResponder]) {
+        [self _endFirstResponderChange];
         return NO;
     }
 
-    // firstResponder is key-value observable, and observers see only the outcome
-    NSResponder *previous = _firstResponder;
-    [self _willChangeFirstResponderFrom: previous to: responder];
-    _firstResponder = responder;
+    [self _assignFirstResponder: responder];
 
     BOOL became = [_firstResponder becomeFirstResponder];
 
     if (!became)
-        _firstResponder = self;
-    [self _didChangeFirstResponderFrom: previous to: responder];
+        [self _assignFirstResponder: self];
+    [self _endFirstResponderChange];
 
     [self textInputFirstResponderChanged];
     // the focus rings of both views are drawn by their superviews
@@ -3127,11 +3158,10 @@ static NSRect constrainRectToScreen(NSRect rect, NSScreen *screen) {
 - (void) endEditingFor: (id) object {
     if (NS_EXTRA(NSWindow, self)->_currentFieldEditor) {
         if ((NSResponder *) NS_EXTRA(NSWindow, self)->_currentFieldEditor == _firstResponder) {
-            NSResponder *previous = _firstResponder;
-            [self _willChangeFirstResponderFrom: previous to: object];
-            _firstResponder = object;
-            [self _didChangeFirstResponderFrom: previous to: object];
+            [self _beginFirstResponderChange];
+            [self _assignFirstResponder: object];
             [NS_EXTRA(NSWindow, self)->_currentFieldEditor resignFirstResponder];
+            [self _endFirstResponderChange];
         }
         [NS_EXTRA(NSWindow, self)->_currentFieldEditor setDelegate: nil];
         [NS_EXTRA(NSWindow, self)->_currentFieldEditor removeFromSuperview];
