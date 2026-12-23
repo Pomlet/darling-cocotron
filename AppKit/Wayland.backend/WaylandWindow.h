@@ -205,6 +205,8 @@ typedef enum {
 - (BOOL) isGenericPopup;
 - (WaylandWindow *) popupParent;
 - (WaylandWindow *) levelParent;
+// A sheet, or the window of the current modal session.
+- (BOOL) isDialogToplevel;
 - (void) updateLevelParent;
 - (void) levelParentUnmapped;
 - (uint32_t) popupGrabSerial;

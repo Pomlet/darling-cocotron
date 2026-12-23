@@ -1736,26 +1736,40 @@ static NSUInteger utf16OffsetOfUTF8Offset(NSString *text, int byteOffset) {
     return nil;
 }
 
-// The window a window of a raised level, or any window that is not an application window, is made
-// transient for: the window it is attached to as a child window, else the application's key
-// window, else its main window, provided it is a mapped toplevel and naming it would
-// not make a window its own ancestor.
+// The window a window of a raised level, any window that is not an application window, or a modal
+// window is made transient for: the window it is attached to as a child window or sheet, else the
+// application's key window, else its main window, provided it is a mapped toplevel and naming it
+// would not make a window its own ancestor. A modal window that is itself the key and main window
+// belongs to the frontmost other window of the application.
 - (WaylandWindow *) levelParentForWindow: (WaylandWindow *) window {
     NSWindow *candidates[4] = {[[window delegate] parentWindow], [[window delegate] sheetParent], [NSApp keyWindow],
                                 [NSApp mainWindow]};
 
     for (int i = 0; i < 4; i++) {
-        id platform = [candidates[i] platformWindow];
-        if (![platform isKindOfClass: [WaylandWindow class]] || ![platform isMapped] || [platform isPopup])
-            continue;
-        const void *ancestors[16];
-        int count = 0;
-        for (WaylandWindow *up = [platform levelParent]; up != nil && count < 16; up = [up levelParent])
-            ancestors[count++] = up;
-        if (DarlingWindowParentAllowed(window, platform, ancestors, count))
+        WaylandWindow *platform = [self allowedLevelParent: [candidates[i] platformWindow] forWindow: window];
+        if (platform != nil)
+            return platform;
+    }
+
+    if (![window isDialogToplevel])
+        return nil;
+    for (NSWindow *other in [NSApp orderedWindows]) {
+        WaylandWindow *platform = [self allowedLevelParent: [other platformWindow] forWindow: window];
+        if (platform != nil)
             return platform;
     }
     return nil;
+}
+
+- (WaylandWindow *) allowedLevelParent: (id) platform forWindow: (WaylandWindow *) window {
+    if (![platform isKindOfClass: [WaylandWindow class]] || ![platform isMapped] || [platform isPopup] ||
+        [platform toplevel] == NULL)
+        return nil;
+    const void *ancestors[16];
+    int count = 0;
+    for (WaylandWindow *up = [platform levelParent]; up != nil && count < 16; up = [up levelParent])
+        ancestors[count++] = up;
+    return DarlingWindowParentAllowed(window, platform, ancestors, count) ? platform : nil;
 }
 
 - (uint32_t) popupGrabSerialForParent: (WaylandWindow *) parent {

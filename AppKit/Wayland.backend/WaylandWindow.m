@@ -673,6 +673,7 @@ static void makeRowOpaque(uint8_t *row, size_t y, size_t from, size_t to, NSArra
     // The initial commit has no buffer; content follows the first configure.
     [self commitSurface];
     _mapped = YES;
+    [self relateParentlessModalWindow];
     [self updateIdleInhibitor];
     [self scheduleScaleUpdate];
     if (_subwindowRedrawNeeded) [self scheduleSubwindowRedraw];
@@ -1323,6 +1324,9 @@ static void makeRowOpaque(uint8_t *row, size_t y, size_t from, size_t to, NSArra
     // A window of a raised level, and any window that is not an application window (a panel, a
     // child window, a window that cannot become main: see DarlingWindowPresentation.h), is related
     // to the window it belongs to, which keeps it in front of that window and out of the task bar.
+    // That includes a sheet and the window of a modal session, whose relation matters most: AppKit
+    // discards clicks on the application's other windows while the session runs, and a compositor
+    // that raised one of them over it would hide the only window that still takes input.
     BOOL auxiliary = [_delegate respondsToSelector: @selector(_windowPresentation)] &&
                      [(NSWindow *) _delegate _windowPresentation] != DarlingWindowPresentationApplication;
     if (DarlingWindowRoleForLevel(_level) == DarlingWindowRoleTransient || auxiliary)
@@ -1374,6 +1378,23 @@ static void makeRowOpaque(uint8_t *row, size_t y, size_t from, size_t to, NSArra
         sendRequest(_dialog, XDG_DIALOG_SET_MODAL, 0);
         _dialogModal = YES;
     }
+}
+
+// A window that maps while a modal window has no parent, because the modal window was shown first,
+// is a parent for it.
+- (void) relateParentlessModalWindow {
+    id modal = [[NSApp modalWindow] platformWindow];
+    if (_toplevel == NULL || modal == self || ![modal isKindOfClass: [WaylandWindow class]] ||
+        [modal levelParent] != nil)
+        return;
+    [modal updateLevelParent];
+    [modal updateDialogForToplevel];
+}
+
+// A modal session of the window began or ended (NSApplication); the window can be mapped already.
+- (void) setModal: (BOOL) modal {
+    [self updateLevelParent];
+    [self updateDialogForToplevel];
 }
 
 - (void) dialogManagerAvailable {
