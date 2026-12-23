@@ -19,6 +19,7 @@ CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE SOFTWARE. */
 
 // Original - Christopher Lloyd <cjwl@objc.net>
 #import <AppKit/NSEvent_keyboard.h>
+#import <CoreGraphics/CoreGraphicsPrivate.h>
 
 @implementation NSEvent_keyboard
 
@@ -59,6 +60,23 @@ CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE SOFTWARE. */
 
 - (unsigned short) keyCode {
     return _keyCode;
+}
+
+// The key translation CGEvent and the event's own characters use, with the given flags in place of
+// the event's. The modifier flags of NSEvent and CGEvent share their values.
+- (NSString *) charactersByApplyingModifiers: (NSEventModifierFlags) modifiers {
+    NSEventType type = [self type];
+    if (type != NSEventTypeKeyDown && type != NSEventTypeKeyUp)
+        return [super charactersByApplyingModifiers: modifiers];
+
+    // A key code beyond the virtual keys of a keyboard has nothing to translate.
+    if (_keyCode >= 128)
+        return [self charactersIgnoringModifiers];
+
+    UniChar characters[16];
+    size_t count = _CGKeyCharacters(_keyCode, (CGEventFlags) (modifiers & NSEventModifierFlagDeviceIndependentFlagsMask),
+                                    kCGKeyCharactersWithModifiers, characters, 16);
+    return [NSString stringWithCharacters: characters length: count];
 }
 
 - (BOOL) isARepeat {

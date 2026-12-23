@@ -487,6 +487,12 @@ NSEvent *NSEventApplyLocalMonitors(NSEvent *event) {
     return 0xFFFF;
 }
 
+- (NSString *) charactersByApplyingModifiers: (NSEventModifierFlags) modifiers {
+    [NSException raise: NSInternalInconsistencyException
+                format: @"No characters in %@, which is not a key event", [self class]];
+    return nil;
+}
+
 - (NSString *) description {
     return [NSString
             stringWithFormat:

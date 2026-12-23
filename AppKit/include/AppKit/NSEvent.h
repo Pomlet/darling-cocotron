@@ -490,6 +490,7 @@ typedef NS_OPTIONS(NSUInteger, NSEventSwipeTrackingOptions) {
 
 @property(nullable, nonatomic, readonly) NSString *characters;
 @property(nullable, readonly, copy) NSString *charactersIgnoringModifiers;
+- (nullable NSString *) charactersByApplyingModifiers: (NSEventModifierFlags) modifiers;
 @property(nonatomic, readonly) unsigned short keyCode;
 
 + (void) startPeriodicEventsAfterDelay: (NSTimeInterval) delay
