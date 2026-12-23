@@ -77,6 +77,18 @@ CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE SOFTWARE. */
     return rect;
 }
 
+// A size of zero in a dimension sets no limit in it.
+static NSSize sizeWithin(NSSize size, NSSize minSize, NSSize maxSize) {
+    if (maxSize.width > 0)
+        size.width = MIN(size.width, maxSize.width);
+    if (maxSize.height > 0)
+        size.height = MIN(size.height, maxSize.height);
+
+    size.width = MAX(size.width, minSize.width);
+    size.height = MAX(size.height, minSize.height);
+    return size;
+}
+
 // -setFrame: goes through -setFrameSize: as well.
 - (void) setFrameSize: (NSSize) size {
     [super setFrameSize: size];
@@ -87,9 +99,13 @@ CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE SOFTWARE. */
         NSRect availableRect = [self availableRectForSubview];
         NSRect viewRect = [view frame];
 
-        // An item that has no sizes of its own makes its view the size it asks for.
+        // An item that has no sizes of its own makes its view the size it asks for. One
+        // with a minimum and maximum size makes its view as large as the room it got,
+        // within those sizes, whatever frame the view came with.
         if ([_toolbarItem _sizeFollowsView])
             viewRect.size = [_toolbarItem _viewSize];
+        else
+            viewRect.size = sizeWithin(availableRect.size, [_toolbarItem minSize], [_toolbarItem maxSize]);
 
         // Center the subview within the available bounds, both ways, so that views of
         // different heights line up on the middle of the toolbar and none sticks out of it.
