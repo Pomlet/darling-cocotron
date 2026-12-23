@@ -5095,12 +5095,99 @@ static void displaySubviewsInRect(NSView *self, NSRect rect) {
     NS_EXTRA(NSView, self)->_menu = menu;
 }
 
+// A mouse event that reaches NSView's own handler goes to the frontmost sibling behind the
+// view that is hit at the event's location, so a view on top that leaves the event to its
+// superclass does not keep it from what it covers. Only without such a sibling does the event
+// go to the next responder. Evidence: Apple TN3212, "Adopting gesture recognizers for Sidecar
+// touch support", describes this for the responder-based model
+// (https://developer.apple.com/documentation/technotes/tn3212-adopting-gesture-recognizers-for-sidecar-touch-support);
+// black-box observation on macOS 27.2.1 shows it for left, right and other button down, up
+// and dragged events, through a chain of such views, and also when the view's next responder
+// is not its superview.
+// Test: Pomlet tests/appkit/MouseEventPassThrough.m.
+- (BOOL) _passMouseEvent: (NSEvent *) event toUnderlappedViewWithSelector: (SEL) selector {
+    NSView *superview = [self superview];
+    NSWindow *window = [event window];
+
+    if (superview == nil || [self window] == nil || (window != nil && window != [self window])) {
+        return NO;
+    }
+
+    NSPoint point = [superview convertPoint: [event locationInWindow] fromView: nil];
+    NSArray *siblings = [superview subviews];
+    NSUInteger index = [siblings indexOfObjectIdenticalTo: self];
+
+    if (index == NSNotFound) {
+        return NO;
+    }
+
+    while (index > 0) {
+        NSView *hit = [[siblings objectAtIndex: --index] hitTest: point];
+
+        if (hit != nil) {
+            [hit performSelector: selector withObject: event];
+            return YES;
+        }
+    }
+    return NO;
+}
+
+- (void) mouseDown: (NSEvent *) event {
+    if (![self _passMouseEvent: event toUnderlappedViewWithSelector: _cmd]) {
+        [super mouseDown: event];
+    }
+}
+
+- (void) mouseUp: (NSEvent *) event {
+    if (![self _passMouseEvent: event toUnderlappedViewWithSelector: _cmd]) {
+        [super mouseUp: event];
+    }
+}
+
+- (void) mouseDragged: (NSEvent *) event {
+    if (![self _passMouseEvent: event toUnderlappedViewWithSelector: _cmd]) {
+        [super mouseDragged: event];
+    }
+}
+
+- (void) rightMouseUp: (NSEvent *) event {
+    if (![self _passMouseEvent: event toUnderlappedViewWithSelector: _cmd]) {
+        [super rightMouseUp: event];
+    }
+}
+
+- (void) rightMouseDragged: (NSEvent *) event {
+    if (![self _passMouseEvent: event toUnderlappedViewWithSelector: _cmd]) {
+        [super rightMouseDragged: event];
+    }
+}
+
+- (void) otherMouseDown: (NSEvent *) event {
+    if (![self _passMouseEvent: event toUnderlappedViewWithSelector: _cmd]) {
+        [super otherMouseDown: event];
+    }
+}
+
+- (void) otherMouseUp: (NSEvent *) event {
+    if (![self _passMouseEvent: event toUnderlappedViewWithSelector: _cmd]) {
+        [super otherMouseUp: event];
+    }
+}
+
+- (void) otherMouseDragged: (NSEvent *) event {
+    if (![self _passMouseEvent: event toUnderlappedViewWithSelector: _cmd]) {
+        [super otherMouseDragged: event];
+    }
+}
+
 - (void) rightMouseDown: (NSEvent *) event {
     NSMenu *menu = [self menuForEvent: event];
 
-    // A view with no context menu for the click leaves it to the next responder.
+    // A view with no context menu for the click leaves it to a covered view or the next responder.
     if (menu == nil) {
-        [super rightMouseDown: event];
+        if (![self _passMouseEvent: event toUnderlappedViewWithSelector: _cmd]) {
+            [super rightMouseDown: event];
+        }
         return;
     }
     [NSMenu popUpContextMenu: menu
